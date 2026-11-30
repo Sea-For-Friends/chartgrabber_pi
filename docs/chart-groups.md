@@ -12,14 +12,18 @@ This page shows the steps with Chart Grabber 2026.11.6. The screenshots come fro
 2. Choose a small area. Choose a fast chart source. Tick **Passage** only. A small first chart is enough for a test.
 3. Open **Advanced**. The line **Save to** shows the folder for the new chart. The default is `Charts/ChartGrabber` in your home folder.
 
-Make a new folder for the group before you continue. Name it `chartgrabber_chart_group1`. Make it inside `Charts/ChartGrabber`.
+Make a new folder for the group before you continue. Name it `chartgrabber_chart_group1`. Make it in `Charts` in your home folder, beside `Charts/ChartGrabber`. The full path is `Charts/chartgrabber_chart_group1`.
 
-The folder window of OpenCPN has no button to make a folder. We checked this on Linux only. Use your file manager. If `Charts/ChartGrabber` does not exist yet, make `Charts` and `ChartGrabber` first.
+**Do not make the group folder inside `Charts/ChartGrabber`. Do not make it inside any other folder that is in the chart folder list of OpenCPN.** OpenCPN also scans the sub-folders of a listed folder. It then scans those charts twice.
+
+If your group folder is already inside `Charts/ChartGrabber`, it works. You do not need to change it if OpenCPN is not slow.
+
+The folder window of OpenCPN has no button to make a folder. We checked this on Linux only. Use your file manager. If `Charts` does not exist yet, make it first. You do not need `Charts/ChartGrabber`.
 
 4. Click **Choose...** next to **Save to**.
-5. Go to `Charts/ChartGrabber`. Click the folder `chartgrabber_chart_group1` once. Click **Open**.
+5. Go to `Charts`. Click the folder `chartgrabber_chart_group1` once. Click **Open**.
 
-![The folder window with the folder chartgrabber_chart_group1 inside ChartGrabber](images/chart-groups-folder-dialog.png)
+![The folder window with the folder chartgrabber_chart_group1 beside ChartGrabber](images/chart-groups-folder-dialog.png)
 
 6. Check that **Save to** shows the new folder.
 
@@ -82,4 +86,4 @@ When the new chart shows in the group depends on your OpenCPN version:
 
 ## More groups
 
-Make one folder and one group for each trip or area. Use the same steps. For example, use the folder `chartgrabber_chart_group2` and the group `Chart Grabber group 2`. Switch between the groups with the menu in step 4.
+Make one folder and one group for each trip or area. Use the same steps. For example, use the folder `chartgrabber_chart_group2`. Make it in `Charts`, beside `chartgrabber_chart_group1`. Do not make it inside another chart folder. Use the group `Chart Grabber group 2`. Switch between the groups with the menu in step 4.
