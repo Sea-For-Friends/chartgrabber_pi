@@ -771,9 +771,10 @@ wxString creditText(const std::string& credit) {
     return _("Credit: ") + cg::fromUtf8(credit); // the credit is data, not translated
 }
 
-wxString staleWeatherText() {
+wxString staleFileText() {
     return _(
-        "OpenCPN still holds the previous picture and may still show it; Chart Grabber removes it later.");
+        "OpenCPN still holds the previous file of this chart and may still show it; Chart Grabber removes it "
+        "later.");
 }
 
 wxString updateWeatherMenuText() {

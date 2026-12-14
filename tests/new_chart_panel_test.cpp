@@ -4474,6 +4474,103 @@ TEST_F(PanelWeatherTest, P0255_ReplacingAChartDropsTheOldRecordOfTheSameFilesOnl
     }
 }
 
+// A chart that an update wrote under another file name of its own ("T (2)") is the chart a new "T" replaces:
+// the question comes, the new record plans that file, the old record is dropped and its stale files go on in
+// the new record. A No keeps everything.
+TEST_F(PanelWeatherTest, P0308_AChartKeptUnderAnotherFileNameIsTheOneReplaced) {
+    struct WindowsRules {
+        WindowsRules() { swapOs() = cg::Os::Windows; }
+        ~WindowsRules() { swapOs() = cg::kHostOs; }
+    } windowsRules;
+    const std::string actual = chartFolder() + "/T (2).mbtiles";
+    const std::string heldOld = chartFolder() + "/T (3).mbtiles";
+    for (const bool yes : {false, true}) {
+        SCOPED_TRACE(yes ? "Yes" : "No");
+        fs::remove_all(jobsRoot());
+        fs::remove_all(chartFolder());
+        fs::create_directories(chartFolder());
+        std::ofstream(actual) << "x";
+        std::ofstream(heldOld) << "y";
+        cg::ChartRecord old;
+        old.id = "20200101-000001";
+        old.name.assign(1, 'T');
+        old.files = {actual};
+        old.stale = {{heldOld, 1, 1795000000}};
+        old.state = cg::ChartState::Complete;
+        store_->saveChart(old);
+        useFixture();
+        sources_->holdRun(true);
+        store_->setDisclaimerShown();
+        makeDialog();
+        waitEstimate();
+        typeInto(nameField(), "T");
+        waitEstimate();
+        waitForTheStartOfASecond();
+        Answerer answers(std::vector<Answerer::Answer>{{yes}});
+        download();
+        ASSERT_EQ(answers.shown.size(), 1u) << "the home name has no file, but the chart does";
+        EXPECT_EQ(answers.shown[0], kReplace);
+        const auto charts = store_->loadCharts();
+        if (!yes) {
+            ASSERT_EQ(charts.size(), 1u);
+            EXPECT_EQ(charts[0].id, old.id);
+            EXPECT_TRUE(jobDirs().size() == 1u);
+        } else {
+            ASSERT_EQ(charts.size(), 1u) << "one row: the old record is gone";
+            EXPECT_NE(charts[0].id, old.id);
+            EXPECT_EQ(charts[0].files,
+                      (std::vector<std::string>{actual, chartFolder() + "/T - Seamarks.mbtiles"}))
+                << "the seamarks file has no chart yet: its home name";
+            // the job is a replace on Windows: it writes the free home name and the old file waits for
+            // removal
+            ASSERT_EQ(charts[0].stale.size(), 1u);
+            EXPECT_EQ(charts[0].stale[0].path, chartFolder() + "/T.mbtiles");
+            EXPECT_TRUE(fs::exists(heldOld))
+                << "its time differs from the saved one: it leaves the list, not the disk";
+            const std::string ini = slurpText(jobsRoot() / charts[0].id / "job.ini");
+            EXPECT_NE(ini.find("\nOut=" + chartFolder() + "/T.mbtiles\n"), std::string::npos) << ini;
+        }
+        sources_->holdRun(false);
+        destroyDialog();
+        fs::remove(sources_->dir() / "run.log");
+    }
+}
+
+// Where file names keep their case (not Windows) a new chart "X" beside the chart "x" is another chart: no
+// question, nothing replaced.
+TEST_F(PanelWeatherTest, P0308_OnPosixANewChartBesideAChartOfAnotherCaseIsUnchanged) {
+    swapOs() = cg::Os::Posix;
+    fs::remove_all(jobsRoot());
+    fs::remove_all(chartFolder());
+    fs::create_directories(chartFolder());
+    const std::string lower = chartFolder() + "/x.mbtiles";
+    std::ofstream(lower) << "x";
+    cg::ChartRecord old;
+    old.id = "20200101-000001";
+    old.name = "x";
+    old.files = {lower};
+    old.state = cg::ChartState::Complete;
+    store_->saveChart(old);
+    useFixture();
+    sources_->holdRun(true);
+    store_->setDisclaimerShown();
+    makeDialog();
+    waitEstimate();
+    typeInto(nameField(), "X");
+    waitEstimate();
+    waitForTheStartOfASecond();
+    Answerer answers(std::vector<Answerer::Answer>{{true}});
+    download();
+    swapOs() = cg::kHostOs;
+    EXPECT_TRUE(answers.shown.empty()) << "no question: X.mbtiles is not x.mbtiles";
+    EXPECT_TRUE(fs::exists(lower));
+    const auto charts = store_->loadCharts();
+    EXPECT_EQ(charts.size(), 2u) << "the chart x keeps its record";
+    sources_->holdRun(false);
+    destroyDialog();
+    fs::remove(sources_->dir() / "run.log");
+}
+
 // Proof 6: the second directory cannot be made -> both gone, nothing started. A FILE named like the second
 // job's id (`<stamp>-2`) takes the place of the directory (a test cannot chmod a directory the page has not
 // made yet); the test starts in the middle of a second so both ids share one stamp.

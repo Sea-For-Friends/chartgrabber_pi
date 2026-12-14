@@ -154,7 +154,7 @@ wxString stoppingButtonText();                  // "Stopping..."
 wxString oneJobAtATimeText();                   // the line above the list while a job runs
 wxString myChartsButtonText(std::size_t rows);  // "My charts (3)"
 wxString creditText(const std::string& credit); // "Credit: <credit>" (data, not translated)
-wxString staleWeatherText();                    // OpenCPN still holds the previous weather picture
+wxString staleFileText();                       // OpenCPN still holds the previous file of this chart
 wxString updateWeatherMenuText();               // "Update to latest weather"
 // "Update all weather charts" (My charts button), "Skipped: another download of this chart is
 // running."

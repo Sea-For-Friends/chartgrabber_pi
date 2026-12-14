@@ -644,13 +644,15 @@ void MyChartsPanel::deleteChart(const std::string& id) {
         if (at == charts_.end())
             return;
         const cg::ChartRecord chart = *at; // refresh() below replaces charts_
-        for (const std::vector<std::string>* list : {&chart.files, &chart.stale}) {
-            for (const std::string& f : *list) {
-                const wxString p = cg::fromUtf8(f);
-                if (wxFileExists(p))
-                    wxRemoveFile(p);
-            }
+        for (const std::string& f : chart.files) {
+            const wxString p = cg::fromUtf8(f);
+            if (wxFileExists(p))
+                wxRemoveFile(p);
         }
+        // a stale file that is not what it was when it was left is the sailor's own and stays
+        cg::removeStale(
+            chart.stale, [](const std::string&) { return false; }, statFile,
+            [](const std::string& f) { return wxRemoveFile(cg::fromUtf8(f)); });
         config_.deleteChartDir(chart.id);
         // OpenCPN's per-file remove call hangs 5.14+: one rescan drops the gone files instead.
         jobs_.requestRescan();

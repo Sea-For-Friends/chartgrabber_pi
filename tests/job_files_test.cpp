@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -626,7 +627,7 @@ TEST(ChartIni, ExactText) {
 // empty.
 TEST(ChartIni, StaleLinesFollowTheFilesAndRoundTrip) {
     ChartRecord r = fullRecord();
-    r.stale = {"C:\\Charts\\\xD0\x9A\xD0\xB0 d'x (2).mbtiles", "/c/old.mbtiles"};
+    r.stale = {{"C:\\Charts\\\xD0\x9A\xD0\xB0 d'x (2).mbtiles", -1, 0}, {"/c/old.mbtiles", -1, 0}};
     const std::string t = chartIni(r);
     EXPECT_NE(t.find("File2=/c/c.mbtiles\n"
                      "Stale0=C:\\Charts\\\xD0\x9A\xD0\xB0 d'x (2).mbtiles\n"
@@ -645,74 +646,170 @@ TEST(ChartIni, StaleLinesFollowTheFilesAndRoundTrip) {
     // index order, not file order
     const auto shuffled = parseChartIni("Name=n\nStale1=/b\nStale0=/a\n", "x");
     ASSERT_TRUE(shuffled.has_value());
-    EXPECT_EQ(shuffled->stale, (std::vector<std::string>{"/a", "/b"}));
+    EXPECT_EQ(shuffled->stale, (std::vector<StaleFile>{{"/a", -1, 0}, {"/b", -1, 0}}));
 }
 
-// alternateWeatherFile.
-TEST(AlternateWeatherFile, TableOfNames) {
+// StaleId<n> follows its Stale<n> when the size is known; a malformed one is ignored (size -1); the key
+// order does not matter; the parse rule of an older plugin ignores the key.
+TEST(ChartIni, StaleIdFollowsItsStaleLineAndRoundTrips) {
+    ChartRecord r = fullRecord();
+    r.stale = {{"/c/one.mbtiles", 12345, 1795000000}, {"/c/two.mbtiles", -1, 0}, {"/c/three.mbtiles", 0, 7}};
+    const std::string t = chartIni(r);
+    EXPECT_NE(t.find("Stale0=/c/one.mbtiles\nStaleId0=12345:1795000000\n"
+                     "Stale1=/c/two.mbtiles\n"
+                     "Stale2=/c/three.mbtiles\nStaleId2=0:7\n"
+                     "State=interrupted\n"),
+              std::string::npos)
+        << t;
+    EXPECT_EQ(parseChartIni(t, r.id)->stale, r.stale);
+    // the id before its path; malformed ids leave -1
+    const auto odd = parseChartIni("Name=n\nStaleId0=5:6\nStale0=/a\nStale1=/b\nStaleId1=x:1\nStale2=/c\n"
+                                   "StaleId2=5\nStale3=/d\nStaleId3=-4:1\nStale4=/e\nStaleId4=5:\n"
+                                   "StaleId9=1:1\n",
+                                   "x");
+    ASSERT_TRUE(odd.has_value());
+    EXPECT_EQ(odd->stale, (std::vector<StaleFile>{
+                              {"/a", 5, 6}, {"/b", -1, 0}, {"/c", -1, 0}, {"/d", -1, 0}, {"/e", -1, 0}}));
+}
+
+// alternateFile.
+TEST(AlternateFile, TableOfNames) {
     struct Row {
         const char* what;
-        std::string current;
+        std::string current, home;
         std::vector<std::string> taken; // existing files
         Os os;
         std::optional<std::string> expect;
     };
     const std::string cyr = "C:\\\xD0\x9A\xD0\xB0\xD1\x80\xD1\x82\xD0\xB0 d'x\\";
     const std::vector<Row> rows = {
-        {"first swap", "/c/X.mbtiles", {"/c/X.mbtiles"}, Os::Posix, "/c/X (2).mbtiles"},
-        {"cycle back", "/c/X (2).mbtiles", {"/c/X (2).mbtiles"}, Os::Posix, "/c/X.mbtiles"},
+        {"first swap", "/c/X.mbtiles", "X.mbtiles", {"/c/X.mbtiles"}, Os::Posix, "/c/X (2).mbtiles"},
+        {"cycle back", "/c/X (2).mbtiles", "X.mbtiles", {"/c/X (2).mbtiles"}, Os::Posix, "/c/X.mbtiles"},
         {"taken name skipped",
          "/c/X.mbtiles",
+         "X.mbtiles",
          {"/c/X.mbtiles", "/c/X (2).mbtiles"},
          Os::Posix,
          "/c/X (3).mbtiles"},
         {"cycle back skips a leftover X",
          "/c/X (2).mbtiles",
+         "X.mbtiles",
          {"/c/X (2).mbtiles", "/c/X.mbtiles"},
          Os::Posix,
          "/c/X (3).mbtiles"},
         {"ninth",
          "/c/X (8).mbtiles",
+         "X.mbtiles",
          {"/c/X.mbtiles", "/c/X (2).mbtiles", "/c/X (3).mbtiles", "/c/X (4).mbtiles", "/c/X (5).mbtiles",
           "/c/X (6).mbtiles", "/c/X (7).mbtiles"},
          Os::Posix,
          "/c/X (9).mbtiles"},
-        {"all ten taken",
+        {"all nine taken or current",
          "/c/X (4).mbtiles",
+         "X.mbtiles",
          {"/c/X.mbtiles", "/c/X (2).mbtiles", "/c/X (3).mbtiles", "/c/X (5).mbtiles", "/c/X (6).mbtiles",
           "/c/X (7).mbtiles", "/c/X (8).mbtiles", "/c/X (9).mbtiles"},
          Os::Posix,
          std::nullopt},
-        {"two digits stay in the base", "/c/X (12).mbtiles", {}, Os::Posix, "/c/X (12) (2).mbtiles"},
-        {"(1) stays in the base", "/c/X (1).mbtiles", {}, Os::Posix, "/c/X (1) (2).mbtiles"},
-        {"not mbtiles", "/c/X.png", {}, Os::Posix, std::nullopt},
-        {"no extension", "", {}, Os::Posix, std::nullopt},
+        {"a chart named X (2) is its own home",
+         "/c/X (2).mbtiles",
+         "X (2).mbtiles",
+         {},
+         Os::Posix,
+         "/c/X (2) (2).mbtiles"},
+        {"not mbtiles", "/c/X.png", "X.png", {}, Os::Posix, std::nullopt},
+        {"no folder", "X.mbtiles", "X.mbtiles", {}, Os::Posix, "X (2).mbtiles"},
         {"windows upper case, mixed separators",
          "C:/Ch/X.MBTILES",
+         "X.mbtiles",
          {"C:\\Ch\\X.MBTILES"},
          Os::Windows,
          "C:\\Ch\\X (2).mbtiles"},
         {"windows case-folded current is skipped",
-         "C:\\Ch\\x (2).MbTiles",
+         "C:\\Ch\\x.MbTiles",
+         "X.MBTILES",
          {},
          Os::Windows,
-         "C:\\Ch\\x.mbtiles"},
+         "C:\\Ch\\X (2).mbtiles"},
         {"windows cyrillic with space and quote",
          cyr + "\xD0\x9A d'x.mbtiles",
+         "\xD0\x9A d'x.mbtiles",
          {},
          Os::Windows,
          cyr + "\xD0\x9A d'x (2).mbtiles"},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.what);
-        const auto got = alternateWeatherFile(
-            row.current,
+        const auto got = alternateFile(
+            row.current, row.home,
             [&](const std::string& p) {
                 return std::find(row.taken.begin(), row.taken.end(), p) != row.taken.end();
             },
             row.os);
         EXPECT_EQ(got, row.expect);
     }
+}
+
+// homeFileName: the chart's own file name, also for "X (N)", N 2..9; else the file's own name.
+TEST(HomeFileName, TheFileNameOfTheChartOrTheFilesOwn) {
+    ChartRecord r;
+    r.name = "X";
+    struct Row {
+        const char* what;
+        std::string name;
+        std::vector<std::string> files;
+        std::size_t i;
+        std::string expect;
+    };
+    const std::vector<Row> rows = {
+        {"its own name", "X", {"/c/X.mbtiles"}, 0, "X.mbtiles"},
+        {"a number", "X", {"/c/X (2).mbtiles"}, 0, "X.mbtiles"},
+        {"the last number", "X", {"/c/X (9).mbtiles"}, 0, "X.mbtiles"},
+        {"number 10 is not ours", "X", {"/c/X (10).mbtiles"}, 0, "X (10).mbtiles"},
+        {"number 1 is not ours", "X", {"/c/X (1).mbtiles"}, 0, "X (1).mbtiles"},
+        {"another name stays", "X", {"/c/Y.mbtiles"}, 0, "Y.mbtiles"},
+        {"the sailor's own X (2)", "X (2)", {"/c/X (2).mbtiles"}, 0, "X (2).mbtiles"},
+        {"X (2) and its number", "X (2)", {"/c/X (2) (3).mbtiles"}, 0, "X (2).mbtiles"},
+        {"seamarks file", "X", {"/c/X.mbtiles", "/c/X - Seamarks (3).mbtiles"}, 1, "X - Seamarks.mbtiles"},
+        {"case-blind", "X", {"/c/x (2).MBTILES"}, 0, "X.mbtiles"},
+        {"non-ascii", "\xD0\x9A d'x", {"/c/\xD0\x9A dx (2).mbtiles"}, 0, "\xD0\x9A dx.mbtiles"},
+        {"not mbtiles", "X", {"/c/X.png"}, 0, "X.png"},
+        {"windows separators", "X", {"C:\\Ch\\X (4).mbtiles"}, 0, "X.mbtiles"},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.what);
+        r.name = row.name;
+        r.files = row.files;
+        EXPECT_EQ(homeFileName(r, row.i, row.files[0][1] == ':' ? Os::Windows : Os::Posix), row.expect);
+    }
+}
+
+// actualChartFile: a record of the folder that has the name under another file name, and whose file exists.
+TEST(ActualChartFile, FindsTheFileOfTheRecordInTheFolder) {
+    ChartRecord a, b;
+    a.name = "X";
+    a.files = {"/c/X (2).mbtiles", "/c/X - Seamarks.mbtiles"};
+    b.name = "Y";
+    b.files = {"/d/Y (3).mbtiles"};
+    const std::vector<ChartRecord> charts = {a, b};
+    const auto all = [](const std::string&) { return true; };
+    EXPECT_EQ(actualChartFile(charts, "/c", "X.mbtiles", all), "/c/X (2).mbtiles");
+    EXPECT_EQ(actualChartFile(charts, "/c/", "x.mbtiles", all), "/c/X (2).mbtiles");
+    EXPECT_EQ(actualChartFile(charts, "/c", "X - Seamarks.mbtiles", all), "/c/X - Seamarks.mbtiles");
+    EXPECT_EQ(actualChartFile(charts, "/c", "Y.mbtiles", all), std::nullopt) << "another folder";
+    EXPECT_EQ(actualChartFile(charts, "/d", "Y.mbtiles", all), "/d/Y (3).mbtiles");
+    EXPECT_EQ(actualChartFile(charts, "/c", "X.mbtiles", [](const std::string&) { return false; }),
+              std::nullopt)
+        << "its file is gone";
+    EXPECT_EQ(actualChartFile(charts, "/c", "Z.mbtiles", all), std::nullopt);
+}
+
+TEST(PathKey, SeparatorsAndAsciiCaseAreFolded) {
+    EXPECT_EQ(pathKey("C:/Ch/X.MBTILES"), pathKey("c:\\ch\\x.mbtiles"));
+    EXPECT_NE(pathKey("C:/Ch/X.mbtiles"), pathKey("C:/Ch/X (2).mbtiles"));
+    EXPECT_EQ(fileNameKey("C:/Ch/X.MBTILES"), "x.mbtiles");
+    EXPECT_EQ(fileNameKey("/d/e/X (2).mbtiles"), "x (2).mbtiles");
+    EXPECT_EQ(fileNameKey("plain"), "plain");
 }
 
 // rewriteJobOutputs.
@@ -736,17 +833,44 @@ TEST(RewriteJobOutputs, ReplacesOnlyTheValues) {
     EXPECT_EQ(rewriteJobOutputs("", "N", ""), std::nullopt);
 }
 
-// removeStale: a missing file counts as removed; a failed removal stays, in order.
-TEST(RemoveStale, KeepsOnlyWhatCannotBeRemoved) {
+// removeStale: a record's file is never removed; a file that is not what was left stays on the disk and
+// leaves the list; an entry without an id (size -1) is removed whatever it is; a missing file counts as
+// removed; a failed removal stays, in order.
+TEST(RemoveStale, OnlyWhatIsStillWhatWasLeftAndNoRecordUsesGoes) {
+    const std::map<std::string, StaleFile> disk = {
+        {"/c/held", {"/c/held", 5, 10}},       {"/c/ok", {"/c/ok", 5, 10}},
+        {"/c/held2", {"/c/held2", 5, 10}},     {"/c/grown", {"/c/grown", 9, 10}},
+        {"/c/touched", {"/c/touched", 5, 99}}, {"/c/used", {"/c/used", 5, 10}},
+        {"/c/any", {"/c/any", 77, 88}}};
     std::vector<std::string> tried;
-    const auto left = removeStale(
-        {"/c/gone", "/c/held", "/c/ok", "/c/held2"}, [](const std::string& p) { return p != "/c/gone"; },
+    const auto sweep = removeStale(
+        {{"/c/gone", 5, 10},
+         {"/c/held", 5, 10},
+         {"/c/ok", 5, 10},
+         {"/c/grown", 5, 10},
+         {"/c/touched", 5, 10},
+         {"/c/used", 5, 10},
+         {"/c/held2", -1, 0},
+         {"/c/any", -1, 0}},
+        [](const std::string& p) { return p == "/c/used"; },
+        [&](const std::string& p) -> std::optional<StaleFile> {
+            const auto it = disk.find(p);
+            return it == disk.end() ? std::nullopt : std::optional<StaleFile>(it->second);
+        },
         [&](const std::string& p) {
             tried.push_back(p);
-            return p == "/c/ok";
+            return p == "/c/ok" || p == "/c/any";
         });
-    EXPECT_EQ(left, (std::vector<std::string>{"/c/held", "/c/held2"}));
-    EXPECT_EQ(tried, (std::vector<std::string>{"/c/held", "/c/ok", "/c/held2"}));
+    EXPECT_EQ(sweep.left, (std::vector<StaleFile>{{"/c/held", 5, 10}, {"/c/held2", -1, 0}}));
+    EXPECT_TRUE(sweep.removed);
+    EXPECT_EQ(tried, (std::vector<std::string>{"/c/held", "/c/ok", "/c/held2", "/c/any"}))
+        << "never the used path, never a changed file";
+    const auto none = removeStale(
+        {{"/c/grown", 5, 10}, {"/c/used", 5, 10}}, [](const std::string& p) { return p == "/c/used"; },
+        [&](const std::string& p) { return std::optional<StaleFile>(disk.at(p)); },
+        [](const std::string&) { return true; });
+    EXPECT_TRUE(none.left.empty());
+    EXPECT_FALSE(none.removed) << "nothing is gone from the disk";
 }
 
 // openCpnVersion. Hand-made input (OpenCPN cannot run in a unit test): the layout of wxJSONWriter

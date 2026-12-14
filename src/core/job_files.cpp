@@ -449,7 +449,11 @@ std::string chartIni(const ChartRecord& r) {
         line(std::string("File") + std::to_string(i), r.files[i]);
     }
     for (std::size_t i = 0; i < r.stale.size(); ++i) {
-        line(std::string("Stale") + std::to_string(i), r.stale[i]);
+        line(std::string("Stale") + std::to_string(i), r.stale[i].path);
+        if (r.stale[i].size >= 0) {
+            line(std::string("StaleId") + std::to_string(i),
+                 std::to_string(r.stale[i].size) + ":" + std::to_string(r.stale[i].mtime));
+        }
     }
     line("State", kStateNames[static_cast<int>(r.state)]);
     line("Tiles", std::to_string(r.tiles));
@@ -470,6 +474,7 @@ std::optional<ChartRecord> parseChartIni(std::string_view text, std::string id) 
     r.id = std::move(id);
     bool haveName = false;
     std::map<int, std::string> files, stale;
+    std::map<int, std::pair<std::int64_t, std::int64_t>> staleIds; // size, time
     const auto number = [](std::string_view v, std::int64_t& out) {
         std::from_chars(v.data(), v.data() + v.size(), out);
     };
@@ -536,6 +541,19 @@ std::optional<ChartRecord> parseChartIni(std::string_view text, std::string id) 
             if (const auto n = parseInt(key.substr(4))) {
                 files[*n] = value;
             }
+        } else if (key.starts_with("StaleId")) {
+            const auto n = parseInt(key.substr(7));
+            const std::size_t colon = value.find(':');
+            if (n && colon != std::string::npos) {
+                std::int64_t size = 0, mtime = 0;
+                const char* end = value.data() + value.size();
+                const auto a = std::from_chars(value.data(), value.data() + colon, size);
+                const auto b = std::from_chars(value.data() + colon + 1, end, mtime);
+                if (a.ec == std::errc() && a.ptr == value.data() + colon && b.ec == std::errc() &&
+                    b.ptr == end && size >= 0) {
+                    staleIds[*n] = {size, mtime};
+                }
+            }
         } else if (key.starts_with("Stale")) {
             if (const auto n = parseInt(key.substr(5))) {
                 stale[*n] = value;
@@ -549,13 +567,17 @@ std::optional<ChartRecord> parseChartIni(std::string_view text, std::string id) 
         r.files.push_back(std::move(path));
     }
     for (auto& [n, path] : stale) {
-        r.stale.push_back(std::move(path));
+        StaleFile f{std::move(path), -1, 0};
+        if (const auto sid = staleIds.find(n); sid != staleIds.end()) {
+            f.size = sid->second.first;
+            f.mtime = sid->second.second;
+        }
+        r.stale.push_back(std::move(f));
     }
     return r;
 }
 
-namespace {
-std::string foldedWindows(const std::string& path) {
+std::string pathKey(const std::string& path) {
     std::string s = nativeSeparators(path, Os::Windows);
     for (char& ch : s) {
         if (ch >= 'A' && ch <= 'Z') {
@@ -564,31 +586,90 @@ std::string foldedWindows(const std::string& path) {
     }
     return s;
 }
-} // namespace
 
-std::optional<std::string> alternateWeatherFile(const std::string& current,
-                                                const std::function<bool(const std::string&)>& exists,
-                                                Os os) {
-    constexpr std::string_view kExt = ".mbtiles";
-    const std::size_t sep = current.find_last_of(os == Os::Windows ? "/\\" : "/");
-    const std::string dir = sep == std::string::npos ? "" : nativeSeparators(current.substr(0, sep + 1), os);
-    std::string stem = current.substr(sep == std::string::npos ? 0 : sep + 1);
-    if (stem.size() < kExt.size() || foldedWindows(stem.substr(stem.size() - kExt.size())) != kExt) {
+std::string fileNameKey(const std::string& path) {
+    const std::string k = pathKey(path);
+    const std::size_t sep = k.find_last_of('\\');
+    return sep == std::string::npos ? k : k.substr(sep + 1);
+}
+
+namespace {
+constexpr std::string_view kExt = ".mbtiles";
+
+std::string foldedAscii(std::string s) {
+    for (char& ch : s) {
+        if (ch >= 'A' && ch <= 'Z') {
+            ch = static_cast<char>(ch - 'A' + 'a');
+        }
+    }
+    return s;
+}
+
+// The last path component ('/' Posix; '/' or '\\' Windows).
+std::string lastComponent(const std::string& path, Os os) {
+    const std::size_t sep = path.find_last_of(os == Os::Windows ? "/\\" : "/");
+    return sep == std::string::npos ? path : path.substr(sep + 1);
+}
+
+// `name` without ".mbtiles" (ASCII case-blind); nullopt when it does not end in it.
+std::optional<std::string> withoutExt(const std::string& name) {
+    if (name.size() < kExt.size() || foldedAscii(name.substr(name.size() - kExt.size())) != kExt) {
         return std::nullopt;
     }
-    stem.resize(stem.size() - kExt.size());
-    const std::size_t n = stem.size();
-    if (n >= 4 && stem.compare(n - 4, 2, " (") == 0 && stem[n - 2] >= '2' && stem[n - 2] <= '9' &&
-        stem[n - 1] == ')') {
+    return name.substr(0, name.size() - kExt.size());
+}
+} // namespace
+
+std::optional<std::string> alternateFile(const std::string& current, const std::string& homeName,
+                                         const std::function<bool(const std::string&)>& taken, Os os) {
+    const auto stem = withoutExt(homeName);
+    if (!stem) {
+        return std::nullopt;
+    }
+    const std::size_t sep = current.find_last_of(os == Os::Windows ? "/\\" : "/");
+    const std::string dir = sep == std::string::npos ? "" : nativeSeparators(current.substr(0, sep + 1), os);
+    const std::string self = pathKey(current);
+    for (int k = 1; k <= 9; ++k) {
+        const std::string path =
+            dir + *stem + (k == 1 ? std::string() : " (" + std::to_string(k) + ")") + std::string(kExt);
+        if (pathKey(path) != self && !taken(path)) {
+            return path;
+        }
+    }
+    return std::nullopt;
+}
+
+std::string homeFileName(const ChartRecord& r, std::size_t i, Os os) {
+    const std::string own = lastComponent(r.files[i], os);
+    const std::string home = chartFileName(i == 0 ? r.name : seamarksName(r.name));
+    const std::string homeStem = foldedAscii(home.substr(0, home.size() - kExt.size()));
+    const auto ownStem = withoutExt(own);
+    if (!ownStem) {
+        return own;
+    }
+    std::string stem = foldedAscii(*ownStem);
+    if (stem != homeStem) {
+        const std::size_t n = stem.size();
+        const bool numbered = n >= 4 && stem.compare(n - 4, 2, " (") == 0 && stem[n - 2] >= '2' &&
+                              stem[n - 2] <= '9' && stem[n - 1] == ')';
+        if (!numbered) {
+            return own;
+        }
         stem.resize(n - 4);
     }
-    const std::string self = foldedWindows(current);
-    for (int k = 1; k <= 9; ++k) {
-        const std::string name =
-            stem + (k == 1 ? std::string() : " (" + std::to_string(k) + ")") + std::string(kExt);
-        const std::string path = dir + name;
-        if (foldedWindows(path) != self && !exists(path)) {
-            return path;
+    return stem == homeStem ? home : own;
+}
+
+std::optional<std::string> actualChartFile(const std::vector<ChartRecord>& charts, const std::string& folder,
+                                           const std::string& fileName,
+                                           const std::function<bool(const std::string&)>& exists, Os os) {
+    const std::string want = foldedAscii(fileName);
+    for (const ChartRecord& r : charts) {
+        for (std::size_t i = 0; i < r.files.size(); ++i) {
+            if (sameDir(parentDir(r.files[i], os), folder, os) &&
+                foldedAscii(homeFileName(r, i, os)) == want && exists(r.files[i])) {
+                return r.files[i];
+            }
         }
     }
     return std::nullopt;
@@ -619,16 +700,27 @@ std::optional<std::string> rewriteJobOutputs(std::string_view text, std::string_
     return r;
 }
 
-std::vector<std::string> removeStale(const std::vector<std::string>& stale,
-                                     const std::function<bool(const std::string&)>& exists,
-                                     const std::function<bool(const std::string&)>& remove) {
-    std::vector<std::string> left;
-    for (const std::string& p : stale) {
-        if (exists(p) && !remove(p)) {
-            left.push_back(p);
+StaleSweep removeStale(const std::vector<StaleFile>& stale,
+                       const std::function<bool(const std::string&)>& inUse,
+                       const std::function<std::optional<StaleFile>(const std::string&)>& stat,
+                       const std::function<bool(const std::string&)>& remove) {
+    StaleSweep out;
+    for (const StaleFile& f : stale) {
+        if (inUse(f.path)) {
+            continue;
+        }
+        const auto now = stat(f.path);
+        if (!now) {
+            out.removed = true;
+        } else if (f.size >= 0 && (now->size != f.size || now->mtime != f.mtime)) {
+            continue;
+        } else if (remove(f.path)) {
+            out.removed = true;
+        } else {
+            out.left.push_back(f);
         }
     }
-    return left;
+    return out;
 }
 
 namespace {

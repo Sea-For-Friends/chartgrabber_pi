@@ -168,6 +168,20 @@ void spit(const fs::path& p, const std::string& text) {
     std::ofstream(p, std::ios::binary) << text;
 }
 
+// The paths of a record's stale list; the list of paths as stale entries (any file).
+std::vector<std::string> stalePaths(const cg::ChartRecord& r) {
+    std::vector<std::string> out;
+    for (const cg::StaleFile& f : r.stale)
+        out.push_back(f.path);
+    return out;
+}
+std::vector<cg::StaleFile> staleOf(const std::vector<std::string>& paths) {
+    std::vector<cg::StaleFile> out;
+    for (const std::string& p : paths)
+        out.push_back({p, -1, 0});
+    return out;
+}
+
 template <class T> void collect(wxWindow* w, std::vector<T*>& out) {
     if (auto* t = dynamic_cast<T*>(w))
         out.push_back(t);
@@ -2824,7 +2838,7 @@ class SwapTest : public JobTest {
 protected:
     void SetUp() override {
         JobTest::SetUp();
-        weatherSwapOs() = cg::Os::Windows;
+        swapOs() = cg::Os::Windows;
         ocpn_fake::onUpdate = nullptr;
         ocpn_fake::onRemove = nullptr;
         ocpn_fake::removed.clear();
@@ -2832,7 +2846,7 @@ protected:
         store_->setFirstSuccessShown();
     }
     void TearDown() override {
-        weatherSwapOs() = cg::kHostOs;
+        swapOs() = cg::kHostOs;
         staleDropAllowed() = false;
         ocpn_fake::onUpdate = nullptr;
         ocpn_fake::onRemove = nullptr;
@@ -2846,7 +2860,7 @@ protected:
         cg::ChartRecord r = makeRecord(id, false);
         r.sourceGuid.clear();
         r.overlayGuid = kRain;
-        r.name = "North Sea - Weather";
+        r.name = fs::path(file).stem().string(); // the file name is the chart's own: its home name
         r.weather = true;
         r.files = {planned(file)};
         r.state = cg::ChartState::Complete;
@@ -2936,11 +2950,12 @@ TEST_F(SwapTest, AnOldFileHeldForGoodStaysInStaleWithTheRestartLineThenTheNextUp
     EXPECT_TRUE(fs::exists(planned("W.mbtiles")));
     auto c = chart(r.id);
     EXPECT_EQ(c.files, (std::vector<std::string>{planned("W (2).mbtiles")}));
-    EXPECT_EQ(c.stale, (std::vector<std::string>{planned("W.mbtiles")}));
+    EXPECT_EQ(stalePaths(c), (std::vector<std::string>{planned("W.mbtiles")}));
     EXPECT_NE(chartIniText(r.id).find("Stale0=" + planned("W.mbtiles") + "\n"), std::string::npos);
-    EXPECT_NE(detailsText().find("OpenCPN still holds the previous picture and may still show it; Chart "
-                                 "Grabber removes it later."),
-              std::string::npos);
+    EXPECT_NE(
+        detailsText().find("OpenCPN still holds the previous file of this chart and may still show it; Chart "
+                           "Grabber removes it later."),
+        std::string::npos);
     EXPECT_TRUE(ocpn_fake::removed.empty());      // drop not allowed: OpenCPN is never asked
     EXPECT_EQ(c.state, cg::ChartState::Complete); // no error headline
     EXPECT_EQ(stripText().find("rror"), std::string::npos);
@@ -2977,13 +2992,13 @@ TEST_F(SwapTest, AFailedRunKeepsTheRecordAndRescansNothing) {
 TEST_F(SwapTest, OnTheHostRulesNothingChangesAndTenTakenNamesRunAsToday) {
     const auto r = weatherChart("20261105-100400");
     const std::string ini = slurp(jobDir(r.id) / "job.ini");
-    weatherSwapOs() = cg::Os::Posix;
+    swapOs() = cg::Os::Posix;
     scenario(r.id, 1, "", "", 0);
     start(r);
     ASSERT_TRUE(waitIdle());
     EXPECT_EQ(slurp(jobDir(r.id) / "job.ini"), ini);
 
-    weatherSwapOs() = cg::Os::Windows;
+    swapOs() = cg::Os::Windows;
     for (int k = 2; k <= 9; ++k)
         spit(planned(std::string("W (") + std::to_string(k) + ").mbtiles"), "x");
     scenario(r.id, 2, "", "", 0);
@@ -3001,64 +3016,55 @@ TEST_F(SwapTest, AJobFileWithoutOutRunsAsTodayAndLogsIt) {
     ASSERT_TRUE(waitIdle());
     EXPECT_EQ(slurp(jobDir(r.id) / "job.ini"), "[Job]\nZooms=5\n");
     EXPECT_NE(std::find(log.messages.begin(), log.messages.end(),
-                        "ChartGrabber: cannot switch the weather file name"),
+                        "ChartGrabber: cannot switch the chart file name"),
               log.messages.end());
     EXPECT_FALSE(fs::exists(jobDir(r.id) / "job.ini.cg-swap"));
 }
 
-TEST_F(SwapTest, OnlyAnExistingWeatherChartDownloadIsSwapped) {
+TEST_F(SwapTest, OnlyAnExistingFileOfAnOverwritingJobIsSwapped) {
     const auto w = weatherChart("20261105-100600");
     const std::string ini = slurp(jobDir(w.id) / "job.ini");
-    // not weather, a new chart, an export, a missing file: job.ini untouched
-    auto plain = w;
-    plain.weather = false;
-    auto fresh = w;
-    fresh.state = cg::ChartState::Running;
-    struct Row {
-        const char* what;
-        cg::ChartRecord rec;
-        cg::RunKind kind;
-    };
-    int run = 0;
-    for (const Row& row :
-         {Row{"not weather", plain, cg::RunKind::Download}, Row{"new chart", fresh, cg::RunKind::Download},
-          Row{"export", w, cg::RunKind::BuildFromSaved}}) {
-        SCOPED_TRACE(row.what);
-        scenario(w.id, ++run, "", "", 0);
-        start(row.rec, row.kind);
-        ASSERT_TRUE(waitIdle());
-        EXPECT_EQ(slurp(jobDir(w.id) / "job.ini"), ini);
-    }
-    fs::remove(planned("W.mbtiles"));
-    scenario(w.id, ++run, "", "", 0);
+    scenario(w.id, 1, "", "", 0);
+    start(w, cg::RunKind::Download, false); // no overwrite: the CLI refuses an existing file itself
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(slurp(jobDir(w.id) / "job.ini"), ini);
+    EXPECT_TRUE(chart(w.id).stale.empty());
+    fs::remove(planned("W.mbtiles")); // no file: nothing to replace
+    scenario(w.id, 2, "", "", 0);
     start(w);
     ASSERT_TRUE(waitIdle());
     EXPECT_EQ(slurp(jobDir(w.id) / "job.ini"), ini);
+    EXPECT_TRUE(chart(w.id).stale.empty());
 }
 
 TEST_F(SwapTest, StartUpCleanupRemovesStaleFilesAndRescansOnceAfter120sUnlessAJobDid) {
     // nothing removable: record unchanged, no timer
     auto held = weatherChart("20261105-100700", "H.mbtiles");
     spit(planned("H (2).mbtiles"), "stale");
-    held.stale = {planned("H (2).mbtiles")};
+    held.stale = staleOf({planned("H (2).mbtiles")});
     store_->saveChart(held);
     fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
     jc().cleanupStaleAtStart();
     EXPECT_TRUE(fs::exists(planned("H (2).mbtiles")));
-    EXPECT_EQ(chart(held.id).stale, held.stale);
+    EXPECT_EQ(stalePaths(chart(held.id)), stalePaths(held));
     EXPECT_TRUE(jc().staleTimer_.IsRunning()); // a held file arms the retry
     EXPECT_TRUE(ocpn_fake::updates.empty());
     wxTimerEvent plain(jc().staleTimer_); // drop not allowed: only the plain retry, nothing else
     jc().onStaleTimer(plain);
     EXPECT_TRUE(fs::exists(planned("H (2).mbtiles")));
     EXPECT_TRUE(ocpn_fake::removed.empty());
-    EXPECT_TRUE(ocpn_fake::updates.empty());
+    EXPECT_EQ(ocpn_fake::updates.size(), 1u) << "still held on 5.14+: the one extra update";
+    jc().onStaleTimer(plain);
+    EXPECT_EQ(ocpn_fake::updates.size(), 1u) << "and no second one";
     jc().staleTimer_.Stop();
+    ocpn_fake::updates.clear();
+    jc_.reset(); // the next plugin start
+    clock_.advance(31000);
 
     makeWritable();
     auto other = weatherChart("20261105-100800", "O.mbtiles");
     spit(planned("O (2).mbtiles"), "stale");
-    other.stale = {planned("missing.mbtiles"), planned("O (2).mbtiles")};
+    other.stale = staleOf({planned("missing.mbtiles"), planned("O (2).mbtiles")});
     store_->saveChart(other);
     ocpn_fake::chartDirs.Add("/x");
     jc().cleanupStaleAtStart();
@@ -3112,7 +3118,7 @@ TEST_F(SwapTest, AHeldOldFileIsDroppedFromTheChartListThenRemovedWithoutAThirdRe
     EXPECT_EQ(detailsText().find("still holds"), std::string::npos);
     EXPECT_EQ(ocpn_fake::updates.size(), 1u); // the job rescan only
     EXPECT_NE(std::find(log.messages.begin(), log.messages.end(),
-                        "ChartGrabber: old weather file dropped from the chart list"),
+                        "ChartGrabber: old chart file dropped from the chart list"),
               log.messages.end());
 }
 
@@ -3128,7 +3134,7 @@ TEST_F(SwapTest, ADropThatDoesNotReleaseTriesBothSpellingsOnceAndKeepsTheStaleLi
     EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), folder().string() + "\\W.mbtiles");
     EXPECT_EQ(ocpn_fake::removed[1].ToStdString(wxConvUTF8), planned("W.mbtiles"));
     EXPECT_TRUE(fs::exists(planned("W.mbtiles")));
-    EXPECT_EQ(chart(r.id).stale, (std::vector<std::string>{planned("W.mbtiles")}));
+    EXPECT_EQ(stalePaths(chart(r.id)), (std::vector<std::string>{planned("W.mbtiles")}));
     EXPECT_NE(chartIniText(r.id).find("Stale0=" + planned("W.mbtiles") + "\n"), std::string::npos);
     EXPECT_NE(detailsText().find("Chart Grabber removes it later."), std::string::npos);
     ASSERT_TRUE(jc().staleTimer_.IsRunning()); // the retry, like after a batch
@@ -3138,7 +3144,7 @@ TEST_F(SwapTest, ADropThatDoesNotReleaseTriesBothSpellingsOnceAndKeepsTheStaleLi
 TEST_F(SwapTest, AHeldFileAtStartIsDroppedWhenTheTimerFiresAndTheRecordOfARunningJobIsSkipped) {
     auto held = weatherChart("20261105-110200", "H.mbtiles");
     spit(planned("H (2).mbtiles"), "stale");
-    held.stale = {planned("H (2).mbtiles")};
+    held.stale = staleOf({planned("H (2).mbtiles")});
     store_->saveChart(held);
     ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
     fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
@@ -3160,7 +3166,7 @@ TEST_F(SwapTest, AHeldFileAtStartIsDroppedWhenTheTimerFiresAndTheRecordOfARunnin
     const fs::path sub = folder() / "held";
     fs::create_directories(sub);
     spit((sub / "H (3).mbtiles").string(), "stale");
-    held.stale = {(sub / "H (3).mbtiles").string()};
+    held.stale = staleOf({(sub / "H (3).mbtiles").string()});
     store_->saveChart(held);
     fs::permissions(sub, fs::perms::owner_write, fs::perm_options::remove);
     ocpn_fake::removed.clear();
@@ -3195,7 +3201,7 @@ protected:
 };
 
 TEST_F(SamePictureTest, AnUpdateRescansOnlyForANewPictureAndKeepsTheRecordsFile) {
-    weatherSwapOs() = cg::Os::Posix;
+    swapOs() = cg::Os::Posix;
     const std::string t1 = "2026-10-23T08:20:00Z", t2 = "2026-10-23T08:30:00Z", r1 = "2026-10-23T06:00:00Z",
                       r2 = "2026-10-23T12:00:00Z";
     struct Row {
@@ -3240,7 +3246,7 @@ TEST_F(SamePictureTest, AnUpdateRescansOnlyForANewPictureAndKeepsTheRecordsFile)
 
 // The snapshot line is the captured one of CLI 2026.11.3, verbatim: field 4 is the model run.
 TEST_F(SamePictureTest, TheCapturedSnapshotLineOfCli20261101CarriesTheModelRun) {
-    weatherSwapOs() = cg::Os::Posix;
+    swapOs() = cg::Os::Posix;
     std::string snap;
     {
         std::istringstream in(
@@ -3260,7 +3266,7 @@ TEST_F(SamePictureTest, TheCapturedSnapshotLineOfCli20261101CarriesTheModelRun) 
 }
 
 TEST_F(SamePictureTest, TheLastSnapshotRecordOfAStepBackIsTheOneThatCounts) {
-    weatherSwapOs() = cg::Os::Posix;
+    swapOs() = cg::Os::Posix;
     const std::string t1 = "2026-10-23T08:20:00Z", r1 = "2026-10-23T06:00:00Z", r2 = "2026-10-23T12:00:00Z";
     const auto r = update("20261105-110100", true, t1, r1);
     scenario(r.id, 1, tsv({"snapshot", kRain, t1, "/v2/a", r2}) + records(planned("W.mbtiles"), t1, ""), "",
@@ -3271,7 +3277,7 @@ TEST_F(SamePictureTest, TheLastSnapshotRecordOfAStepBackIsTheOneThatCounts) {
 }
 
 TEST_F(SamePictureTest, AnInterruptedRunDoesNotStoreItsModelRunForTheNextOne) {
-    weatherSwapOs() = cg::Os::Posix;
+    swapOs() = cg::Os::Posix;
     const std::string t1 = "2026-10-23T08:20:00Z", r1 = "2026-10-23T06:00:00Z", r2 = "2026-10-23T12:00:00Z";
     const auto r = update("20261105-110300", true, t1, r1);
     scenario(r.id, 1, tsv({"snapshot", kRain, t1, "/v2/x", r2}), "", 1); // failed: no written record
@@ -3320,7 +3326,7 @@ protected:
     static constexpr const char* kNew = "2026-10-23T08:30:00Z";
     void SetUp() override {
         SamePictureTest::SetUp();
-        weatherSwapOs() = cg::Os::Posix;
+        swapOs() = cg::Os::Posix;
     }
     void TearDown() override {
         std::error_code ec;
@@ -3546,11 +3552,11 @@ class BatchSwapTest : public BatchTest {
 protected:
     void SetUp() override {
         BatchTest::SetUp();
-        weatherSwapOs() = cg::Os::Windows;
+        swapOs() = cg::Os::Windows;
         store_->setFirstSuccessShown();
     }
     void TearDown() override {
-        weatherSwapOs() = cg::kHostOs;
+        swapOs() = cg::kHostOs;
         BatchTest::TearDown();
     }
     void
@@ -3581,7 +3587,8 @@ TEST_F(BatchSwapTest, OldFilesFreeBeforeTheRescanGoBeforeItAndNoSecondRescanFoll
     EXPECT_EQ(ocpn_fake::updates.size(), 1u);
     EXPECT_EQ(goneAtRescan, 2);
     EXPECT_TRUE(fs::exists(planned("d1/W (2).mbtiles")));
-    EXPECT_TRUE(fs::exists(planned("d2/W (2).mbtiles")));
+    // one file name is never listed twice: d1 holds "W (2)" now, so d2 takes "W (3)"
+    EXPECT_TRUE(fs::exists(planned("d2/W (3).mbtiles")));
     EXPECT_EQ(detailsText().find("restarted"), std::string::npos);
 }
 
@@ -3614,7 +3621,7 @@ TEST_F(BatchSwapTest, FilesStillHeldAfterTheRescanAddTheRestartLineOnce) {
     ASSERT_TRUE(waitIdle());
     EXPECT_EQ(ocpn_fake::updates.size(), 1u);
     EXPECT_EQ(chart(a.id).stale.size(), 1u);
-    EXPECT_EQ(count(detailsText(), u(staleWeatherText())), 1u);
+    EXPECT_EQ(count(detailsText(), u(staleFileText())), 1u);
 }
 
 // On 5.14+ (no drop) a file held after the batch rescan is removed by the 120 s retry, which rescans again
@@ -3678,9 +3685,9 @@ TEST_F(BatchSwapTest, P0262AFileTheDropCannotReleaseArmsTheRetryAndTheTimerRemov
     ASSERT_TRUE(waitIdle());
     EXPECT_EQ(ocpn_fake::removed.size(), 2u);
     EXPECT_TRUE(fs::exists(planned("d1/W.mbtiles")));
-    EXPECT_EQ(chart(a.id).stale, (std::vector<std::string>{planned("d1/W.mbtiles")}));
+    EXPECT_EQ(stalePaths(chart(a.id)), (std::vector<std::string>{planned("d1/W.mbtiles")}));
     EXPECT_NE(chartIniText(b.id).find("Stale0=" + planned("d2/W.mbtiles") + "\n"), std::string::npos);
-    EXPECT_EQ(count(detailsText(), u(staleWeatherText())), 1u);
+    EXPECT_EQ(count(detailsText(), u(staleFileText())), 1u);
     ASSERT_TRUE(jc().staleTimer_.IsRunning());
     EXPECT_EQ(jc().staleTimer_.GetInterval(), 120000);
     EXPECT_TRUE(jc().staleTimer_.IsOneShot());
@@ -4181,11 +4188,13 @@ protected:
         staleDropAllowed() = true;
         held_ = weatherChart("20261123-100000", "H.mbtiles");
         spit(planned("H (2).mbtiles"), "stale");
-        held_.stale = {planned("H (2).mbtiles")};
+        held_.stale = staleOf({planned("H (2).mbtiles")});
         store_->saveChart(held_);
         ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
         fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
         ocpn_fake::onRemove = [this] { makeWritable(); };
+        jc().cleanupStaleAtStart(); // the file is held: it stays, the retry is armed
+        jc().staleTimer_.Stop();
     }
     void TearDown() override {
         ocpn_fake::optionsDialog = nullptr;
@@ -4198,7 +4207,7 @@ protected:
     // The tick is held: no remove call, the path stays in the record, the retry is armed at 2 s.
     void expectHeld() {
         EXPECT_TRUE(ocpn_fake::removed.empty());
-        EXPECT_EQ(chart(held_.id).stale, held_.stale);
+        EXPECT_EQ(stalePaths(chart(held_.id)), stalePaths(held_));
         EXPECT_TRUE(fs::exists(planned("H (2).mbtiles")));
         ASSERT_TRUE(jc().staleTimer_.IsRunning());
         EXPECT_EQ(jc().staleTimer_.GetInterval(), 2000);
@@ -4271,7 +4280,7 @@ TEST_F(HoldStaleTest, P0296AJobEndingInAHoldKeepsTheStalePathAndArmsTheRetry) {
     start(r);
     ASSERT_TRUE(waitIdle());
     EXPECT_TRUE(ocpn_fake::removed.empty());
-    EXPECT_EQ(chart(r.id).stale, (std::vector<std::string>{planned("W.mbtiles")}));
+    EXPECT_EQ(stalePaths(chart(r.id)), (std::vector<std::string>{planned("W.mbtiles")}));
     ASSERT_TRUE(jc().staleTimer_.IsRunning());
     EXPECT_EQ(jc().staleTimer_.GetInterval(), 120000);
 }
@@ -4284,7 +4293,7 @@ TEST_F(HoldStaleTest, P0298AThrowFromTheRemovalIsLoggedAndDoesNotHoldLaterChartL
     tick();
     EXPECT_EQ(
         std::count(log.messages.begin(), log.messages.end(), "ChartGrabber: stale timer: remove failed"), 1);
-    EXPECT_EQ(chart(held_.id).stale, held_.stale) << "the record was not changed";
+    EXPECT_EQ(stalePaths(chart(held_.id)), stalePaths(held_)) << "the record was not changed";
     EXPECT_TRUE(ocpn_fake::updates.empty());
     EXPECT_FALSE(jc().calling_);
 
@@ -4571,7 +4580,7 @@ TEST_F(SameFolderTest, P0306AFolderInTheConfigByTextIsComparedWithTheMemoryListB
 // OpenCPN < 5.14 on Windows: the old file is dropped under the name of the listed folder, which is a link
 // to the plugin's folder.
 TEST_F(SameFolderTest, P0306TheStaleFileIsDroppedUnderTheNameOfTheListedLinkToItsFolder) {
-    weatherSwapOs() = cg::Os::Windows;
+    swapOs() = cg::Os::Windows;
     staleDropAllowed() = true;
     const fs::path folder = root_ / "home" / "Charts" / "ChartGrabber";
     fs::create_directories(folder);
@@ -4582,14 +4591,655 @@ TEST_F(SameFolderTest, P0306TheStaleFileIsDroppedUnderTheNameOfTheListedLinkToIt
     ocpn_fake::chartDirs.Add(wxString::FromUTF8(lnk.string() + "/"));
     fs::permissions(folder, fs::perms::owner_write, fs::perm_options::remove);
     ocpn_fake::onRemove = [&] { fs::permissions(folder, fs::perms::owner_write, fs::perm_options::add); };
-    const std::vector<std::string> left = jc().dropStale({stale});
+    const std::vector<cg::StaleFile> left = jc().dropStale({{stale, -1, 0}});
     ocpn_fake::onRemove = nullptr;
-    weatherSwapOs() = cg::kHostOs;
+    swapOs() = cg::kHostOs;
     staleDropAllowed() = false;
     fs::permissions(folder, fs::perms::owner_write, fs::perm_options::add);
     ASSERT_EQ(ocpn_fake::removed.size(), 1u);
     EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), lnk.string() + "\\W (2).mbtiles");
     EXPECT_TRUE(left.empty());
+}
+
+// ---- Windows: every job that replaces an existing chart file writes another free name, so the CLI's rename
+// never meets a file OpenCPN holds open. The swap OS is Windows; a read-only folder is the file OpenCPN
+// holds.
+class ReplaceTest : public SwapTest {
+protected:
+    // A finished chart of `names` (one or two files: the base, then its seamarks) with the files written and
+    // a job.ini naming them. `weather` makes it an overlay-only chart.
+    cg::ChartRecord chartOf(const std::string& id, const std::string& name, std::vector<std::string> names,
+                            bool weather = false) {
+        cg::ChartRecord r = makeRecord(id, false);
+        r.name = name;
+        r.state = cg::ChartState::Complete;
+        r.files.clear();
+        for (const std::string& n : names)
+            r.files.push_back(planned(n));
+        cg::JobSpec spec;
+        spec.zooms = {5};
+        spec.outFile = r.files[0];
+        if (weather) {
+            r.weather = true;
+            r.sourceGuid.clear();
+            r.overlayGuid = kRain;
+            spec.overlayGuid = kRain;
+            spec.outFile.clear();
+            spec.overlayOutFile = r.files[0];
+        } else {
+            spec.sourceGuid = kBase;
+            if (r.files.size() > 1) {
+                spec.overlayGuid = kOver;
+                spec.overlayOutFile = r.files[1];
+            } else {
+                r.overlayGuid.clear();
+            }
+        }
+        for (const std::string& f : r.files)
+            spit(f, "old");
+        spit(jobDir(id) / "job.ini", cg::jobIni(spec));
+        store_->saveChart(r);
+        return r;
+    }
+    struct Run {
+        int code = 0;
+        bool firstOnly = false; // only the base file is written (and its record printed)
+        bool unlock = false;    // OpenCPN let go before this run: the folder is writable again
+        bool lockAfter = false; // OpenCPN holds the old files again once the run wrote
+        std::string mode, err;
+        Run& exit(int c) {
+            code = c;
+            return *this;
+        }
+        Run& first() {
+            firstOnly = true;
+            return *this;
+        }
+        Run& unlocked() {
+            unlock = true;
+            return *this;
+        }
+        Run& locked() {
+            lockAfter = true;
+            return *this;
+        }
+        Run& inMode(std::string m) {
+            mode = std::move(m);
+            return *this;
+        }
+        Run& saying(std::string e) {
+            err = std::move(e);
+            return *this;
+        }
+    };
+    static size_t count(const std::string& text, const std::string& what) {
+        size_t n = 0;
+        for (size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1))
+            ++n;
+        return n;
+    }
+    // Run `run` writes every file the job.ini names (Out, OverlayOut) and prints a written record for each,
+    // keeps a copy of the job.ini it saw, then ends with `o.code`.
+    void writes(const std::string& id, int run) { writes(id, run, Run()); }
+    void writes(const std::string& id, int run, const Run& o) {
+        std::string hook = "cp \"$ini\" \"$dir/seen.ini\"\n";
+        hook += "out=$(sed -n 's/^Out=//p' \"$ini\")\nov=$(sed -n 's/^OverlayOut=//p' \"$ini\")\n";
+        if (o.unlock)
+            hook += "chmod u+w \"$(dirname \"$out\")\"\n";
+        hook += "printf new > \"$out\"\nprintf 'written\\t" + kBase + "\\t%s\\t4\\t9\\n' \"$out\"\n";
+        if (!o.firstOnly)
+            hook += "if [ -n \"$ov\" ]; then printf new2 > \"$ov\"; printf 'written\\t" + kOver +
+                    "\\t%s\\t4\\t9\\n' \"$ov\"; fi\n";
+        if (o.lockAfter)
+            hook += "chmod a-w \"$(dirname \"$out\")\"\n";
+        spit(jobDir(id) / (std::string("hook.") + std::to_string(run)), hook);
+        scenario(id, run, "", o.err, o.code, o.mode);
+    }
+    // The job.ini the child of the last run saw, and one value of it.
+    std::string seen(const std::string& id) const { return slurp(jobDir(id) / "seen.ini"); }
+    static std::string valueOf(const std::string& ini, const std::string& key) {
+        const std::size_t at = ini.find("\n" + key + "=");
+        return at == std::string::npos
+                   ? "<none>"
+                   : ini.substr(at + key.size() + 2, ini.find('\n', at + 1) - at - key.size() - 2);
+    }
+    static std::int64_t mtimeOf(const std::string& path) {
+        struct stat st{};
+        return ::stat(path.c_str(), &st) == 0 ? static_cast<std::int64_t>(st.st_mtime) : -1;
+    }
+    bool exists(const std::string& file) const { return fs::exists(planned(file)); }
+};
+
+// Proof: each kind of job, with and without weather, names the free file in job.ini before the child starts.
+TEST_F(ReplaceTest, EveryKindOfJobGetsTheFreeNameInJobIniBeforeTheChildStarts) {
+    struct Row {
+        const char* what;
+        cg::RunKind kind;
+        bool weather;
+        std::string updateBefore;
+    };
+    int n = 0;
+    for (const Row& row : {Row{"download", cg::RunKind::Download, false, ""},
+                           Row{"update by date", cg::RunKind::Update, false, "2026-09-16T10:00:00"},
+                           Row{"build from saved tiles", cg::RunKind::BuildFromSaved, false, ""},
+                           Row{"weather download", cg::RunKind::Download, true, ""},
+                           Row{"weather export", cg::RunKind::BuildFromSaved, true, ""}}) {
+        SCOPED_TRACE(row.what);
+        const std::string id = "2026113001000" + std::to_string(++n);
+        const std::string stem = "K" + std::to_string(n);
+        auto r = chartOf(id, stem, {stem + ".mbtiles"}, row.weather);
+        r.updateBefore = row.updateBefore;
+        writes(id, 1);
+        clock_.advance(31000);
+        start(r, row.kind);
+        ASSERT_TRUE(waitIdle());
+        EXPECT_EQ(valueOf(seen(id), "Out"), planned(stem + " (2).mbtiles")) << "named before the child wrote";
+        const auto c = chart(id);
+        EXPECT_EQ(c.files, (std::vector<std::string>{planned(stem + " (2).mbtiles")}));
+        EXPECT_EQ(c.state, cg::ChartState::Complete);
+        EXPECT_FALSE(exists(stem + ".mbtiles")) << "the old file went with the list update";
+        EXPECT_TRUE(c.stale.empty());
+        EXPECT_EQ(valueOf(slurp(jobDir(id) / "job.ini"), "Out"), planned(stem + " (2).mbtiles"));
+    }
+}
+
+TEST_F(ReplaceTest, WithoutAnExistingFileJobIniIsNotChangedAndTwoFilesAreJudgedEachAlone) {
+    auto r = chartOf("20261130020001", "N", {"N.mbtiles", "N - Seamarks.mbtiles"});
+    const std::string ini = slurp(jobDir(r.id) / "job.ini");
+    fs::remove(planned("N.mbtiles"));
+    fs::remove(planned("N - Seamarks.mbtiles"));
+    writes(r.id, 1);
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(seen(r.id), ini) << "no file exists: nothing to replace";
+    EXPECT_TRUE(chart(r.id).stale.empty());
+
+    // only the seamarks file exists: the base keeps its name, the seamarks file gets another
+    auto s = chartOf("20261130020002", "S", {"S.mbtiles", "S - Seamarks.mbtiles"});
+    fs::remove(planned("S.mbtiles"));
+    writes(s.id, 1);
+    start(s);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(valueOf(seen(s.id), "Out"), planned("S.mbtiles"));
+    EXPECT_EQ(valueOf(seen(s.id), "OverlayOut"), planned("S - Seamarks (2).mbtiles"));
+    EXPECT_EQ(chart(s.id).files,
+              (std::vector<std::string>{planned("S.mbtiles"), planned("S - Seamarks (2).mbtiles")}));
+
+    // both exist: each gets its own name, rewritten together
+    auto b = chartOf("20261130020003", "B", {"B.mbtiles", "B - Seamarks.mbtiles"});
+    writes(b.id, 1);
+    clock_.advance(31000);
+    start(b);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(valueOf(seen(b.id), "Out"), planned("B (2).mbtiles"));
+    EXPECT_EQ(valueOf(seen(b.id), "OverlayOut"), planned("B - Seamarks (2).mbtiles"));
+    EXPECT_EQ(chart(b.id).files,
+              (std::vector<std::string>{planned("B (2).mbtiles"), planned("B - Seamarks (2).mbtiles")}));
+    EXPECT_FALSE(exists("B.mbtiles"));
+    EXPECT_FALSE(exists("B - Seamarks.mbtiles"));
+    EXPECT_EQ(slurp(planned("B (2).mbtiles")), "new");
+    EXPECT_EQ(slurp(planned("B - Seamarks (2).mbtiles")), "new2");
+}
+
+// Proof 2: the name returns to the home name, a name the sailor gave keeps its number, non-ASCII, names in
+// use elsewhere are skipped, and nine taken names mean no swap.
+TEST_F(ReplaceTest, TheNameAlternatesBetweenHomeAndTwoAndASailorsOwnNumberStaysItsHome) {
+    auto r = chartOf("20261130030001", "X", {"X.mbtiles"});
+    writes(r.id, 1);
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(chart(r.id).files, (std::vector<std::string>{planned("X (2).mbtiles")}));
+    writes(r.id, 2);
+    clock_.advance(31000);
+    start(chart(r.id));
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(chart(r.id).files, (std::vector<std::string>{planned("X.mbtiles")})) << "back to the home name";
+    EXPECT_FALSE(exists("X (2).mbtiles"));
+
+    auto o = chartOf("20261130030002", "Y (2)", {"Y (2).mbtiles"});
+    writes(o.id, 1);
+    start(o);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(chart(o.id).files, (std::vector<std::string>{planned("Y (2) (2).mbtiles")}));
+
+    const std::string cyr = "\xD0\x9A\xD0\xB0\xD1\x80\xD1\x82\xD0\xB0 d'x";
+    auto c = chartOf("20261130030003", cyr, {cg::chartFileName(cyr)});
+    writes(c.id, 1);
+    start(c);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(chart(c.id).files,
+              (std::vector<std::string>{planned("\xD0\x9A\xD0\xB0\xD1\x80\xD1\x82\xD0\xB0 dx (2).mbtiles")}));
+}
+
+TEST_F(ReplaceTest, ANameUsedOnDiskOrByAnyRecordInAnotherFolderIsSkippedAndNineTakenNamesMeanNoSwap) {
+    auto r = chartOf("20261130040001", "Z", {"Z.mbtiles"});
+    // a file of that name on disk; a record of another folder that holds "Z (3)" and one that has "Z (4)"
+    // stale
+    spit(planned("Z (2).mbtiles"), "somebody's");
+    auto other = chartOf("20261130040002", "Q", {"other/Z (3).mbtiles"});
+    auto third = chartOf("20261130040003", "R", {"R.mbtiles"});
+    third.stale = {{planned("third/Z (4).mbtiles"), -1, 0}};
+    store_->saveChart(third);
+    writes(r.id, 1);
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(valueOf(seen(r.id), "Out"), planned("Z (5).mbtiles"));
+    EXPECT_TRUE(exists("Z (2).mbtiles")) << "never touched";
+    EXPECT_EQ(slurp(planned("Z (2).mbtiles")), "somebody's");
+
+    auto full = chartOf("20261130040004", "F", {"F.mbtiles"});
+    for (int k = 2; k <= 9; ++k)
+        spit(planned("F (" + std::to_string(k) + ").mbtiles"), "x");
+    const std::string ini = slurp(jobDir(full.id) / "job.ini");
+    scenario(full.id, 1, "", "", 0);
+    start(full);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(slurp(jobDir(full.id) / "job.ini"), ini) << "no free name: the run goes on as today";
+    EXPECT_TRUE(chart(full.id).stale.empty());
+    EXPECT_EQ(chart(full.id).files, (std::vector<std::string>{planned("F.mbtiles")}));
+}
+
+// Proof 3: Done: the record, job.ini and the stale entries (with size and time) agree, saved before the
+// update.
+TEST_F(ReplaceTest, DoneSavesTheRecordWithTheOldFilesInStaleAndTheirIdBeforeTheListUpdate) {
+    auto r = chartOf("20261130050001", "D", {"D.mbtiles", "D - Seamarks.mbtiles"});
+    const std::int64_t m0 = mtimeOf(planned("D.mbtiles")), m1 = mtimeOf(planned("D - Seamarks.mbtiles"));
+    writes(r.id, 1, Run().locked());
+    cg::ChartRecord atUpdate;
+    bool sawIt = false;
+    ocpn_fake::onUpdate = [&] {
+        if (!sawIt)
+            atUpdate = chart(r.id);
+        sawIt = true;
+    };
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    ASSERT_TRUE(sawIt);
+    const std::vector<cg::StaleFile> old = {{planned("D.mbtiles"), 3, m0},
+                                            {planned("D - Seamarks.mbtiles"), 3, m1}};
+    const std::vector<std::string> now = {planned("D (2).mbtiles"), planned("D - Seamarks (2).mbtiles")};
+    EXPECT_EQ(atUpdate.files, now) << "saved before the update";
+    EXPECT_EQ(atUpdate.stale, old);
+    EXPECT_EQ(atUpdate.state, cg::ChartState::Complete);
+    const auto c = chart(r.id);
+    EXPECT_EQ(c.files, now);
+    EXPECT_EQ(c.stale, old) << "held: they stay";
+    EXPECT_EQ(valueOf(slurp(jobDir(r.id) / "job.ini"), "Out"), now[0]);
+    EXPECT_EQ(valueOf(slurp(jobDir(r.id) / "job.ini"), "OverlayOut"), now[1]);
+    EXPECT_NE(chartIniText(r.id).find("Stale0=" + old[0].path + "\nStaleId0=3:" + std::to_string(m0) + "\n"),
+              std::string::npos);
+    EXPECT_EQ(count(detailsText(), u(staleFileText())), 1u);
+    ASSERT_TRUE(jc().staleTimer_.IsRunning());
+    EXPECT_EQ(jc().staleTimer_.GetInterval(), 120000);
+}
+
+// Proof 4: every end that is not Done leaves the old files and the record as they were and removes the new
+// files; the next start uses the same names again.
+TEST_F(ReplaceTest, AnEndThatIsNotDoneLeavesTheChartAsItWasAndTheNextStartUsesTheSameNames) {
+    struct Row {
+        const char* what;
+        Run run;
+        bool slow = false; // the data budget is 1 MB
+    };
+    const std::vector<Row> rows = {
+        {"exit 3", Run().exit(3)},
+        {"exit 4", Run().exit(4)},
+        {"exit 5", Run().exit(5)},
+        {"exit 5 after the first of two files", Run().exit(5).first()},
+        {"exit 130", Run().exit(130)},
+        {"killed", Run().inMode("selfkill")},
+        {"budget", Run().saying(progressDownload(kBase, 13, 1, 9, 1000001, 1)).inMode("wait"), true},
+        {"locked", Run().exit(3).saying("error: another run of this job is in progress")},
+    };
+    int n = 0;
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.what);
+        setSettings([&](cg::Settings& s) {
+            s.slowConnection = row.slow;
+            s.dataBudgetMb = 1;
+        });
+        const std::string id = "2026113006000" + std::to_string(++n);
+        const std::string stem = "E" + std::to_string(n);
+        const auto r = chartOf(id, stem, {stem + ".mbtiles", stem + " - Seamarks.mbtiles"});
+        writes(id, 1, row.run);
+        start(r);
+        ASSERT_TRUE(waitIdle(20000));
+        const auto c = chart(id);
+        EXPECT_EQ(c.files, r.files);
+        EXPECT_TRUE(c.stale.empty());
+        EXPECT_EQ(slurp(planned(stem + ".mbtiles")), "old");
+        EXPECT_EQ(slurp(planned(stem + " - Seamarks.mbtiles")), "old");
+        EXPECT_FALSE(exists(stem + " (2).mbtiles")) << "the new file is gone";
+        EXPECT_FALSE(exists(stem + " - Seamarks (2).mbtiles"));
+        const std::string first = valueOf(seen(id), "Out");
+        EXPECT_EQ(first, planned(stem + " (2).mbtiles"));
+        // the next start: the same name again
+        setSettings([&](cg::Settings& s) { s.slowConnection = false; });
+        writes(id, 2);
+        clock_.advance(31000);
+        start(c);
+        ASSERT_TRUE(waitIdle(20000));
+        EXPECT_EQ(valueOf(seen(id), "Out"), first);
+        EXPECT_EQ(chart(id).files, (std::vector<std::string>{planned(stem + " (2).mbtiles"),
+                                                             planned(stem + " - Seamarks (2).mbtiles")}));
+    }
+}
+
+TEST_F(ReplaceTest, ARunThatDoesNotStartKeepsTheChartAndTheNextStartUsesTheSameName) {
+    const std::string cli = cli_;
+    struct Row {
+        const char* what;
+        std::function<void()> prepare;
+    };
+    const std::string old = standIn("old cli", "old-tiles 0.1.0 (test)");
+    const std::vector<Row> rows = {
+        {"the CLI is missing",
+         [&] { setSettings([&](cg::Settings& s) { s.cliPath = (root_ / "nowhere" / "cli").string(); }); }},
+        {"the CLI is too old", [&] { setSettings([&](cg::Settings& s) { s.cliPath = old; }); }},
+    };
+    int n = 0;
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.what);
+        const std::string id = "2026113007000" + std::to_string(++n);
+        const std::string stem = "G" + std::to_string(n);
+        const auto r = chartOf(id, stem, {stem + ".mbtiles"});
+        row.prepare();
+        start(r);
+        ASSERT_TRUE(waitIdle());
+        const auto c = chart(id);
+        EXPECT_EQ(c.files, r.files);
+        EXPECT_TRUE(c.stale.empty());
+        EXPECT_EQ(slurp(planned(stem + ".mbtiles")), "old");
+        EXPECT_FALSE(exists(stem + " (2).mbtiles"));
+        setSettings([&](cg::Settings& s) { s.cliPath = cli; });
+        writes(id, 1);
+        start(c);
+        ASSERT_TRUE(waitIdle());
+        EXPECT_EQ(valueOf(seen(id), "Out"), planned(stem + " (2).mbtiles"));
+    }
+}
+
+TEST_F(ReplaceTest, StopInTheVersionCheckAndStopInTheRetryWaitLeaveTheChartAsItWas) {
+    const std::string slow = slowStandIn("stoppable");
+    setSettings([&](cg::Settings& s) { s.cliPath = slow; });
+    const auto r = chartOf("20261130080001", "H", {"H.mbtiles"});
+    start(r);
+    ASSERT_GT(slowPid("stoppable"), 0);
+    jc().stop();
+    EXPECT_FALSE(jc().busy());
+    EXPECT_EQ(chart(r.id).files, r.files);
+    EXPECT_TRUE(chart(r.id).stale.empty());
+    EXPECT_FALSE(exists("H (2).mbtiles"));
+    release("stoppable");
+    runFor(200);
+
+    setSettings([&](cg::Settings& s) { s.cliPath = cli_; });
+    const auto t = chartOf("20261130080002", "T", {"T.mbtiles"});
+    writes(t.id, 1, Run().exit(4).saying("error: no progress for 60 s"));
+    start(t);
+    ASSERT_TRUE(runUntil([&] { return jc().phase_ == JobController::Phase::RetryWait; }));
+    EXPECT_TRUE(exists("T (2).mbtiles")) << "a retry wait keeps the names";
+    EXPECT_EQ(stalePaths(chart(t.id)), (std::vector<std::string>{planned("T (2).mbtiles")}));
+    jc().stop();
+    ASSERT_TRUE(waitIdle());
+    EXPECT_FALSE(exists("T (2).mbtiles"));
+    EXPECT_TRUE(chart(t.id).stale.empty());
+    EXPECT_EQ(chart(t.id).files, t.files);
+    EXPECT_EQ(slurp(planned("T.mbtiles")), "old");
+}
+
+// A retry whose child cannot start (the CLI is gone) gives the new names up: nothing stays in the record's
+// stale list, nothing is pending, the files are removed.
+TEST_F(ReplaceTest, P0308ARetryThatCannotStartTheChildGivesTheSwappedNamesUp) {
+    const auto t = chartOf("20261130080012", "S", {"S.mbtiles"});
+    writes(t.id, 1, Run().exit(4).saying("error: no progress for 60 s"));
+    start(t);
+    ASSERT_TRUE(runUntil([&] { return jc().phase_ == JobController::Phase::RetryWait; }));
+    ASSERT_TRUE(exists("S (2).mbtiles"));
+    ASSERT_EQ(stalePaths(chart(t.id)), (std::vector<std::string>{planned("S (2).mbtiles")}));
+    const char* path = std::getenv("PATH"); // the child runs through env: without a PATH it cannot start
+    const std::string savedPath = path ? path : "";
+    setenv("PATH", "", 1);
+    jc_->tick_.Stop();
+    tick(60);
+    setenv("PATH", savedPath.c_str(), 1);
+    EXPECT_EQ(jc().phase_, JobController::Phase::Idle);
+    EXPECT_FALSE(exists("S (2).mbtiles"));
+    EXPECT_TRUE(chart(t.id).stale.empty());
+    EXPECT_TRUE(jc().swapFrom_.empty());
+    EXPECT_TRUE(jc().swapTo_.empty());
+    EXPECT_EQ(chart(t.id).files, t.files);
+    EXPECT_EQ(slurp(planned("S.mbtiles")), "old");
+}
+
+// A stale tick while the swapped job runs sees only its own pending name: it does not use up the one extra
+// update that the old file needs after the job.
+TEST_F(ReplaceTest, P0308AStaleTickInsideTheJobKeepsTheExtraUpdate) {
+    const auto r = chartOf("20261130080013", "E", {"E.mbtiles"});
+    writes(r.id, 1, Run().inMode("wait"));
+    start(r);
+    ASSERT_TRUE(runUntil([&] { return exists("E (2).mbtiles"); }));
+    ASSERT_TRUE(jc().staleKnown_);
+    wxTimerEvent tick(jc().staleTimer_);
+    jc().onStaleTimer(tick);
+    EXPECT_FALSE(jc().extraUpdateDone_);
+    EXPECT_TRUE(jc().staleKnown_) << "the pending name is still known";
+    EXPECT_TRUE(exists("E (2).mbtiles"));
+    jc().stop();
+    ASSERT_TRUE(waitIdle());
+}
+
+// Proof 5: the process ends mid-job: the next start removes the new file, not the old one.
+TEST_F(ReplaceTest, AControllerDestroyedMidJobLeavesTheNewNameInTheSavedRecordForTheNextStart) {
+    const auto r = chartOf("20261130090001", "M", {"M.mbtiles"});
+    writes(r.id, 1, Run().inMode("wait"));
+    start(r);
+    ASSERT_TRUE(runUntil([&] { return exists("M (2).mbtiles"); }));
+    wxTimerEvent tick(jc().staleTimer_); // a sweep while the job runs leaves the name the job writes alone
+    jc().onStaleTimer(tick);
+    jc().requestRescan();
+    EXPECT_TRUE(exists("M (2).mbtiles"));
+    EXPECT_EQ(stalePaths(chart(r.id)), (std::vector<std::string>{planned("M (2).mbtiles")}));
+    jc_.reset(); // OpenCPN closes
+    EXPECT_TRUE(exists("M (2).mbtiles"));
+    ConfigStore fresh(config_.get()); // a fresh store reads what was saved
+    const auto saved = fresh.loadCharts();
+    ASSERT_EQ(saved.size(), 1u);
+    EXPECT_EQ(saved[0].files, r.files);
+    EXPECT_EQ(saved[0].state, cg::ChartState::Interrupted);
+    EXPECT_EQ(stalePaths(saved[0]), (std::vector<std::string>{planned("M (2).mbtiles")}));
+    jc().cleanupStaleAtStart();
+    EXPECT_FALSE(exists("M (2).mbtiles"));
+    EXPECT_EQ(slurp(planned("M.mbtiles")), "old");
+    EXPECT_TRUE(chart(r.id).stale.empty());
+    EXPECT_EQ(chart(r.id).files, r.files);
+}
+
+// Proof 6: the removal rule, at the plugin start (the one place all records are swept).
+TEST_F(ReplaceTest, ARemovalNeverTouchesAFileARecordUsesOrOneThatChangedAndKeepsWhatIsHeld) {
+    auto a = chartOf("20261130100001", "A", {"A.mbtiles"});
+    auto b = chartOf("20261130100002", "B", {"B.mbtiles"});
+    spit(planned("used.mbtiles"), "in use");
+    spit(planned("ours.mbtiles"), "abc");
+    spit(planned("grown.mbtiles"), "abcdef");
+    spit(planned("touched.mbtiles"), "abc");
+    spit(planned("noid.mbtiles"), "any");
+    const std::int64_t ours = mtimeOf(planned("ours.mbtiles")), touched = mtimeOf(planned("touched.mbtiles"));
+    b.files = {planned("B.mbtiles"), planned("used.mbtiles")};
+    store_->saveChart(b);
+    a.stale = {{planned("used.mbtiles"), -1, 0},    {planned("ours.mbtiles"), 3, ours},
+               {planned("grown.mbtiles"), 3, ours}, {planned("touched.mbtiles"), 3, touched - 5},
+               {planned("noid.mbtiles"), -1, 0},    {planned("missing.mbtiles"), -1, 0}};
+    store_->saveChart(a);
+    jc().cleanupStaleAtStart();
+    EXPECT_TRUE(exists("used.mbtiles")) << "a record's file";
+    EXPECT_FALSE(exists("ours.mbtiles")) << "size and time match";
+    EXPECT_TRUE(exists("grown.mbtiles")) << "size differs: the sailor's own file";
+    EXPECT_TRUE(exists("touched.mbtiles")) << "time differs";
+    EXPECT_FALSE(exists("noid.mbtiles")) << "an old record without an id is removed as before";
+    EXPECT_TRUE(chart(a.id).stale.empty()) << "what stays on the disk leaves the list";
+    EXPECT_EQ(slurp(planned("grown.mbtiles")), "abcdef");
+
+    // held: stays in stale, with its id
+    auto h = chartOf("20261130100003", "Hd", {"Hd.mbtiles"});
+    spit(planned("held.mbtiles"), "abc");
+    h.stale = {{planned("held.mbtiles"), 3, mtimeOf(planned("held.mbtiles"))}};
+    store_->saveChart(h);
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    jc_.reset();
+    jc().cleanupStaleAtStart();
+    EXPECT_TRUE(exists("held.mbtiles"));
+    EXPECT_EQ(chart(h.id).stale, h.stale);
+}
+
+// Proof 7, 5.14 rules: a deferred update (30 s gap) removes nothing before it; the removal comes right before
+// the call; a removal after the call asks for exactly one more update; a file still held gets one extra
+// update at the stale tick and then none.
+TEST_F(ReplaceTest, TheOldFileIsRemovedRightBeforeADeferredUpdateAndNotBefore) {
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
+    jc().requestRescan(); // an update just ran: the next one waits 30 s
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    const auto r = chartOf("20261130110001", "L", {"L.mbtiles"});
+    writes(r.id, 1);
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(ocpn_fake::updates.size(), 1u) << "deferred";
+    EXPECT_TRUE(exists("L.mbtiles")) << "nothing is removed before the update";
+    EXPECT_EQ(stalePaths(chart(r.id)), (std::vector<std::string>{planned("L.mbtiles")}));
+    bool goneAtCall = false;
+    ocpn_fake::onUpdate = [&] { goneAtCall = !exists("L.mbtiles"); };
+    ocpn_fake::chartDirs = ocpn_fake::updates[0].dirs;
+    clock_.advance(30000);
+    fireRescanTimer();
+    ASSERT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_TRUE(goneAtCall) << "removed before the call";
+    EXPECT_TRUE(chart(r.id).stale.empty());
+    EXPECT_FALSE(jc().rescanTimer_.IsRunning()) << "a removal before the call asks for no more update";
+}
+
+TEST_F(ReplaceTest, AFileFreedDuringTheUpdateAsksForExactlyOneMoreUpdate) {
+    const auto r = chartOf("20261130110002", "P", {"P.mbtiles"});
+    writes(r.id, 1, Run().locked());
+    ocpn_fake::onUpdate = [&] { makeWritable(); }; // OpenCPN lets go inside the update
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_FALSE(exists("P.mbtiles")) << "removed after the call";
+    EXPECT_TRUE(chart(r.id).stale.empty());
+    ASSERT_TRUE(jc().rescanTimer_.IsRunning()) << "one more update, merged by the 30 s gap";
+    EXPECT_TRUE(jc().throttle_.pending());
+    clock_.advance(30000);
+    fireRescanTimer();
+    EXPECT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_FALSE(jc().rescanTimer_.IsRunning()) << "and then none";
+}
+
+TEST_F(ReplaceTest, AFileStillHeldAtTheStaleTickGetsOneExtraUpdateAndThenNone) {
+    const auto r = chartOf("20261130110003", "Q", {"Q.mbtiles"});
+    writes(r.id, 1, Run().locked());
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    ASSERT_TRUE(jc().staleTimer_.IsRunning());
+    EXPECT_EQ(jc().staleTimer_.GetInterval(), 120000);
+    clock_.advance(120000);
+    wxTimerEvent ev(jc().staleTimer_);
+    jc().onStaleTimer(ev);
+    EXPECT_EQ(ocpn_fake::updates.size(), 2u) << "the extra update";
+    EXPECT_TRUE(exists("Q.mbtiles"));
+    clock_.advance(120000);
+    jc().onStaleTimer(ev);
+    EXPECT_EQ(ocpn_fake::updates.size(), 2u) << "then none, until the next update or start";
+    EXPECT_TRUE(fs::exists(planned("Q.mbtiles")));
+}
+
+// Proof 7, 5.10 rules: a file the update left is dropped from the chart list by the gated call, any chart's.
+TEST_F(ReplaceTest, OnFiveTenAHeldOldFileOfAnyChartIsDroppedFromTheChartListAndRemoved) {
+    staleDropAllowed() = true;
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
+    const auto r = chartOf("20261130120001", "V", {"V.mbtiles", "V - Seamarks.mbtiles"});
+    writes(r.id, 1, Run().locked());
+    ocpn_fake::onRemove = [&] { makeWritable(); };
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    ASSERT_EQ(ocpn_fake::removed.size(), 2u);
+    EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), folder().string() + "\\V.mbtiles");
+    EXPECT_EQ(ocpn_fake::removed[1].ToStdString(wxConvUTF8), folder().string() + "\\V - Seamarks.mbtiles");
+    EXPECT_FALSE(exists("V.mbtiles"));
+    EXPECT_FALSE(exists("V - Seamarks.mbtiles"));
+    EXPECT_TRUE(chart(r.id).stale.empty());
+}
+
+// Proof 8: a second job on the chart inside the gap: both old files go with the one update.
+TEST_F(ReplaceTest, ASecondJobInsideTheGapTakesTheThirdNameAndBothOldFilesGoWithOneUpdate) {
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
+    jc().requestRescan();
+    const auto r = chartOf("20261130130001", "W", {"W.mbtiles"});
+    writes(r.id, 1);
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_TRUE(exists("W.mbtiles")) << "held until the deferred update";
+    // OpenCPN still has the old file open when the job starts (the version check runs first); it lets go
+    // before the child writes
+    const std::string slow = slowStandIn("version-check");
+    setSettings([&](cg::Settings& s) { s.cliPath = slow; });
+    writes(r.id, 2, Run().unlocked());
+    start(chart(r.id));
+    ASSERT_GT(slowPid("version-check"), 0);
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    release("version-check");
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(valueOf(seen(r.id), "Out"), planned("W (3).mbtiles"));
+    EXPECT_EQ(chart(r.id).files, (std::vector<std::string>{planned("W (3).mbtiles")}));
+    EXPECT_EQ(stalePaths(chart(r.id)),
+              (std::vector<std::string>{planned("W.mbtiles"), planned("W (2).mbtiles")}));
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    ocpn_fake::chartDirs = ocpn_fake::updates[0].dirs;
+    clock_.advance(30000);
+    fireRescanTimer();
+    ASSERT_EQ(ocpn_fake::updates.size(), 2u) << "one update";
+    EXPECT_FALSE(exists("W.mbtiles"));
+    EXPECT_FALSE(exists("W (2).mbtiles"));
+    EXPECT_TRUE(exists("W (3).mbtiles"));
+    EXPECT_TRUE(chart(r.id).stale.empty());
+}
+
+// Without chart registration no list is updated: the old file is removed at the job end when nothing holds
+// it.
+TEST_F(ReplaceTest, WithoutChartRegistrationTheOldFileIsRemovedAtTheJobEnd) {
+    setSettings([](cg::Settings& s) { s.registerCharts = false; });
+    const auto r = chartOf("20261130160001", "Rg", {"Rg.mbtiles"});
+    writes(r.id, 1);
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_TRUE(ocpn_fake::updates.empty());
+    EXPECT_FALSE(exists("Rg.mbtiles"));
+    EXPECT_TRUE(exists("Rg (2).mbtiles"));
+    EXPECT_TRUE(chart(r.id).stale.empty());
+    EXPECT_EQ(chart(r.id).files, (std::vector<std::string>{planned("Rg (2).mbtiles")}));
+}
+
+// Proof 11: on the host rules (Posix) nothing changes: arguments, job.ini, record text, one update, no stale
+// bookkeeping.
+TEST_F(ReplaceTest, OnPosixAJobOverAnExistingFileRunsExactlyAsBefore) {
+    swapOs() = cg::Os::Posix;
+    const auto r = chartOf("20261130140001", "U", {"U.mbtiles", "U - Seamarks.mbtiles"});
+    const std::string ini = slurp(jobDir(r.id) / "job.ini");
+    writes(r.id, 1);
+    start(r);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(seen(r.id), ini);
+    EXPECT_EQ(slurp(jobDir(r.id) / "job.ini"), ini);
+    EXPECT_EQ(argsOf(r.id, 1),
+              (std::vector<std::string>{"run", "--job", iniOf(r.id), "--format=tsv", "--progress=lines",
+                                        "--cache", defaultCache(), "--datadir=" + defaultData(),
+                                        "--overwrite", "--stop-on-stdin"}));
+    EXPECT_EQ(chart(r.id).files, r.files);
+    EXPECT_EQ(chartIniText(r.id).find("Stale"), std::string::npos);
+    EXPECT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_FALSE(jc().staleKnown_) << "no record is read for stale files";
+    EXPECT_FALSE(jc().staleTimer_.IsRunning());
 }
 
 } // namespace
