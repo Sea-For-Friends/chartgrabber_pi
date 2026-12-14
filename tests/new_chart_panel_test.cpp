@@ -1167,10 +1167,15 @@ TEST_F(PanelTest, TheMissingSeamarksNoteBreaksIntoLinesAndDoesNotWidenTheDialog)
     wxStaticText* note =
         text(kSeamarksMissing); // found by its text now: broken into lines it no longer matches
     ASSERT_NE(note, nullptr);
-#ifndef __WXOSX__
     const int caption = dialog_->GetTextExtent("Detail").x + 24; // as the page measured it
+    // A wide font: the text no longer fits one line. On Cocoa the check box then takes so much of the page
+    // that the room left is narrower than the longest word, which wx cannot break; a smaller factor keeps a
+    // word in it.
+#ifdef __WXOSX__
+    const wxFont wide = dialog_->GetFont().Scaled(1.6);
+#else
+    const wxFont wide = dialog_->GetFont().Scaled(2.5);
 #endif
-    const wxFont wide = dialog_->GetFont().Scaled(2.5); // a wide font: the text no longer fits one line
     dialog_->SetFont(wide);
 #ifdef __WXOSX__
     // wxOSX does not hand a window's new font on to the children it has: every one is given it
@@ -1191,18 +1196,24 @@ TEST_F(PanelTest, TheMissingSeamarksNoteBreaksIntoLinesAndDoesNotWidenTheDialog)
     int widest = 0;
     for (const wxString& line : wxSplit(note->GetLabel(), '\n'))
         widest = std::max(widest, note->GetTextExtent(line).x);
-#ifndef __WXOSX__
-    // On Cocoa the lines come out wider (665 px against the 214 px computed here from the check box's best
-    // size after the font change); where that room differs from the one the page measured was not isolated.
     EXPECT_LE(widest, dialog_->FromDIP(800) - caption - 40 - seamarks()->GetBestSize().x - 10);
-#else
-    EXPECT_GT(widest, 0);
-#endif
     const int widthMissing = dialog_->GetSize().x;
     writeFavourites(std::string("format\t1\nchart\t") + kEsri + "\nseamarks\t" + kSeamarkLayer + "\n");
     panel()->reloadSources();
     waitLoaded();
     EXPECT_LE(widthMissing, dialog_->GetSize().x + wxSystemSettings::GetMetric(wxSYS_VSCROLL_X));
+}
+
+// The Name field takes its width from its row, never from its text: a long name does not widen the dialog
+// (the best width of a Cocoa text field follows its text).
+TEST_F(PanelTest, ALongChartNameDoesNotWidenTheDialog_P0318) {
+    makeDialog();
+    const int width = dialog_->GetSize().x;
+    typeInto(nameField(), std::string(300, 'n'));
+    choose(chart(), 1); // a change that fits the dialog again
+    choose(chart(), 0);
+    EXPECT_EQ(nameField()->GetValue().length(), 300u);
+    EXPECT_EQ(dialog_->GetSize().x, width);
 }
 
 TEST_F(PanelTest, ARefusedSeamarkLayerDisablesTheCheckboxAndShowsTheRefusal) {
