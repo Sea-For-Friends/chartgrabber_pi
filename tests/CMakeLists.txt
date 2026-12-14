@@ -83,7 +83,12 @@ if(CG_TEST_SOURCES)
         GTest::gtest_main
     )
     include(GoogleTest)
-    gtest_discover_tests(cg_tests DISCOVERY_TIMEOUT 60)
+    # The test of the 4 MiB cap in the final read needs four writers that keep a pipe full while the reader drains it
+    # as fast as it can; on a loaded machine (ctest -j beside many window tests) the writers starve and the pipe runs
+    # empty before the cap. It runs alone (RUN_SERIAL), so it does not depend on the load of the other tests.
+    gtest_discover_tests(cg_tests DISCOVERY_TIMEOUT 60 TEST_FILTER -*TheFinalReadAfterTheEndStopsAt4Mib*)
+    gtest_discover_tests(cg_tests DISCOVERY_TIMEOUT 60 TEST_FILTER *TheFinalReadAfterTheEndStopsAt4Mib*
+        PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(CG_GUI_TEST_SOURCES)
