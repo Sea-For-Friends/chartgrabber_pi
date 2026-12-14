@@ -1940,43 +1940,37 @@ TEST_F(CliRunnerTest, ALargeOutputOfAChildThatEndsAtOnceIsDeliveredCompletely_P0
     EXPECT_EQ(last, "L0025000");
 }
 
-// Grandchildren that keep the pipe open and keep writing after the child ended: the final read stops at
-// 4 MiB with one log line, so the end of the run is not held for ever. The writers race the reader: when the
-// pipe happens to run empty first, the final read legitimately ends early (and logs nothing), so a run is
-// repeated until the cap was reached; the cap's rules are checked on that run.
+// Grandchildren that keep the pipe open and keep writing after the child ended: the final read stops at its
+// cap with one log line, so the end of the run is not held for ever. The timer reads are switched off and the
+// cap is one byte, so the first read of the final read finds the pipe full (the writers block on it) and hits
+// the cap whatever the load of the machine; the production cap is checked as a constant.
 TEST_F(CliRunnerTest, TheFinalReadAfterTheEndStopsAt4MibWithOneLogLine_P0298) {
-    bool reached = false;
-    for (int attempt = 0; attempt < 8 && !reached; ++attempt) {
-        TempDir tmp;
-        const std::string cli =
-            tmp.write("grand-cli",
-                      "#!/bin/sh\nd=$(dirname \"$0\")\nline=$(printf '%0100d' 0)\n"
-                      "for n in 1 2 3 4; do\n  (exec yes \"$line\") &\n  echo $! > \"$d/g$n\"\ndone\n"
-                      "sleep 0.3\nexit 0\n",
-                      true);
-        LogScope log;
-        Capture run;
-        CliRunner::Callbacks cb = run.callbacks();
-        size_t lines = 0;
-        cb.onText = [&](std::string_view) { ++lines; };
-        CliRunner runner;
-        std::string error;
-        ASSERT_TRUE(runner.start({cli}, cb, &error)) << error;
-        const bool ended = runUntil([&] { return run.exits > 0; }, 30000);
-        killWriters(tmp, 4); // the greedy children are ended whatever the runner did
-        ASSERT_TRUE(ended) << "the end of the run was held by a child that never stops writing";
-        EXPECT_EQ(run.exitCode, 0);
-        const auto cuts =
-            std::count(log->messages.begin(), log->messages.end(), "ChartGrabber: cli output cut");
-        // 101 bytes a line: 4 MiB are 41527 lines; at most one more read of 64 KiB, plus what the ticks read
-        EXPECT_LE(lines, 52000u);
-        if (cuts == 1) {
-            EXPECT_GE(lines, 40000u) << "the line is logged only once the cap was read";
-        }
-        EXPECT_LE(cuts, 1);
-        reached = cuts == 1;
-    }
-    EXPECT_TRUE(reached) << "the cap was not reached in 8 runs";
+    EXPECT_EQ(CliRunner::kDefaultDrainAllCap, size_t{4} * 1024 * 1024);
+    TempDir tmp;
+    const std::string cli =
+        tmp.write("grand-cli",
+                  "#!/bin/sh\nd=$(dirname \"$0\")\nline=$(printf '%0100d' 0)\n"
+                  "for n in 1 2 3 4; do\n  (exec yes \"$line\") &\n  echo $! > \"$d/g$n\"\ndone\n"
+                  "sleep 0.3\nexit 0\n",
+                  true);
+    LogScope log;
+    Capture run;
+    CliRunner::Callbacks cb = run.callbacks();
+    size_t lines = 0;
+    cb.onText = [&](std::string_view) { ++lines; };
+    CliRunner runner;
+    runner.setPollMs(600000);
+    runner.setDrainAllCap(1);
+    std::string error;
+    ASSERT_TRUE(runner.start({cli}, cb, &error)) << error;
+    const bool ended = runUntil([&] { return run.exits > 0; }, 30000);
+    killWriters(tmp, 4); // the greedy children are ended whatever the runner did
+    ASSERT_TRUE(ended) << "the end of the run was held by a child that never stops writing";
+    EXPECT_EQ(run.exitCode, 0);
+    EXPECT_EQ(std::count(log->messages.begin(), log->messages.end(), "ChartGrabber: cli output cut"), 1);
+    // 101 bytes a line: one read of 64 KiB is 650 lines; the cap stopped the read there
+    EXPECT_GE(lines, 1u);
+    EXPECT_LE(lines, 700u);
 }
 
 // A line longer than 64 KiB is cut and delivered once; "cli line cut" is logged once per run, again in the

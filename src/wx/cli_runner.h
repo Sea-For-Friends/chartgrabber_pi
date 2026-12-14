@@ -64,6 +64,14 @@ public:
     static constexpr int kDefaultStopGraceMs = 10000;
     int stopGraceMs() const { return stopGraceMs_; }
     void setStopGraceMs(int ms) { stopGraceMs_ = ms; }
+    // After the child ended the final read stops at this many bytes in total (4 MiB). setDrainAllCap is for
+    // tests only.
+    static constexpr size_t kDefaultDrainAllCap = 4 * 1024 * 1024;
+    void setDrainAllCap(size_t bytes) { drainAllCap_ = bytes; }
+    // Period of the read timer of the next start(); for tests only (a long period leaves the pipe to the
+    // final read).
+    static constexpr int kDefaultPollMs = 100;
+    void setPollMs(int ms) { pollMs_ = ms; }
     // For tests only: the next start() sees the child's end (raw exit code) as already reported inside
     // wxExecute.
     void setEndDuringNextStart(int raw) { testEnd_ = raw; }
@@ -97,6 +105,8 @@ private:
     std::string proxy_;      // the --proxy value of the last start: redacted in the debug copies of CLI lines
     int destructorWaitMs_ = kDefaultDestructorWaitMs;
     int stopGraceMs_ = kDefaultStopGraceMs;
+    size_t drainAllCap_ = kDefaultDrainAllCap;
+    int pollMs_ = kDefaultPollMs;
     std::chrono::steady_clock::time_point stopDeadline_;
     bool killed_ = false; // the grace kill ran for this run
     std::optional<int> testEnd_;

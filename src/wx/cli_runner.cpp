@@ -42,10 +42,8 @@
 
 namespace {
 
-constexpr int kPollMs = 100;
 constexpr size_t kChunk = 4096;
-constexpr size_t kDrainBudget = 64 * 1024;       // per stream and call
-constexpr size_t kDrainAllCap = 4 * 1024 * 1024; // after the child ended, in total
+constexpr size_t kDrainBudget = 64 * 1024; // per stream and call
 // The probe cache: (path, size, mtime) -> the supported version and the version text; GUI thread only.
 using ProbeKey = std::tuple<std::string, std::uintmax_t, std::filesystem::file_time_type>;
 struct ProbeEntry {
@@ -231,7 +229,7 @@ bool CliRunner::start(const std::vector<std::string>& argv, Callbacks cb, std::s
     for (std::size_t i = 0; i + 1 < argv.size(); ++i)
         if (argv[i] == "--proxy")
             proxy_ = argv[i + 1];
-    timer_.Start(kPollMs);
+    timer_.Start(pollMs_);
     cg::logFile(wxString::Format("cli start pid %ld: %s (%d arguments)", pid, text[0],
                                  static_cast<int>(text.size()) - 1));
     if (cg::pluginLogDebug()) {
@@ -471,13 +469,13 @@ size_t CliRunner::drain() {
     return total;
 }
 
-// After the child ended: reads everything left, at most kDrainAllCap bytes; the rest is dropped.
+// After the child ended: reads everything left, at most drainAllCap_ bytes; the rest is dropped.
 void CliRunner::drainAll() {
     size_t total = 0;
     size_t n;
     while ((n = drain()) > 0) {
         total += n;
-        if (total >= kDrainAllCap) {
+        if (total >= drainAllCap_) {
             cg::logLine("cli output cut");
             break;
         }
