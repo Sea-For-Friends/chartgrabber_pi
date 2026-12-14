@@ -5057,13 +5057,15 @@ TEST_F(DownloadTest, AVersionAnswerThatArrivesInsideTheWaitAfterANewInputStartsN
 }
 
 // Closing the page while the program is silent, for the sources row and for the estimate: it is killed
-// (the fixture checks that no process stays) and nothing is shown afterwards.
+// (the fixture checks that no process stays) and nothing is shown afterwards. The kill is a signal to the
+// child's group: the process is gone a moment later, longer on a loaded machine, so the check waits for it.
 TEST_F(DownloadTest, ClosingThePageWhileAVersionProbeRunsLeavesNoChildAndNoRun) {
     sources_->holdVersion(true);
     makeDialog(false);
     ASSERT_TRUE(runUntil([&] { return sources_->probes() == 1; }));
     destroyDialog();
-    EXPECT_TRUE(processesUnder(root_.string()).empty()) << "the sources probe's program is gone";
+    EXPECT_TRUE(runUntil([&] { return processesUnder(root_.string()).empty(); }, 5000))
+        << "the sources probe's program is gone";
     sources_->holdVersion(false);
     runUntil([] { return false; }, 300); // let a stray callback show itself
     EXPECT_TRUE(sources_->argv().empty());
@@ -5075,7 +5077,8 @@ TEST_F(DownloadTest, ClosingThePageWhileAVersionProbeRunsLeavesNoChildAndNoRun) 
     pickZooms(9, 10);
     ASSERT_TRUE(runUntil([&] { return sources_->probes() == 3; }));
     destroyDialog();
-    EXPECT_TRUE(processesUnder(root_.string()).empty()) << "the estimate probe's program is gone";
+    EXPECT_TRUE(runUntil([&] { return processesUnder(root_.string()).empty(); }, 5000))
+        << "the estimate probe's program is gone";
     sources_->holdVersion(false);
     runUntil([] { return false; }, 300); // let a stray callback show itself
     EXPECT_EQ(sources_->estimateArgv().size(), 1u) << "no estimate run after the page is gone";
