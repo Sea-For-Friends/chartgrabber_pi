@@ -56,6 +56,12 @@ public:
     // Re-reads loadCharts() + unreadableChartIds() and rebuilds the rows; buttons follow jobs.busy().
     // While a row handler or the More... menu runs, the rebuild is postponed to the event loop after it.
     void refresh();
+    // The width the list needs for the widest state text, primary button and "More..." at the current font
+    // and scale, plus the name column; independent of the rows present. Measured once and again when the
+    // font, look or display scale changes; the dialog calls it then.
+    void measureRows();
+    // The most the list may be wide (a screen narrower than the rows): the name column gives way first.
+    void limitWidth(int dialogClientWidth);
     std::size_t rows() const { return charts_.size() + unreadable_.size(); }
 
     enum class Action { Show, Resume, TopUp, BuildFromSaved, Delete, ShowFile, Update, Stop, UpdateWeather };
@@ -98,6 +104,7 @@ private:
     // Runs a row handler: a refresh requested meanwhile is made once afterwards, from the event loop.
     void runHandler(const std::function<void()>& body);
     void endHandler();
+    void applyListSize();
     void addRow(const cg::ChartRecord* chart, const std::string& id);
     void showMenu(wxWindow* anchor, const cg::ChartRecord& chart);
     void showFile(const cg::ChartRecord& chart);
@@ -129,10 +136,13 @@ private:
     wxTimer live_;
     wxGauge* liveGauge_ = nullptr; // the live row's widgets; nullptr before every rebuild
     wxStaticText* liveWords_ = nullptr;
+    std::vector<wxStaticText*> nameLabels_; // this refresh's names; a tool tip only where one is cut
     wxButton* liveButton_ = nullptr;
     wxButton* updateAll_ = nullptr; // bottom row, left of Close
     std::string liveId_;
     wxStaticText* oneJob_ = nullptr; // the line above the list while a job runs
+    int rowsWidth_ = 0;              // px; see measureRows()
+    int widthCap_ = 0;               // px; 0 = none
     wxScrolledWindow* list_ = nullptr;
     wxSizer* rowsSizer_ = nullptr;
     std::vector<cg::ChartRecord> charts_;

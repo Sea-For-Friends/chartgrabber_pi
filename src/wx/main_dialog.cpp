@@ -98,8 +98,20 @@ MainDialog::MainDialog(wxWindow* parent, ConfigStore& config, const Look& look, 
 
     look.apply(this);
     lookToken_ = look.subscribe([this] {
-        if (!closing_)
-            look_.apply(this);
+        if (closing_)
+            return;
+        look_.apply(this);
+        myCharts()->measureRows(); // the font may have changed
+        fitPage();
+    });
+    Bind(wxEVT_DPI_CHANGED, [this](wxDPIChangedEvent& e) {
+        e.Skip();
+        cg::guarded("dialog dpi", [&] {
+            if (!closing_) {
+                myCharts()->measureRows();
+                fitPage();
+            }
+        });
     });
     selectPage(0);
     CentreOnParent();
@@ -137,6 +149,15 @@ void MainDialog::fitScreen(int decoration, const wxRect& work) {
         cap_ = cap;
         newChart_->limitHeight(cap);
     }
+    // the My charts list is no wider than the screen leaves (the frame's own width is taken off)
+    const int capWidth = work.IsEmpty() ? 0 : work.width - (GetSize().x - GetClientSize().x);
+    if (capWidth != capWidth_ || screen != screenHeight_) {
+        capWidth_ = capWidth;
+        screenHeight_ = screen;
+        myCharts()->limitWidth(capWidth);
+        if (pages_->GetSelection() == 1)
+            fitPage();
+    }
     if (work.IsEmpty())
         return;
     const wxPoint at = GetPosition();
@@ -173,7 +194,7 @@ wxWindow* MainDialog::makeMyChartsPage(wxWindow* parent) {
 }
 
 void MainDialog::refreshMyCharts() {
-    auto* panel = static_cast<MyChartsPanel*>(myChartsPage_); // made by makeMyChartsPage
+    auto* panel = myCharts();
     myChartsDirty_ = false;
     panel->refresh(); // onRefreshed updates the button; a postponed rebuild does it when it is made
 }
@@ -195,8 +216,30 @@ void MainDialog::selectPage(int page) {
     myChartsButton_->SetValue(page == 1);
     pages_->ChangeSelection(page);
     newChart_->outlineArea(page == 0);
+    fitPage();
+}
+
+MyChartsPanel* MainDialog::myCharts() const {
+    return static_cast<MyChartsPanel*>(myChartsPage_); // made by makeMyChartsPage
+}
+
+// Fit() takes the best size of the page shown: the New chart page is never resizable; My charts keeps its
+// width and may grow taller, up to the screen, so the list shows more rows.
+void MainDialog::fitPage() {
+    const bool charts = pages_->GetSelection() == 1;
+    SetMinSize(wxDefaultSize); // Fit() pinned the last size as the minimum
+    SetMaxSize(wxDefaultSize);
+    SetWindowStyleFlag(charts ? (GetWindowStyleFlag() | wxRESIZE_BORDER)
+                              : (GetWindowStyleFlag() & ~wxRESIZE_BORDER));
+    pages_->InvalidateBestSize();
+    InvalidateBestSize();
     Layout();
     Fit();
+    if (!charts)
+        return;
+    const wxSize size = GetSize();
+    SetMinSize(size);
+    SetMaxSize(wxSize(size.x, screenHeight_ > size.y ? screenHeight_ : size.y));
 }
 
 void MainDialog::endDrawing() {

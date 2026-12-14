@@ -27,6 +27,7 @@
 #include <wx/bitmap.h>
 #include <wx/button.h>
 #include <wx/dcmemory.h>
+#include <wx/display.h>
 #include <wx/evtloop.h>
 #include <wx/fileconf.h>
 #include <wx/frame.h>
@@ -43,6 +44,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iostream>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -2038,6 +2040,215 @@ TEST_F(ChartsTest, P0297APanelDestroyedWithARebuildQueuedRunsNothingAfterwards) 
     dialog_ = nullptr;
     drain();
     EXPECT_EQ(rebuilds, 0);
+}
+
+// ---- the dialog takes the width the rows need; the list is the only part that grows ----
+
+class WidthTest : public ChartsTest {
+protected:
+    wxScrolledWindow* list() {
+        std::vector<wxScrolledWindow*> v;
+        collect(panel(), v);
+        return v.empty() ? nullptr : v.front();
+    }
+    // Every row's last button lies inside the list's client area, and no row is wider than it.
+    void expectRowsWhole(const char* what) {
+        wxScrolledWindow* l = list();
+        ASSERT_NE(l, nullptr);
+        const int right = l->ClientToScreen(wxPoint(l->GetClientSize().x, 0)).x;
+        EXPECT_LE(l->GetVirtualSize().x, l->GetClientSize().x) << what << ": a horizontal scroll bar";
+        for (const Row& r : rows()) {
+            ASSERT_FALSE(r.widgets.empty());
+            const wxButton* last = r.widgets.back();
+            EXPECT_LT(last->GetScreenRect().GetRight(), right) << what << ": " << u(last->GetLabel());
+            EXPECT_GE(last->GetSize().x, last->GetBestSize().x) << what << ": " << u(last->GetLabel());
+        }
+    }
+    void saveMany(int n, const std::string& name) {
+        for (int i = 0; i < n; ++i) {
+            char id[32];
+            snprintf(id, sizeof id, "20261101-%06d", i);
+            save(id, name + std::to_string(i), cg::ChartState::Complete);
+        }
+    }
+    // The static text of a row that shows `text`.
+    wxStaticText* labelOf(const Row& r, const std::string& text) {
+        std::vector<wxStaticText*> texts;
+        collect(r.widgets.front()->GetParent(), texts);
+        for (wxStaticText* t : texts)
+            if (u(t->GetLabel()) == text)
+                return t;
+        return nullptr;
+    }
+};
+
+const std::string kLongName =
+    "A very long chart name that goes on and on, far past the column that is kept for names, 100 chars";
+
+TEST_F(WidthTest, P0310EveryRowKeepsItsStateAndButtonsInsideTheListWithALongName) {
+    save("20261101-000001", kLongName, cg::ChartState::Complete);
+    auto gone = save("20261101-000002", "Gone", cg::ChartState::Complete);
+    gone.files = {(root_ / "no such file.mbtiles").string()};
+    store_->saveChart(gone);
+    save("20261101-000003", "Half", cg::ChartState::Interrupted);
+    auto missing = save("20261101-000004", "Miss", cg::ChartState::Missing);
+    missing.tiles = 999999;
+    missing.missing = 999998;
+    store_->saveChart(missing);
+    save("20261101-000005", "Busy", cg::ChartState::Running);
+    makeDialog();
+    dialog_->showMyCharts();
+    ASSERT_EQ(rows().size(), 5u);
+    expectRowsWhole("all kinds");
+    bool sawMissing = false;
+    for (const Row& r : rows()) {
+        sawMissing = sawMissing || r.texts.back() == "Chart file missing";
+        if (r.texts.front() == "Gone") { // a name that fits has no tool tip
+            wxStaticText* shortName = labelOf(r, "Gone");
+            ASSERT_NE(shortName, nullptr);
+            EXPECT_EQ(shortName->GetToolTip(), nullptr);
+        }
+        if (r.texts.front() != kLongName)
+            continue;
+        // the long name ends in an ellipsis and its full text is the tool tip
+        wxStaticText* t = labelOf(r, kLongName);
+        ASSERT_NE(t, nullptr);
+        EXPECT_LT(t->GetSize().x, t->GetTextExtent(t->GetLabel()).x);
+        ASSERT_NE(t->GetToolTip(), nullptr);
+        EXPECT_EQ(u(t->GetToolTipText()), kLongName);
+    }
+    EXPECT_TRUE(sawMissing);
+}
+
+TEST_F(WidthTest, P0310TheDialogHasTheSameSizeWhateverTheRowsAre) {
+    makeDialog();
+    dialog_->showMyCharts();
+    const wxSize empty = dialog_->GetSize();
+    save("20261101-900001", "x", cg::ChartState::Complete);
+    panel()->refresh();
+    EXPECT_EQ(dialog_->GetSize(), empty) << "one short name";
+    save("20261101-900002", kLongName, cg::ChartState::Complete);
+    panel()->refresh();
+    EXPECT_EQ(dialog_->GetSize(), empty) << "a long name";
+    saveMany(100, "Chart ");
+    const auto before = Clock::now();
+    panel()->refresh();
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - before).count();
+    RecordProperty("refresh_102_rows_ms", static_cast<int>(ms));
+    std::cout << "refresh of 102 rows: " << ms << " ms\n";
+    EXPECT_EQ(rows().size(), 102u);
+    EXPECT_EQ(dialog_->GetSize(), empty) << "100 rows: not taller, the list scrolls";
+    wxScrolledWindow* l = list();
+    EXPECT_GT(l->GetVirtualSize().y, l->GetClientSize().y);
+    auto gone = save("20261102-000000", "Gone", cg::ChartState::Complete);
+    gone.files = {(root_ / "no such file.mbtiles").string()};
+    store_->saveChart(gone);
+    panel()->refresh();
+    EXPECT_EQ(dialog_->GetSize(), empty) << "a Chart file missing row";
+    expectRowsWhole("100 rows");
+}
+
+TEST_F(WidthTest, P0310ANarrowWorkAreaCapsTheListAndTheNameGivesWay) {
+    save("20261101-000001", kLongName, cg::ChartState::Complete);
+    save("20261101-000002", "Half", cg::ChartState::Interrupted);
+    makeDialog();
+    dialog_->showMyCharts();
+    const int wide = list()->GetMinSize().x;
+    dialog_->fitScreen(0, wxRect(0, 0, 500, 480));
+    EXPECT_EQ(list()->GetMinSize().x, 488) << "the work area minus the page border";
+    EXPECT_LT(list()->GetMinSize().x, wide);
+    expectRowsWhole("narrow screen");
+    dialog_->fitScreen(0, wxRect(0, 0, 3000, 2000));
+    EXPECT_EQ(list()->GetMinSize().x, wide) << "a wide screen: the measured width again";
+}
+
+TEST_F(WidthTest, P0310OnlyTheHeightCanBeDraggedOnMyChartsAndNewChartIsAlwaysItsBestSize) {
+    saveMany(30, "Chart ");
+    makeDialog();
+    dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
+    const wxSize best = dialog_->GetSize();
+    EXPECT_EQ(dialog_->GetWindowStyleFlag() & wxRESIZE_BORDER, 0);
+    dialog_->showMyCharts();
+    EXPECT_NE(dialog_->GetWindowStyleFlag() & wxRESIZE_BORDER, 0);
+    const wxSize first = dialog_->GetSize();
+    const int listHeight = list()->GetSize().y;
+    dialog_->SetSize(first.x + 200, first.y);
+    EXPECT_EQ(dialog_->GetSize(), first) << "wider is refused";
+    dialog_->SetSize(first.x - 100, first.y);
+    EXPECT_EQ(dialog_->GetSize(), first) << "narrower is refused";
+    dialog_->SetSize(first.x, first.y - 60);
+    EXPECT_EQ(dialog_->GetSize(), first) << "shorter than the default is refused";
+    dialog_->SetSize(first.x, first.y + 150);
+    EXPECT_EQ(dialog_->GetSize(), wxSize(first.x, first.y + 150));
+    EXPECT_EQ(list()->GetSize().y, listHeight + 150) << "the extra height goes to the list";
+    panel()->refresh();
+    EXPECT_EQ(dialog_->GetSize(), wxSize(first.x, first.y + 150)) << "a refresh keeps the stretched height";
+    dialog_->SetSize(first.x, 100000);
+    const wxRect work = wxDisplay(wxDisplay::GetFromWindow(dialog_)).GetClientArea();
+    EXPECT_LE(dialog_->GetSize().y, work.height) << "never taller than the screen";
+    EXPECT_GT(dialog_->GetSize().y, first.y + 150);
+    dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
+    EXPECT_EQ(dialog_->GetSize(), best);
+    EXPECT_EQ(dialog_->GetWindowStyleFlag() & wxRESIZE_BORDER, 0);
+    dialog_->showMyCharts();
+    EXPECT_EQ(dialog_->GetSize(), first) << "back on My charts: the default height";
+    // the hidden New chart page changing (its sources are read again) does not refit the dialog
+    dialog_->SetSize(first.x, first.y + 150);
+    const wxSize stretched = dialog_->GetSize();
+    ASSERT_GT(stretched.y, first.y);
+    dialog_->settingsSaved();
+    drain();
+    EXPECT_EQ(dialog_->GetSize(), stretched) << "the New chart page is not the one shown";
+}
+
+TEST_F(WidthTest, P0310TouchModeStillFitsAnEightHundredByFourEightyScreen) {
+    ocpn_fake::touch = true;
+    saveMany(40, "Chart ");
+    makeDialog();
+    dialog_->showMyCharts();
+    EXPECT_LE(dialog_->GetSize().x, 800);
+    EXPECT_LE(dialog_->GetSize().y, 480);
+    expectRowsWhole("touch");
+}
+
+// ---- Delete of a chart whose files are gone ----
+
+TEST_F(ChartsTest, P0310DeleteAsksAboutMissingFilesOnlyWhenEveryRecordedFileIsGone) {
+    const fs::path dir = root_ / "my charts";
+    const std::string a = (dir / "a.mbtiles").string();
+    const std::string moved = (dir / "elsewhere" / "\xD0\x9A \x27m.mbtiles").string();
+    spit(moved, "moved copy");
+    auto none = save("20261101-000001", kCyr, cg::ChartState::Complete);
+    none.files = {(dir / "x.mbtiles").string(), (dir / "y.mbtiles").string()};
+    store_->saveChart(none);
+    auto some = save("20261101-000002", "Some", cg::ChartState::Complete);
+    spit(a, "a");
+    some.files = {a, (dir / "z.mbtiles").string()};
+    store_->saveChart(some);
+    auto all = save("20261101-000003", "Intact", cg::ChartState::Complete);
+    all.files = {a};
+    store_->saveChart(all);
+    makeDialog();
+    std::vector<std::string> questions;
+    panel()->confirmDelete = [&](const wxString& q, std::function<void(bool)> done) {
+        questions.push_back(u(q));
+        done(false);
+    };
+    for (const char* id : {"20261101-000001", "20261101-000002", "20261101-000003"})
+        panel()->act(MyChartsPanel::Action::Delete, id);
+    ASSERT_EQ(questions.size(), 3u);
+    EXPECT_EQ(questions[0], "The files of \"" + kCyr + "\" are missing. Delete removes it from the list.");
+    EXPECT_EQ(questions[1], "Delete \"Some\"? The chart is removed from OpenCPN and its files are deleted.");
+    EXPECT_EQ(questions[2],
+              "Delete \"Intact\"? The chart is removed from OpenCPN and its files are deleted.");
+    // Yes on the chart whose files are all gone removes the entry and touches no file anywhere
+    panel()->confirmDelete = [&](const wxString&, std::function<void(bool)> done) { done(true); };
+    panel()->act(MyChartsPanel::Action::Delete, "20261101-000001");
+    EXPECT_FALSE(fs::exists(jobDir("20261101-000001")));
+    EXPECT_TRUE(fs::exists(jobDir("20261101-000002")));
+    EXPECT_TRUE(fs::exists(a));
+    EXPECT_TRUE(fs::exists(moved)) << "a copy moved elsewhere is never touched";
+    EXPECT_EQ(rows().size(), 2u);
 }
 
 } // namespace

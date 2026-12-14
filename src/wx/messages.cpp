@@ -720,6 +720,10 @@ wxString deleteChartQuestion(const wxString& name) {
     return _("Delete \"") + name + _("\"? The chart is removed from OpenCPN and its files are deleted.");
 }
 
+wxString deleteMissingChartQuestion(const wxString& name) {
+    return _("The files of \"") + name + _("\" are missing. Delete removes it from the list.");
+}
+
 namespace {
 wxString percentText(int permille) {
     return num(std::max(permille, 0) / 10) + " %";

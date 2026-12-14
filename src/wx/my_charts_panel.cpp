@@ -120,7 +120,7 @@ MyChartsPanel::MyChartsPanel(wxWindow* parent, ConfigStore& config, const Look& 
     oneJob_->Hide();
     list_ = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
     list_->SetScrollRate(0, 12);
-    list_->SetMinSize(wxSize(520, 100)); // the list scrolls; the dialog keeps its size (800 x 480 screens)
+    // The list scrolls; its size is set by measureRows() (800 x 480 screens: a few rows tall).
     rowsSizer_ = new wxBoxSizer(wxVERTICAL);
     list_->SetSizer(rowsSizer_);
     auto* close = new wxButton(this, wxID_CLOSE, _("Close"));
@@ -151,6 +151,7 @@ MyChartsPanel::MyChartsPanel(wxWindow* parent, ConfigStore& config, const Look& 
         });
     });
     look.apply(this);
+    measureRows();
     lookToken_ = look.subscribe([this] {
         if (!closing_) {
             look_.apply(this);
@@ -172,6 +173,53 @@ MyChartsPanel::~MyChartsPanel() {
     look_.unsubscribe(lookToken_);
 }
 
+namespace {
+constexpr int kNameDip = 340;       // the name and detail column
+constexpr int kListHeightDip = 180; // a few rows; the user may drag the dialog taller
+constexpr int kMinListDip = 240;    // the narrowest list a small screen may give
+} // namespace
+
+// What a row can show on its right: the widest state text, the widest primary button, "More...", and the
+// paddings of addRow(); the name column is the fixed part. No row is looked at.
+void MyChartsPanel::measureRows() {
+    cg::ChartRecord missing;
+    missing.state = cg::ChartState::Missing;
+    missing.missing = missing.tiles = 999999;
+    int state = 0;
+    for (const wxString& t : {chartStateText(missing), _("Chart file missing"), unreadableStateText(),
+                              _("Complete"), _("Stopped"), _("Failed"), _("Downloading...")})
+        state = std::max(state, list_->GetTextExtent(t).x);
+    const int minHeight = look_.minControlHeight();
+    auto* probe = new wxButton(list_, wxID_ANY, wxString(), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+    look_.apply(probe);
+    const auto buttonWidth = [&](const wxString& label) {
+        probe->SetLabel(label);
+        return std::max(probe->GetBestSize().x, minHeight);
+    };
+    int primary = 0;
+    for (const wxString& t :
+         {showButtonText(), resumeButtonText(), stopButtonText(), stoppingButtonText(), _("Delete")})
+        primary = std::max(primary, buttonWidth(t));
+    const int more = buttonWidth(_("More..."));
+    probe->Destroy();
+    const int rowPadding = 8; // the row's border on both sides
+    rowsWidth_ = rowPadding + FromDIP(kNameDip) + 8 + state + 8 + primary + 4 + more +
+                 wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, list_);
+    applyListSize();
+}
+
+void MyChartsPanel::limitWidth(int dialogClientWidth) {
+    widthCap_ = dialogClientWidth - 12; // the list's border
+    applyListSize();
+}
+
+void MyChartsPanel::applyListSize() {
+    int width = rowsWidth_;
+    if (widthCap_ > 0)
+        width = std::min(width, std::max(widthCap_, FromDIP(kMinListDip)));
+    list_->SetMinSize(wxSize(width, FromDIP(kListHeightDip)));
+}
+
 void MyChartsPanel::refresh() {
     // Destroy() of a child window deletes it at once, so no row may be rebuilt while a row's handler, or the
     // menu it opened, is running: the button would be deleted under it. The rebuild is made after the
@@ -185,6 +233,7 @@ void MyChartsPanel::refresh() {
     liveGauge_ = nullptr; // the old rows are destroyed below
     liveWords_ = nullptr;
     liveButton_ = nullptr;
+    nameLabels_.clear();
     liveId_.clear();
     const wxWindowList old = list_->GetChildren();
     for (wxWindow* w : old) {
@@ -210,6 +259,11 @@ void MyChartsPanel::refresh() {
     list_->FitInside();
     list_->Layout();
     Layout();
+    for (wxStaticText* name : nameLabels_) { // the full name where the label shows an ellipsis
+        const wxString full = name->GetLabel();
+        if (name->GetSize().x < name->GetTextExtent(full).x)
+            name->SetToolTip(full);
+    }
     if (onRefreshed)
         onRefreshed();
 }
@@ -296,8 +350,11 @@ void MyChartsPanel::addRow(const cg::ChartRecord* chart, const std::string& id) 
     const int minHeight = look_.minControlHeight();
     const bool busy = jobs_.busy();
     auto* row = new wxPanel(list_);
-    auto* name = new wxStaticText(row, wxID_ANY, chart ? cg::fromUtf8(chart->name) : cg::fromUtf8(id),
-                                  wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
+    const wxString title = chart ? cg::fromUtf8(chart->name) : cg::fromUtf8(id);
+    auto* name = new wxStaticText(row, wxID_ANY, title, wxDefaultPosition, wxDefaultSize,
+                                  wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE);
+    name->SetMinSize(wxSize(FromDIP(40), -1)); // the sizer gives it the column; a long name ends in "..."
+    nameLabels_.push_back(name);
     auto* left = new wxBoxSizer(wxVERTICAL);
     left->Add(name, 0, wxEXPAND);
     if (chart) {
@@ -305,8 +362,11 @@ void MyChartsPanel::addRow(const cg::ChartRecord* chart, const std::string& id) 
         details->Add(new wxStaticText(row, wxID_ANY, "z" + cg::fromUtf8(cg::formatZoomList(chart->zooms))), 0,
                      wxRIGHT, 12);
         details->Add(new wxStaticText(row, wxID_ANY, formatBytes(chart->bytes)), 0, wxRIGHT, 12);
-        details->Add(new wxStaticText(row, wxID_ANY, dateColumn(*chart)), 0);
-        left->Add(details, 0);
+        auto* date = new wxStaticText(row, wxID_ANY, dateColumn(*chart), wxDefaultPosition, wxDefaultSize,
+                                      wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE);
+        date->SetMinSize(wxSize(FromDIP(40), -1));
+        details->Add(date, 1);
+        left->Add(details, 0, wxEXPAND);
     }
     const auto live = chart && chart->state == cg::ChartState::Running ? liveOf(id) : std::nullopt;
     // Unfinished rows have a third line (gauge + words); Complete and unreadable rows keep
@@ -637,7 +697,12 @@ void MyChartsPanel::deleteChart(const std::string& id) {
     if (it == charts_.end())
         return;
     Enable(false);
-    confirmDelete(deleteChartQuestion(cg::fromUtf8(it->name)), [this, id](bool yes) {
+    const wxString name = cg::fromUtf8(it->name);
+    const bool allGone = !it->files.empty() && std::ranges::none_of(it->files, [](const std::string& f) {
+        return wxFileExists(cg::fromUtf8(f));
+    });
+    const wxString question = allGone ? deleteMissingChartQuestion(name) : deleteChartQuestion(name);
+    confirmDelete(question, [this, id](bool yes) {
         if (!answered() || !yes || jobs_.busy())
             return;
         const auto at = std::ranges::find(charts_, id, &cg::ChartRecord::id);
