@@ -5,6 +5,7 @@
 #pragma once
 
 #include "cli_runner.h"
+#include "folder_id.h"
 #include "job_files.h"
 #include "job_progress.h"
 #include "progress_strip.h"
@@ -33,6 +34,8 @@ class Look;
 // The OS whose weather-update rule applies (the swap runs only for Windows); the default
 // is the host. A test seam.
 cg::Os& weatherSwapOs();
+// The directory identity of a folder (cg::folderId by default); a test seam.
+cg::FolderIdFn& folderIdProbe();
 // True once OpenCPN reported 5.x with x < 14 (RemoveChartFromDBInPlace is safe then); default false.
 bool& staleDropAllowed();
 // The clock of the chart-list update throttle, in milliseconds (steady); a test seam.
@@ -132,7 +135,9 @@ private:
     bool staleRemoved_ = false;           // a stale file was removed at start or by the timer
     bool rescanned_ = false;              // a job rescan ran (the start-up rescan is then skipped)
     std::string prevSnapshot_, prevModelRun_,
-        newModelRun_;      // the picture at start; the run's model run
+        newModelRun_; // the picture at start; the run's model run
+    // Written folder -> the listed name it was found under by directory identity (for the session).
+    std::map<std::string, std::string> sameFolder_;
     std::string swapFrom_; // the file this run's job.ini no longer writes; empty = no swap
     Phase phase_ = Phase::Idle;
     bool closing_ = false;

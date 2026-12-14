@@ -490,23 +490,31 @@ void ConfigStore::deleteChartDir(const std::string& id) {
 // the next start reads the folders from [ChartDirectories] and deletes chartlist.dat when that is empty.
 // An entry has the format of OpenCPN's own writer: ChartDir<N>=<path>^<magic>; the empty magic is recomputed
 // by the next scan.
-bool ConfigStore::addOpenCpnChartDir(const std::string& dir) {
+std::vector<std::string> ConfigStore::openCpnChartDirs() const {
     const wxConfigPathChanger path(config_, "/ChartDirectories/ChartDir");
-    long next = 1;
+    std::vector<std::string> dirs;
     wxString key;
     long cookie = 0;
     for (bool more = config_->GetFirstEntry(key, cookie); more; more = config_->GetNextEntry(key, cookie)) {
         wxString value;
         config_->Read(key, &value);
-        if (cg::sameDir(cg::toUtf8(value.BeforeFirst('^')), dir))
-            return false;
+        dirs.push_back(cg::toUtf8(value.BeforeFirst('^')));
+    }
+    return dirs;
+}
+
+void ConfigStore::appendOpenCpnChartDir(const std::string& dir) {
+    const wxConfigPathChanger path(config_, "/ChartDirectories/ChartDir");
+    long next = 1;
+    wxString key;
+    long cookie = 0;
+    for (bool more = config_->GetFirstEntry(key, cookie); more; more = config_->GetNextEntry(key, cookie)) {
         long n = 0;
         if (key.StartsWith("ChartDir") && key.Mid(8).ToLong(&n) && n >= next)
             next = n + 1;
     }
     config_->Write(wxString::Format("ChartDir%ld", next), cg::fromUtf8(dir) + "^");
     config_->Flush();
-    return true;
 }
 
 // Deletes only the sub-directories of the cache root whose name starts with "cache".

@@ -37,9 +37,11 @@ std::string nativeSeparators(std::string_view path, Os os = kHostOs);
 // The part before the last separator ('/' Posix; '/' or '\' Windows). The separator is KEPT when it
 // is the root: "/x" -> "/", "C:\x" -> "C:\"; no separator -> "".
 std::string parentDir(std::string_view path, Os os = kHostOs);
-// Equal after removing ONE trailing separator from each (not from a root "/" or "C:\"). Windows also maps
-// '/' to '\' and compares ASCII letters case-insensitively (non-ASCII compared as bytes, although NTFS
-// folds more).
+// Equal as text: separators '/' (Windows also '\', mapped), repeated separators as one (a leading pair on
+// Windows is the UNC prefix and stays two), "." components and trailing separators dropped, the roots "/" and
+// "C:\" kept ("C:" is not "C:\"), ASCII letters case-blind on Windows (non-ASCII compared as bytes, although
+// NTFS folds more). ".." is not resolved. It says nothing about links: another name of the same
+// directory is found by findListedDir (folder_id.h).
 bool sameDir(std::string_view a, std::string_view b, Os os = kHostOs);
 // Windows paths only: the volume of each ("X:" letter case-insensitive, or "\\server\share" /
 // "//server/share" ASCII case-insensitive, separators mapped) is non-empty and equal. Used for the disk check

@@ -25,6 +25,7 @@
 #include <cstdlib>
 #include <exception>
 #include <fstream>
+#include <map>
 #include <sstream>
 
 #include <ocpn_plugin.h>
@@ -43,6 +44,30 @@ std::vector<std::string> removeStaleFiles(const std::vector<std::string>& stale)
     return cg::removeStale(stale, staleExists, staleRemove);
 }
 
+std::vector<std::string> utf8List(const wxArrayString& a) {
+    std::vector<std::string> out;
+    for (const wxString& s : a)
+        out.push_back(cg::toUtf8(s));
+    return out;
+}
+
+} // namespace
+
+cg::FolderIdFn& folderIdProbe() {
+    static cg::FolderIdFn probe = cg::folderId;
+    return probe;
+}
+
+// The identity probe with a memo: one path is asked once while the memo lives.
+namespace {
+cg::FolderIdFn memoProbe(std::map<std::string, std::optional<cg::FolderId>>& memo) {
+    return [&memo](const std::string& p) {
+        const auto it = memo.find(p);
+        if (it != memo.end())
+            return it->second;
+        return memo.emplace(p, folderIdProbe()(p)).first->second;
+    };
+}
 } // namespace
 
 cg::Os& weatherSwapOs() {
@@ -107,17 +132,16 @@ std::vector<std::string> JobController::dropStale(std::vector<std::string> stale
         return stale;
     }
     const wxArrayString dirs = GetChartDBDirArrayString();
+    const std::vector<std::string> listed = utf8List(dirs);
+    std::map<std::string, std::optional<cg::FolderId>> memo;
+    const cg::FolderIdFn idOf = memoProbe(memo);
     std::vector<std::string> left;
     calling_ = true;
     try {
         for (const std::string& p : stale) {
             std::vector<std::string> candidates; // the path as OpenCPN lists it, then the record's own
-            for (const wxString& d : dirs) {
-                if (cg::sameDir(cg::toUtf8(d), cg::parentDir(p))) {
-                    candidates.push_back(cg::chartListPath(cg::toUtf8(d), p, weatherSwapOs()));
-                    break;
-                }
-            }
+            if (const auto at = cg::findListedDir(listed, cg::parentDir(p), idOf))
+                candidates.push_back(cg::chartListPath(listed[*at], p, weatherSwapOs()));
             if (candidates.empty() || candidates[0] != p)
                 candidates.push_back(p);
             bool gone = false;
@@ -162,13 +186,44 @@ void JobController::cleanupStaleAtStart() {
 }
 
 void JobController::requestRescan(const std::vector<std::string>& extraDirs) {
+    std::map<std::string, std::optional<cg::FolderId>> memo; // one request: no path is asked twice
+    const cg::FolderIdFn idOf = memoProbe(memo);
+    const cg::FolderIdFn textOnly = [](const std::string&) { return std::nullopt; };
     for (const std::string& dir : extraDirs) {
-        if (config_.addOpenCpnChartDir(dir))
+        if (dir.empty()) // every caller passes the parent of a written file
+            continue;
+        const std::vector<std::string> cfg = config_.openCpnChartDirs();
+        std::optional<std::size_t> at = cg::findListedDir(cfg, dir, textOnly);
+        const bool textInConfig = at.has_value();
+        if (!at) {
+            // Known under another name from an earlier request: ask only the two before the whole list.
+            const auto known = sameFolder_.find(dir);
+            if (known != sameFolder_.end()) {
+                const auto pos = std::ranges::find(cfg, known->second);
+                if (pos != cfg.end() && cg::findListedDir({known->second}, dir, idOf))
+                    at = static_cast<std::size_t>(pos - cfg.begin());
+            }
+        }
+        if (!at)
+            at = cg::findListedDir(cfg, dir, idOf);
+        std::string name = dir;
+        if (at) {
+            name = cfg[*at];
+            if (!cg::sameDir(name, dir))
+                sameFolder_[dir] = name;
+        } else {
+            config_.appendOpenCpnChartDir(dir);
             cg::logLine("chart folder saved in the OpenCPN config");
-        const bool known =
-            std::ranges::any_of(rescanDirs_, [&](const std::string& k) { return cg::sameDir(k, dir); });
+        }
+        // Text first, so a name that is already queued or listed makes no file-system call. A name the
+        // config holds by text is compared with the other lists by text only.
+        const std::vector<std::string> inMemory = utf8List(GetChartDBDirArrayString());
+        bool known =
+            cg::findListedDir(rescanDirs_, name, textOnly) || cg::findListedDir(inMemory, name, textOnly);
+        if (!known && !textInConfig)
+            known = cg::findListedDir(inMemory, name, idOf) || cg::findListedDir(rescanDirs_, name, idOf);
         if (!known)
-            rescanDirs_.push_back(dir);
+            rescanDirs_.push_back(name);
     }
     rescanned_ = true;
     const bool wasPending = throttle_.pending();

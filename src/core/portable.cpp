@@ -3,6 +3,7 @@
 
 #include "settings.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <ctime>
 #include <string>
@@ -28,17 +29,47 @@ bool isAsciiLetter(char c) {
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 
-// Windows key of a directory: '/' -> '\', ASCII lower case, one trailing separator removed (not from a root).
+// Text key of a directory. Windows: '/' -> '\', ASCII lower case. Repeated separators count as one (a leading
+// pair on Windows is the UNC prefix and stays two), "." components and trailing separators are dropped, the
+// roots "/" and "C:\" stay, "C:" stays apart from "C:\". ".." is not resolved: a link before it would make
+// the result wrong.
 std::string dirKey(std::string_view path, Os os) {
-    std::string out(path);
+    std::string in(path);
     if (os == Os::Windows) {
-        for (char& c : out) {
+        for (char& c : in) {
             c = lowerAscii(c == '/' ? '\\' : c);
         }
     }
-    const bool root = out.size() == 1 || (os == Os::Windows && out.size() == 3 && out[1] == ':');
-    if (!out.empty() && isSep(out.back(), os) && !root) {
-        out.pop_back();
+    std::size_t at = 0;
+    std::string out;
+    if (os == Os::Windows && in.size() >= 2 && isAsciiLetter(in[0]) && in[1] == ':') {
+        out = in.substr(0, 2);
+        at = 2;
+        if (at < in.size() && in[at] == '\\') {
+            out += '\\';
+        }
+    } else if (os == Os::Windows && in.starts_with("\\\\")) {
+        out.assign(2, '\\');
+    } else if (!in.empty() && isSep(in[0], os)) {
+        out = in.substr(0, 1);
+    }
+    const char sep = os == Os::Windows ? '\\' : '/';
+    bool first = true;
+    while (at < in.size()) {
+        const std::size_t end = std::min(in.find(sep, at), in.size());
+        const std::string_view part = std::string_view(in).substr(at, end - at);
+        at = end + 1;
+        if (part.empty() || part == ".") {
+            continue;
+        }
+        if (!first) {
+            out += sep;
+        }
+        out += part;
+        first = false;
+    }
+    if (out.empty() && !in.empty()) {
+        out.push_back('.');
     }
     return out;
 }
