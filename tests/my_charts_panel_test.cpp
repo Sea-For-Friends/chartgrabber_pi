@@ -1756,13 +1756,15 @@ TEST_F(BarsTest, StopKeepsItsNaturalWidthOutsideTouchMode) {
     makeDialog();
     dialog_->showMyCharts();
     startRunning("20261016-110500", 300, progressLine(10));
-    int width = 0;
+    int stops = 0;
     for (const Row& row : rows())
         for (wxButton* b : row.widgets)
-            if (b->GetLabel() == "Stop")
-                width = b->GetSize().x;
-    EXPECT_GT(width, 0);
-    EXPECT_LT(width, 48);
+            if (b->GetLabel() == "Stop") {
+                ++stops;
+                EXPECT_EQ(b->GetSize().x,
+                          b->GetBestSize().x); // the label's own width, not touch mode's 48 px
+            }
+    EXPECT_GT(stops, 0);
 }
 
 // Diagnostic (diag-delete-hang): Delete -> Yes through act() and the Question's own button, then the idle
@@ -2165,6 +2167,18 @@ TEST_F(WidthTest, P0310ANarrowWorkAreaCapsTheListAndTheNameGivesWay) {
 TEST_F(WidthTest, P0310OnlyTheHeightCanBeDraggedOnMyChartsAndNewChartIsAlwaysItsBestSize) {
     saveMany(30, "Chart ");
     makeDialog();
+    // The frame's size after the user drags its edge to `want`. wxOSX holds a frame to its minimum and
+    // maximum in the hook Cocoa calls while the user drags (HandleResizing), not in SetSize; elsewhere
+    // SetSize does it.
+    const auto drag = [this](int x, int y) {
+#ifdef __WXOSX__
+        wxRect frame(dialog_->GetPosition(), wxSize(x, y));
+        dialog_->HandleResizing(0, &frame);
+        dialog_->SetSize(frame.GetSize());
+#else
+        dialog_->SetSize(x, y);
+#endif
+    };
     dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
     const wxSize best = dialog_->GetSize();
     EXPECT_EQ(dialog_->GetWindowStyleFlag() & wxRESIZE_BORDER, 0);
@@ -2172,18 +2186,18 @@ TEST_F(WidthTest, P0310OnlyTheHeightCanBeDraggedOnMyChartsAndNewChartIsAlwaysIts
     EXPECT_NE(dialog_->GetWindowStyleFlag() & wxRESIZE_BORDER, 0);
     const wxSize first = dialog_->GetSize();
     const int listHeight = list()->GetSize().y;
-    dialog_->SetSize(first.x + 200, first.y);
+    drag(first.x + 200, first.y);
     EXPECT_EQ(dialog_->GetSize(), first) << "wider is refused";
-    dialog_->SetSize(first.x - 100, first.y);
+    drag(first.x - 100, first.y);
     EXPECT_EQ(dialog_->GetSize(), first) << "narrower is refused";
-    dialog_->SetSize(first.x, first.y - 60);
+    drag(first.x, first.y - 60);
     EXPECT_EQ(dialog_->GetSize(), first) << "shorter than the default is refused";
-    dialog_->SetSize(first.x, first.y + 150);
+    drag(first.x, first.y + 150);
     EXPECT_EQ(dialog_->GetSize(), wxSize(first.x, first.y + 150));
     EXPECT_EQ(list()->GetSize().y, listHeight + 150) << "the extra height goes to the list";
     panel()->refresh();
     EXPECT_EQ(dialog_->GetSize(), wxSize(first.x, first.y + 150)) << "a refresh keeps the stretched height";
-    dialog_->SetSize(first.x, 100000);
+    drag(first.x, 100000);
     const wxRect work = wxDisplay(wxDisplay::GetFromWindow(dialog_)).GetClientArea();
     EXPECT_LE(dialog_->GetSize().y, work.height) << "never taller than the screen";
     EXPECT_GT(dialog_->GetSize().y, first.y + 150);
@@ -2193,7 +2207,7 @@ TEST_F(WidthTest, P0310OnlyTheHeightCanBeDraggedOnMyChartsAndNewChartIsAlwaysIts
     dialog_->showMyCharts();
     EXPECT_EQ(dialog_->GetSize(), first) << "back on My charts: the default height";
     // the hidden New chart page changing (its sources are read again) does not refit the dialog
-    dialog_->SetSize(first.x, first.y + 150);
+    drag(first.x, first.y + 150);
     const wxSize stretched = dialog_->GetSize();
     ASSERT_GT(stretched.y, first.y);
     dialog_->settingsSaved();

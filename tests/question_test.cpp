@@ -67,6 +67,15 @@ protected:
                              check, [this](bool yes, bool ticked) { calls_.push_back({yes, ticked}); });
     }
     static wxButton* button(Question* q, int id) { return dynamic_cast<wxButton*>(q->FindWindow(id)); }
+    // The button that Enter presses, and that has the keyboard focus. A Cocoa button takes the focus only
+    // when the system's full keyboard access is on (wxOSX leaves a hidden or unfocusable button unfocused),
+    // so there the default item is what is checked.
+    static void expectDefault(Question* q, int id) {
+        EXPECT_EQ(q->GetDefaultItem(), static_cast<wxWindow*>(button(q, id)));
+#ifndef __WXOSX__
+        EXPECT_EQ(wxWindow::FindFocus(), static_cast<wxWindow*>(button(q, id)));
+#endif
+    }
     static void press(Question* q, int id) {
         wxButton* b = button(q, id);
         ASSERT_NE(b, nullptr) << id;
@@ -209,7 +218,7 @@ TEST_F(QuestionTest, DeleteCancelShowsDeleteAndCancelAndCancelIsTheDefault) {
     ASSERT_TRUE(q);
     EXPECT_EQ(button(q, wxID_YES)->GetLabel(), "Delete");
     EXPECT_EQ(button(q, wxID_NO)->GetLabel(), "Cancel");
-    EXPECT_EQ(wxWindow::FindFocus(), static_cast<wxWindow*>(button(q, wxID_NO)));
+    expectDefault(q, wxID_NO);
     EXPECT_EQ(button(q, wxID_OK), nullptr);
     press(q, wxID_NO);
     EXPECT_TRUE(gone(q));
@@ -249,8 +258,7 @@ TEST_F(QuestionTest, AskCustomCarriesTheCallersLabelsAndYesIsTheDefault) {
         ASSERT_TRUE(q);
         EXPECT_EQ(button(q, wxID_YES)->GetLabel(), "Use 1:5.8k");
         EXPECT_EQ(button(q, wxID_NO)->GetLabel(), "Keep 1:1.5k");
-        EXPECT_EQ(q->GetDefaultItem(), static_cast<wxWindow*>(button(q, wxID_YES))) << "Enter answers yes";
-        EXPECT_EQ(wxWindow::FindFocus(), static_cast<wxWindow*>(button(q, wxID_YES)));
+        expectDefault(q, wxID_YES); // Enter answers yes
         ASSERT_NE(box(q), nullptr);
         box(q)->SetValue(row.tick);
         row.act(q);
@@ -374,7 +382,7 @@ TEST_F(QuestionTest, TheDefaultIsNoForYesNoAndOkForOkCancelAndTouchGrowsTheButto
     ocpn_fake::scale = 1.0;
     auto yn = ask(Question::Buttons::YesNo, wxString());
     ASSERT_TRUE(yn);
-    EXPECT_EQ(wxWindow::FindFocus(), static_cast<wxWindow*>(button(yn, wxID_NO)));
+    expectDefault(yn, wxID_NO);
     EXPECT_GE(button(yn, wxID_YES)->GetSize().y, look_.minControlHeight());
     EXPECT_GE(button(yn, wxID_NO)->GetSize().y, 48);
     press(yn, wxID_NO);
