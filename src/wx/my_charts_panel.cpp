@@ -710,15 +710,21 @@ void MyChartsPanel::deleteChart(const std::string& id) {
         if (at == charts_.end())
             return;
         const cg::ChartRecord chart = *at; // refresh() below replaces charts_
+        // Windows: a file OpenCPN has open cannot be removed; it goes to the stale list, not out of sight
+        std::vector<cg::StaleFile> held;
         for (const std::string& f : chart.files) {
-            const wxString p = cg::fromUtf8(f);
-            if (wxFileExists(p))
-                wxRemoveFile(p);
+            if (!wxFileExists(cg::fromUtf8(f)))
+                continue;
+            const auto before = statFile(f);
+            if (!fileRemover()(f) && before && swapOs() == cg::Os::Windows)
+                held.push_back(*before);
         }
         // a stale file that is not what it was when it was left is the sailor's own and stays
-        cg::removeStale(
-            chart.stale, [](const std::string&) { return false; }, statFile,
-            [](const std::string& f) { return wxRemoveFile(cg::fromUtf8(f)); });
+        const cg::StaleSweep sweep =
+            cg::removeStale(chart.stale, [](const std::string&) { return false; }, statFile, fileRemover());
+        if (swapOs() == cg::Os::Windows)
+            held.insert(held.end(), sweep.left.begin(), sweep.left.end());
+        jobs_.adoptStale(held);
         config_.deleteChartDir(chart.id);
         // OpenCPN's per-file remove call hangs 5.14+: one rescan drops the gone files instead.
         jobs_.requestRescan();

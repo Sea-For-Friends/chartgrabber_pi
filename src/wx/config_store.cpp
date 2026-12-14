@@ -310,6 +310,43 @@ void ConfigStore::setRescanPending(bool on) {
     config_->Flush();
 }
 
+// Key OrphanStale<n> = "<size>:<mtime>:<path>" (size -1 = any file), n from 0 without a gap.
+std::vector<cg::StaleFile> ConfigStore::orphanStale() const {
+    std::vector<cg::StaleFile> out;
+    for (int n = 0;; ++n) {
+        const std::string name = "OrphanStale" + std::to_string(n);
+        const auto raw = readRaw(config_, name.c_str());
+        if (!raw)
+            break;
+        const std::string text = cg::toUtf8(*raw);
+        const std::size_t a = text.find(':');
+        const std::size_t b = a == std::string::npos ? a : text.find(':', a + 1);
+        if (b == std::string::npos)
+            continue;
+        cg::StaleFile f{text.substr(b + 1), -1, 0};
+        try {
+            f.size = std::stoll(text.substr(0, a));
+            f.mtime = std::stoll(text.substr(a + 1, b - a - 1));
+        } catch (const std::exception&) {
+            continue;
+        }
+        if (!f.path.empty())
+            out.push_back(std::move(f));
+    }
+    return out;
+}
+
+void ConfigStore::setOrphanStale(const std::vector<cg::StaleFile>& files) {
+    for (int n = 0; readRaw(config_, ("OrphanStale" + std::to_string(n)).c_str()); ++n) {
+        const wxConfigPathChanger path(config_, keyOf(("OrphanStale" + std::to_string(n)).c_str()));
+        config_->DeleteEntry(path.Name());
+    }
+    for (std::size_t n = 0; n < files.size(); ++n)
+        writeText(config_, ("OrphanStale" + std::to_string(n)).c_str(),
+                  std::to_string(files[n].size) + ":" + std::to_string(files[n].mtime) + ":" + files[n].path);
+    config_->Flush();
+}
+
 std::optional<cg::StripAnchor> ConfigStore::stripAnchor() const {
     const auto rawCorner = readRaw(config_, "StripCorner");
     const auto rawDx = readRaw(config_, "StripDx");

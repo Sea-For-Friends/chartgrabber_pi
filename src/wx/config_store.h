@@ -44,6 +44,11 @@ public:
     bool rescanPending() const; // key RescanPending: a chart-list update was left at shutdown
     void setRescanPending(bool on);
 
+    // Stale files that no chart record owns any more (a deleted chart's file OpenCPN still held), in the
+    // plugin's own config. Each entry keeps the size and time the file had when it was left.
+    std::vector<cg::StaleFile> orphanStale() const;
+    void setOrphanStale(const std::vector<cg::StaleFile>& files);
+
     // The job strip's place: nullopt when a
     // key is missing or invalid (an invalid one is logged once per session); nullopt to set deletes the keys.
     std::optional<cg::StripAnchor> stripAnchor() const;

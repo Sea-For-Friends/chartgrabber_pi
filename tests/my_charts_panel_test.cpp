@@ -792,6 +792,59 @@ TEST_F(ChartsTest, P0308DeleteKeepsAStaleFileThatChangedSinceItWasLeft) {
     EXPECT_FALSE(fs::exists(jobDir(doomed.id)));
 }
 
+// A file the system cannot remove (Windows, OpenCPN holds it) goes to the plugin's stale list when
+// the chart is deleted; the row leaves; once the file is free the stale rules remove it, unless it changed
+// since.
+TEST_F(ChartsTest, P0317DeleteOfAHeldFileKeepsItInTheStaleListAndRemovesItLater) {
+    const fs::path charts = root_ / "my charts";
+    const std::string held = (charts / "held.mbtiles").string();
+    const std::string changed = (charts / "changed.mbtiles").string();
+    spit(held, "h");
+    spit(changed, "c");
+    auto doomed = save("20261015-090000", "Doomed", cg::ChartState::Complete);
+    doomed.files = {held, changed};
+    store_->saveChart(doomed);
+    makeDialog();
+    panel()->confirmDelete = [&](const wxString&, std::function<void(bool)> done) { done(true); };
+    swapOs() = cg::Os::Windows;
+    const auto realRemover = fileRemover();
+    bool holding = true;
+    fileRemover() = [&](const std::string& p) { return holding ? false : realRemover(p); };
+    panel()->act(MyChartsPanel::Action::Delete, doomed.id);
+    EXPECT_FALSE(fs::exists(jobDir(doomed.id))) << "the record is gone as before";
+    EXPECT_TRUE(fs::exists(held) && fs::exists(changed));
+    ASSERT_EQ(store_->orphanStale().size(), 2u);
+    EXPECT_EQ(store_->orphanStale()[0].path, held);
+    ASSERT_TRUE(runUntil([&] { return rows().empty(); }));
+
+    spit(changed, "the sailor wrote more here");
+    holding = false;
+    jobs_->cleanupStaleAtStart(); // the same sweep every later update and start runs
+    EXPECT_FALSE(fs::exists(held));
+    EXPECT_TRUE(fs::exists(changed)) << "a file that changed since is the sailor's own";
+    EXPECT_TRUE(store_->orphanStale().empty());
+    swapOs() = cg::kHostOs;
+    fileRemover() = realRemover;
+}
+
+// Other systems: a failed removal is not tracked (behaviour as before).
+TEST_F(ChartsTest, P0317DeleteOfAFileThatStaysKeepsNoStaleEntryOutsideWindows) {
+    const std::string stays = (root_ / "my charts" / "stays.mbtiles").string();
+    spit(stays, "s");
+    auto doomed = save("20261015-090000", "Doomed", cg::ChartState::Complete);
+    doomed.files = {stays};
+    store_->saveChart(doomed);
+    makeDialog();
+    panel()->confirmDelete = [&](const wxString&, std::function<void(bool)> done) { done(true); };
+    swapOs() = cg::Os::Posix;
+    const auto realRemover = fileRemover();
+    fileRemover() = [](const std::string&) { return false; };
+    panel()->act(MyChartsPanel::Action::Delete, doomed.id);
+    EXPECT_TRUE(store_->orphanStale().empty());
+    swapOs() = cg::kHostOs;
+    fileRemover() = realRemover;
+}
+
 // Proof 3: an unreadable directory is removed by its Delete button; OpenCPN is not asked to remove anything.
 TEST_F(ChartsTest, UnreadableDirectoryIsDeletedByItsButton) {
     save("20261015-090000", "x", cg::ChartState::Complete);

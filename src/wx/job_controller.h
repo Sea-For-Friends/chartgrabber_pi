@@ -36,6 +36,8 @@ class Look;
 cg::Os& swapOs();
 // The size and the modification time (seconds since 1970 UTC) of a file; nullopt when it does not exist.
 std::optional<cg::StaleFile> statFile(const std::string& p);
+// Removes one file from the disk (wxRemoveFile by default); false when it stays. A test seam.
+std::function<bool(const std::string&)>& fileRemover();
 // The directory identity of a folder (cg::folderId by default); a test seam.
 cg::FolderIdFn& folderIdProbe();
 // True once OpenCPN reported 5.x with x < 14 (RemoveChartFromDBInPlace is safe then); default false.
@@ -68,6 +70,9 @@ public:
     // Plugin start: removes the stale files of Windows updates; one rescan 120 s later when something was
     // removed.
     void cleanupStaleAtStart();
+    // Windows: files of a deleted chart that could not be removed (OpenCPN holds them). They are kept in the
+    // plugin's own list and removed by the same stale rules as every other stale file.
+    void adoptStale(const std::vector<cg::StaleFile>& files);
     // The one way to update OpenCPN's chart list: remembers the folders `extraDirs` (written files) and saves
     // them in the OpenCPN config; on 5.14+ at most one update per 30 s (later requests merge), none while the
     // Options dialog is shown; on 5.10 / 5.12 at once.

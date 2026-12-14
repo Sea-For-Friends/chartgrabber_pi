@@ -39,9 +39,16 @@ bool staleExists(const std::string& p) {
     return wxFileExists(cg::fromUtf8(p));
 }
 bool staleRemove(const std::string& p) {
-    return wxRemoveFile(cg::fromUtf8(p));
+    return fileRemover()(p);
 }
 } // namespace
+
+std::function<bool(const std::string&)>& fileRemover() {
+    static std::function<bool(const std::string&)> remover = [](const std::string& p) {
+        return wxRemoveFile(cg::fromUtf8(p));
+    };
+    return remover;
+}
 
 // The size and the modification time (seconds since 1970 UTC) of a file; nullopt when it does not exist.
 std::optional<cg::StaleFile> statFile(const std::string& p) {
@@ -225,8 +232,32 @@ bool JobController::sweepStale() {
         staleLeft_ = staleLeft_ || others;
         pendingLeft = pendingLeft || (mine && others != !r.stale.empty());
     }
+    // files of deleted charts that OpenCPN held: no record owns them
+    const std::vector<cg::StaleFile> orphans = config_.orphanStale();
+    if (!orphans.empty()) {
+        const cg::StaleSweep sw = sweepList(orphans, used);
+        removed = removed || sw.removed;
+        if (sw.left != orphans)
+            config_.setOrphanStale(sw.left);
+        staleLeft_ = staleLeft_ || !sw.left.empty();
+    }
     staleKnown_ = staleLeft_ || pendingLeft;
     return removed;
+}
+
+void JobController::adoptStale(const std::vector<cg::StaleFile>& files) {
+    if (files.empty())
+        return;
+    std::vector<cg::StaleFile> all = config_.orphanStale();
+    for (const cg::StaleFile& f : files)
+        if (std::ranges::none_of(
+                all, [&](const cg::StaleFile& e) { return cg::pathKey(e.path) == cg::pathKey(f.path); }))
+            all.push_back(f);
+    config_.setOrphanStale(all);
+    staleKnown_ = true;
+    staleLeft_ = true;
+    extraUpdateDone_ = false;
+    staleTimer_.StartOnce(120000); // like after a swap: a held file can go in a later update
 }
 
 bool JobController::isPending(const std::string& path) const {
@@ -372,6 +403,14 @@ void JobController::onStaleTimer(wxTimerEvent&) {
                     dropped = true;
                     r.stale = std::move(left);
                     config_.saveChart(r);
+                }
+                std::vector<cg::StaleFile> orphans = config_.orphanStale();
+                if (!orphans.empty()) {
+                    std::vector<cg::StaleFile> left = dropStale(orphans);
+                    if (left != orphans) {
+                        dropped = true;
+                        config_.setOrphanStale(left);
+                    }
                 }
             }
         }
