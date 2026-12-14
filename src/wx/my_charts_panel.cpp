@@ -233,6 +233,7 @@ void MyChartsPanel::refresh() {
     liveGauge_ = nullptr; // the old rows are destroyed below
     liveWords_ = nullptr;
     liveButton_ = nullptr;
+    nameLabels_.clear();
     liveId_.clear();
     const wxWindowList old = list_->GetChildren();
     for (wxWindow* w : old) {
@@ -258,6 +259,11 @@ void MyChartsPanel::refresh() {
     list_->FitInside();
     list_->Layout();
     Layout();
+    for (wxStaticText* name : nameLabels_) { // the full name where the label shows an ellipsis
+        const wxString full = name->GetLabel();
+        if (name->GetSize().x < name->GetTextExtent(full).x)
+            name->SetToolTip(full);
+    }
     if (onRefreshed)
         onRefreshed();
 }
@@ -348,7 +354,7 @@ void MyChartsPanel::addRow(const cg::ChartRecord* chart, const std::string& id) 
     auto* name = new wxStaticText(row, wxID_ANY, title, wxDefaultPosition, wxDefaultSize,
                                   wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE);
     name->SetMinSize(wxSize(FromDIP(40), -1)); // the sizer gives it the column; a long name ends in "..."
-    name->SetToolTip(title);
+    nameLabels_.push_back(name);
     auto* left = new wxBoxSizer(wxVERTICAL);
     left->Add(name, 0, wxEXPAND);
     if (chart) {

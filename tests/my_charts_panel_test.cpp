@@ -2103,6 +2103,11 @@ TEST_F(WidthTest, P0310EveryRowKeepsItsStateAndButtonsInsideTheListWithALongName
     bool sawMissing = false;
     for (const Row& r : rows()) {
         sawMissing = sawMissing || r.texts.back() == "Chart file missing";
+        if (r.texts.front() == "Gone") { // a name that fits has no tool tip
+            wxStaticText* shortName = labelOf(r, "Gone");
+            ASSERT_NE(shortName, nullptr);
+            EXPECT_EQ(shortName->GetToolTip(), nullptr);
+        }
         if (r.texts.front() != kLongName)
             continue;
         // the long name ends in an ellipsis and its full text is the tool tip

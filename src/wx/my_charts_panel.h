@@ -136,6 +136,7 @@ private:
     wxTimer live_;
     wxGauge* liveGauge_ = nullptr; // the live row's widgets; nullptr before every rebuild
     wxStaticText* liveWords_ = nullptr;
+    std::vector<wxStaticText*> nameLabels_; // this refresh's names; a tool tip only where one is cut
     wxButton* liveButton_ = nullptr;
     wxButton* updateAll_ = nullptr; // bottom row, left of Close
     std::string liveId_;
