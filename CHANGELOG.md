@@ -2,6 +2,20 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
+## 2026.12.1
+
+- Windows: Top up, Update by date and Build from saved tiles no longer fail while OpenCPN has the chart open. The new chart is written under another free file name in the same folder (for example `Solent (2).mbtiles`). The plugin removes the old file after OpenCPN has refreshed its chart list. A file that changed in the meantime is yours and stays.
+- Windows: when you delete a chart that OpenCPN has open, the plugin records the file it could not remove and removes it later, after OpenCPN has let it go. Before, the file stayed in the chart folder and the plugin forgot it.
+- macOS: stopping a download no longer can close OpenCPN. A write to the stopped download program could end OpenCPN with a broken-pipe signal.
+- macOS: the rows of Settings keep clear of the scroll bar, so no button is cut off on the right, and a long saved folder path no longer widens the window.
+- My charts: each row shows its state text and its buttons in full, on every system and at every display scaling, also with the text "Chart file missing". The name column has a fixed width; a longer chart name ends with an ellipsis and shows the full name as a tool tip. The window width no longer depends on the charts in the list. In touch mode the **More...** button is at least as wide as its label.
+- Deleting a chart whose files are all gone asks "The files of "name" are missing. Delete removes it from the list." It removes only the entry, as before.
+- The plugin does not add a chart folder to the OpenCPN chart list when OpenCPN already lists it, also under another text form (trailing slash, a link or junction, another letter case or Unicode form where the file system ignores them). A sub-folder of a listed folder is still added.
+- The plugin log header names the program on macOS and Windows too.
+- Chart Grabber CLI 2026.12.1 is bundled and recommended (before: 2026.11.3). It writes each chart to disk before it gets its final name, so a full disk or a failed write keeps the old chart. An area of several parts no longer loses charts of the later parts. The Linux bundles carry the graphics libraries (`libEGL`, `libGLX`, `libOpenGL`, `libGLdispatch`), so `libopengl0`, `libglx0` and `libegl1` are no longer needed.
+- The user guide has a section on chart groups, no longer asks for the three graphics packages, and says that Chart Grabber is in the default OpenCPN plugin catalog. The README lists the same.
+- Updating from 2026.11.6: Import the new file over the old one, or use Update in the Plugin Manager.
+
 ## 2026.11.6
 
 - 116 chart sources are bundled, 30 more. New orthophotos cover the German coast (Hamburg, Bremen, Lower Saxony, Schleswig-Holstein), Belgium (Flanders) and Sweden (Gothenburg). They also cover Finland (Helsinki, Turku), Estonia, Albania, Croatia, Portugal and the Dutch Caribbean (Bonaire, Saba, Sint Eustatius). In Italy they cover Emilia-Romagna, and the AGEA 2022 orthophotos cover Abruzzo, Liguria, Puglia, Sicily and Sardinia. New SHOM lidar depths cover the Gulf of Morbihan, Mayotte, Réunion and the Îles Éparses. New seabed type charts cover European seas (EMODnet), Ireland (GSI) and Norway (NGU). The AGEA 2022 orthophotos replace the Sicily 2012-13 and Abruzzo 2018-19 orthophotos.
