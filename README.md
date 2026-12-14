@@ -43,9 +43,8 @@ Debian 12 gets OpenCPN from bookworm-backports.
 1. Download the plugin file for your system (the table below).
 2. In OpenCPN: Options > Plugins > **Import plugin...**, pick the plugin file, **Enable** it, then **OK** (or restart OpenCPN).
 
-The [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli) 2026.11.3, the program that does the download, is inside the plugin file on every system: there is nothing else to install.
+The [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli) 2026.12.1, the program that does the download, is inside the plugin file on every system: there is nothing else to install.
 It is kept in the plugin folder of OpenCPN. A CLI you choose yourself in the plugin's Settings is used instead.
-The Linux file needs the graphics libraries `libopengl0`, `libglx0` and `libegl1`; OpenCPN's own package from Debian 12, Debian 13 or Ubuntu 24.04 installs them, a hand-built OpenCPN may not (CachyOS: `libglvnd`).
 
 Chart Grabber is in OpenCPN's master catalog (the default in OpenCPN) for every system above except CachyOS; the [user guide](docs/user-guide.md#install-from-the-opencpn-catalog) shows how to install it. Installed from the catalog, the plugin is offered as **Update** in the Plugin Manager when a new version comes out. On CachyOS use **Import plugin...** as above.
 

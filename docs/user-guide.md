@@ -34,13 +34,12 @@ Chart Grabber has two parts:
 
 ## Install
 
-You need OpenCPN 5.10.2 or newer. The Chart Grabber CLI 2026.11.3 is inside the plugin file on every system, so there is nothing else to install. The plugin always uses this bundled CLI unless you choose another one in [Settings](#settings-reference), for example one you installed from the CLI's `.deb` or Windows zip for your own scripts.
+You need OpenCPN 5.10.2 or newer. The Chart Grabber CLI 2026.12.1 is inside the plugin file on every system, so there is nothing else to install. The plugin always uses this bundled CLI unless you choose another one in [Settings](#settings-reference), for example one you installed from the CLI's `.deb` or Windows zip for your own scripts.
 
 **Getting OpenCPN:**
 
 - Debian 12: `sudo apt install -t bookworm-backports opencpn`.
 - Ubuntu 24.04: its own OpenCPN (5.8.4) is too old; install OpenCPN from the OpenCPN PPA (`ppa:opencpn/opencpn`).
-- Linux: the plugin needs the graphics libraries `libopengl0`, `libglx0` and `libegl1`. OpenCPN's own package on Debian 12, Debian 13 and Ubuntu 24.04 installs them; a hand-built OpenCPN may not (on CachyOS they come with `libglvnd`).
 
 There are two ways to install: from OpenCPN's plugin catalog, or by importing the plugin file. With either, OpenCPN 5.10.2 (the Debian 12 and 13 packages) may show no Chart Grabber toolbar button until you press **OK** to close Options or restart OpenCPN; until then, right-click the chart and choose **Chart Grabber: new chart of this view...**.
 
@@ -341,7 +340,7 @@ OpenCPN, Options, Plugins, Chart Grabber, **Preferences**.
 | Symptom | Fix |
 |---|---|
 | "Chart Grabber CLI was not found" | Import the plugin file of this release again (the CLI is inside it), or choose the CLI under Advanced in Settings. |
-| "Chart Grabber CLI ... is too old" | Import the plugin file of this release (it carries CLI 2026.11.3), or choose a CLI 2026.10.9 or newer under Advanced in Settings. |
+| "Chart Grabber CLI ... is too old" | Import the plugin file of this release (it carries CLI 2026.12.1), or choose a CLI 2026.10.9 or newer under Advanced in Settings. |
 | Chart added but not visible | Click it in the chart bar; turn on OpenGL (Options > Display > Advanced). |
 | Source greyed in More sources, or Seamarks on top disabled | It cannot be made into an OpenCPN chart; the text beside it says why. |
 | "Area too large for this detail" | Choose a smaller area or less detail. |
