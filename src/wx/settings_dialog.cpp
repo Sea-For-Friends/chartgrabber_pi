@@ -54,7 +54,11 @@ void sizeControls(wxWindow* w, int minHeight) {
     for (wxWindow* c : w->GetChildren()) {
         if (dynamic_cast<wxButton*>(c) || dynamic_cast<wxTextCtrl*>(c) || dynamic_cast<wxSpinCtrl*>(c) ||
             dynamic_cast<wxCheckBox*>(c))
-            c->SetMinSize(wxSize(c->GetMinWidth(), minHeight));
+#ifdef __WXOSX__
+            c->SetMinSize(wxSize(c->GetMinWidth(), minHeight)); // keep the width a control was given
+#else
+            c->SetMinSize(wxSize(-1, minHeight));
+#endif
         sizeControls(c, minHeight);
     }
 }
@@ -62,7 +66,11 @@ void sizeControls(wxWindow* w, int minHeight) {
 // A read-only path field takes its width from its row, never from its text: the best width of a Cocoa text
 // field follows the text, so a long path widened the dialog past the screen. Call it before the text is set.
 void fixedWidthField(wxTextCtrl* f) {
+#ifdef __WXOSX__
     f->SetMinSize(wxSize(std::max(f->GetBestSize().x, f->FromDIP(200)), -1));
+#else
+    (void)f;
+#endif
 }
 
 // A one-line text that never changes the dialog's size: ellipsized, width set by the layout.
@@ -486,10 +494,13 @@ void SettingsDialog::refit() {
     // 34 DIP title bar is an allowance: with no window manager (Xvfb) the tests measure the client area only.
     const int room = FromDIP(480 - 34 - 40) - bottomHeight_; // title bar, four margins of 10
     const int height = std::min(want.y, std::max(room, FromDIP(100)));
-    // The vertical bar takes its width from the rows' client area (on Cocoa it covers the right edge, and
-    // with it the last buttons of every row): the width of the bar is added while the rows scroll.
-    const int bar = want.y > height ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, rows_) : 0;
+    // On Cocoa the vertical bar covers the right edge of the rows, and with it the last buttons of every row:
+    // the width of the bar is added while the rows scroll.
+    int bar = 0;
+#ifdef __WXOSX__
+    bar = want.y > height ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, rows_) : 0;
     rows_->ShowScrollbars(wxSHOW_SB_NEVER, bar ? wxSHOW_SB_ALWAYS : wxSHOW_SB_NEVER);
+#endif
     rows_->SetMinSize(wxSize(want.x + bar, height));
     GetSizer()->SetSizeHints(this);
     Layout();

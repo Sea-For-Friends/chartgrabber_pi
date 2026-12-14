@@ -1167,7 +1167,9 @@ TEST_F(PanelTest, TheMissingSeamarksNoteBreaksIntoLinesAndDoesNotWidenTheDialog)
     wxStaticText* note =
         text(kSeamarksMissing); // found by its text now: broken into lines it no longer matches
     ASSERT_NE(note, nullptr);
-    [[maybe_unused]] const int caption = dialog_->GetTextExtent("Detail").x + 24; // as the page measured it
+#ifndef __WXOSX__
+    const int caption = dialog_->GetTextExtent("Detail").x + 24; // as the page measured it
+#endif
     const wxFont wide = dialog_->GetFont().Scaled(2.5); // a wide font: the text no longer fits one line
     dialog_->SetFont(wide);
 #ifdef __WXOSX__
