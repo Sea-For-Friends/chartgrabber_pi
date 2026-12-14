@@ -4725,8 +4725,8 @@ TEST_F(ReplaceTest, EveryKindOfJobGetsTheFreeNameInJobIniBeforeTheChildStarts) {
                            Row{"weather download", cg::RunKind::Download, true, ""},
                            Row{"weather export", cg::RunKind::BuildFromSaved, true, ""}}) {
         SCOPED_TRACE(row.what);
-        const std::string id = "2026113001000" + std::to_string(++n);
-        const std::string stem = "K" + std::to_string(n);
+        const std::string id = std::string("2026113001000") + std::to_string(++n);
+        const std::string stem = std::string("K") + std::to_string(n);
         auto r = chartOf(id, stem, {stem + ".mbtiles"}, row.weather);
         r.updateBefore = row.updateBefore;
         writes(id, 1);
@@ -4829,7 +4829,7 @@ TEST_F(ReplaceTest, ANameUsedOnDiskOrByAnyRecordInAnotherFolderIsSkippedAndNineT
 
     auto full = chartOf("20261130040004", "F", {"F.mbtiles"});
     for (int k = 2; k <= 9; ++k)
-        spit(planned("F (" + std::to_string(k) + ").mbtiles"), "x");
+        spit(planned(std::string("F (") + std::to_string(k) + ").mbtiles"), "x");
     const std::string ini = slurp(jobDir(full.id) / "job.ini");
     scenario(full.id, 1, "", "", 0);
     start(full);
@@ -4898,8 +4898,8 @@ TEST_F(ReplaceTest, AnEndThatIsNotDoneLeavesTheChartAsItWasAndTheNextStartUsesTh
             s.slowConnection = row.slow;
             s.dataBudgetMb = 1;
         });
-        const std::string id = "2026113006000" + std::to_string(++n);
-        const std::string stem = "E" + std::to_string(n);
+        const std::string id = std::string("2026113006000") + std::to_string(++n);
+        const std::string stem = std::string("E") + std::to_string(n);
         const auto r = chartOf(id, stem, {stem + ".mbtiles", stem + " - Seamarks.mbtiles"});
         writes(id, 1, row.run);
         start(r);
@@ -4940,8 +4940,8 @@ TEST_F(ReplaceTest, ARunThatDoesNotStartKeepsTheChartAndTheNextStartUsesTheSameN
     int n = 0;
     for (const Row& row : rows) {
         SCOPED_TRACE(row.what);
-        const std::string id = "2026113007000" + std::to_string(++n);
-        const std::string stem = "G" + std::to_string(n);
+        const std::string id = std::string("2026113007000") + std::to_string(++n);
+        const std::string stem = std::string("G") + std::to_string(n);
         const auto r = chartOf(id, stem, {stem + ".mbtiles"});
         row.prepare();
         start(r);
@@ -5233,7 +5233,7 @@ TEST_F(ReplaceTest, OnPosixAJobOverAnExistingFileRunsExactlyAsBefore) {
     EXPECT_EQ(slurp(jobDir(r.id) / "job.ini"), ini);
     EXPECT_EQ(argsOf(r.id, 1),
               (std::vector<std::string>{"run", "--job", iniOf(r.id), "--format=tsv", "--progress=lines",
-                                        "--cache", defaultCache(), "--datadir=" + defaultData(),
+                                        "--cache", defaultCache(), std::string("--datadir=") + defaultData(),
                                         "--overwrite", "--stop-on-stdin"}));
     EXPECT_EQ(chart(r.id).files, r.files);
     EXPECT_EQ(chartIniText(r.id).find("Stale"), std::string::npos);
