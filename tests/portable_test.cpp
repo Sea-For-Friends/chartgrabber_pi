@@ -150,6 +150,24 @@ TEST(SameDir, Table) {
         {"C:\\Карты", "c:\\карты", Os::Windows, false}, // non-ASCII compared as bytes
         {"/", "", Os::Posix, false},
         {"C:\\", "C:", Os::Windows, false}, // a root keeps its separator
+        // one directory written in other text forms
+        {"/a", "/a//", Os::Posix, true},
+        {"/a", "//a", Os::Posix, true},
+        {"/a", "/a/.", Os::Posix, true},
+        {"/a/./b", "/a/b/", Os::Posix, true},
+        {"/", "//", Os::Posix, true},
+        {"/ch a'rts/\xd0\x9a/b", "/ch a'rts//\xd0\x9a/./b/", Os::Posix, true},
+        {"C:\\a", "C:/a/", Os::Windows, true},
+        {"C:\\a", "c:\\A\\", Os::Windows, true},
+        {"C:\\a\\.\\b", "C:\\a\\\\b", Os::Windows, true},
+        {"\\\\s\\sh\\a", "\\\\s\\sh\\a\\", Os::Windows, true},
+        // other directories: a prefix of a name, a child, a UNC prefix against a single separator
+        {"/a", "/ab", Os::Posix, false},
+        {"/a", "/a/b", Os::Posix, false},
+        {"/x/../a", "/a", Os::Posix, false}, // ".." is not resolved by text
+        {"/A", "/a", Os::Posix, false},
+        {"\\\\s\\sh", "\\s\\sh", Os::Windows, false},
+        {"\\\\s\\sh\\a", "\\s\\sh\\a", Os::Windows, false},
     };
     for (const Row& r : rows) {
         EXPECT_EQ(sameDir(r.a, r.b, r.os), r.want) << r.a << " / " << r.b;

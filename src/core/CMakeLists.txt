@@ -16,6 +16,7 @@ geo_math.cpp
     rescan_throttle.cpp
     frame_timer_watch.cpp
     folder_facts.cpp
+    folder_id.cpp
 )
 
 if(CG_CORE_SOURCES)

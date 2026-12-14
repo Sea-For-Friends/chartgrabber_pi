@@ -53,6 +53,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -4306,6 +4307,289 @@ TEST_F(HoldStaleTest, P0298AThrowInTheRescanTimerIsLoggedAndNotRethrown) {
     EXPECT_EQ(
         std::count(log.messages.begin(), log.messages.end(), "ChartGrabber: rescan timer: clock failed"), 1);
     EXPECT_TRUE(ocpn_fake::updates.empty());
+}
+
+// ---- a chart folder OpenCPN already lists under another name is not added again: real folders and links
+// under the test's temporary folder; a counting probe stands for the identity lookup.
+class SameFolderTest : public RescanTest {
+protected:
+    void SetUp() override {
+        RescanTest::SetUp();
+        real_ = root_ / "ch a'rts \xd0\x9a";
+        other_ = root_ / "other";
+        third_ = root_ / "third";
+        for (const fs::path& d : {real_, other_, third_, real_ / "sub", root_ / "realb"})
+            fs::create_directories(d);
+        link_ = root_ / "link";
+        fs::create_directory_symlink(real_, link_);
+        asked_.clear();
+        folderIdProbe() = [this](const std::string& p) {
+            asked_.push_back(p);
+            const auto fake = fakeIds_.find(p);
+            return fake == fakeIds_.end() ? cg::folderId(p) : fake->second;
+        };
+    }
+    void TearDown() override {
+        folderIdProbe() = cg::folderId;
+        RescanTest::TearDown();
+    }
+    // OpenCPN's config list and its in-memory list hold `listed`.
+    void list(const std::vector<fs::path>& listed) {
+        config_->DeleteGroup("/ChartDirectories");
+        int i = 1;
+        ocpn_fake::chartDirs.Clear();
+        for (const fs::path& d : listed) {
+            config_->Write(wxString::Format("/ChartDirectories/ChartDir%d", i++),
+                           wxString::FromUTF8(d.string()) + "^");
+            ocpn_fake::chartDirs.Add(wxString::FromUTF8(d.string()));
+        }
+    }
+    // One request for the folders, after the throttle gap, so it calls OpenCPN at once.
+    void request(const std::vector<fs::path>& written) {
+        clock_.advance(31000);
+        std::vector<std::string> v;
+        for (const fs::path& d : written)
+            v.push_back(d.string());
+        const std::size_t before = ocpn_fake::updates.size();
+        asked_.clear();
+        jc().requestRescan(v);
+        ASSERT_EQ(ocpn_fake::updates.size(), before + 1);
+    }
+    static std::vector<std::string> texts(const std::vector<fs::path>& v, const char* suffix = "") {
+        std::vector<std::string> out;
+        for (const fs::path& d : v)
+            out.push_back(d.string() + suffix);
+        return out;
+    }
+    std::vector<std::string> lastUpdate() const { return dirs(ocpn_fake::updates.size() - 1); }
+
+    fs::path real_, other_, third_, link_;
+    std::vector<std::string> asked_;
+    std::map<std::string, std::optional<cg::FolderId>> fakeIds_; // overrides the real identity
+};
+
+// A link to a listed folder, the listed link, and the folder with a trailing '/': no config entry, no new
+// list entry, no "saved" line.
+TEST_F(SameFolderTest, P0306AFolderListedUnderAnotherNameIsNotAddedAgain) {
+    struct Row {
+        const char* name;
+        fs::path listed, written;
+    };
+    const std::vector<Row> rows = {
+        {"a link to the listed folder", real_, link_},
+        {"the real folder of a listed link", link_, real_},
+        {"the listed folder with a trailing slash", real_, fs::path(real_.string() + "/")},
+        {"a name with '..'", real_, other_ / ".." / real_.filename()},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        list({row.listed});
+        LogCollector log;
+        request({row.written});
+        EXPECT_EQ(savedDirs(), (std::vector<std::string>{row.listed.string() + "^"}));
+        EXPECT_EQ(lastUpdate(), (std::vector<std::string>{row.listed.string()}));
+        EXPECT_EQ(count(log, "chart folder saved in the OpenCPN config"), 0);
+    }
+}
+
+// OpenCPN has not loaded its list yet: the update gets the listed name, once.
+TEST_F(SameFolderTest, P0306WithAnEmptyInMemoryListTheUpdateGetsTheListedNameOnce) {
+    list({real_});
+    ocpn_fake::chartDirs.Clear();
+    request({link_, real_});
+    EXPECT_EQ(savedDirs(), (std::vector<std::string>{real_.string() + "^"}));
+    EXPECT_EQ(lastUpdate(), (std::vector<std::string>{real_.string()}));
+}
+
+// A folder inside a listed folder and a folder that only starts with its name are other folders; a listed
+// child does not hide its parent.
+TEST_F(SameFolderTest, P0306ASubFolderASiblingAndAParentAreAddedAsToday) {
+    list({real_});
+    request({real_ / "sub"});
+    EXPECT_EQ(savedDirs(), (std::vector<std::string>{real_.string() + "^", (real_ / "sub").string() + "^"}));
+    EXPECT_EQ(lastUpdate(), (std::vector<std::string>{real_.string(), (real_ / "sub").string()}));
+
+    list({real_});
+    request({root_ / "realb"});
+    EXPECT_EQ(savedDirs(),
+              (std::vector<std::string>{real_.string() + "^", (root_ / "realb").string() + "^"}));
+
+    list({real_ / "sub"});
+    request({real_});
+    EXPECT_EQ(savedDirs(), (std::vector<std::string>{(real_ / "sub").string() + "^", real_.string() + "^"}));
+    EXPECT_EQ(lastUpdate(), (std::vector<std::string>{(real_ / "sub").string(), real_.string()}));
+}
+
+// The user's own duplicates reach the update as listed, in order; nothing is removed or rewritten.
+TEST_F(SameFolderTest, P0306AListedDuplicatePairIsPassedOnUnchangedInOrder) {
+    list({link_, other_, real_});
+    request({real_});
+    EXPECT_EQ(lastUpdate(), texts({link_, other_, real_}));
+    EXPECT_EQ(savedDirs(), texts({link_, other_, real_}, "^"));
+    request({third_});
+    EXPECT_EQ(lastUpdate(), texts({link_, other_, real_, third_}));
+    EXPECT_EQ(savedDirs(), texts({link_, other_, real_, third_}, "^"));
+}
+
+// A listed folder that is missing, a file, or without identity: the compare is by text, the new folder is
+// added, and nothing but the usual two lines is logged.
+TEST_F(SameFolderTest, P0306AListedFolderThatIsMissingAFileOrUnknownIsComparedByTextOnly) {
+    const fs::path file = root_ / "afile";
+    std::ofstream(file) << "x";
+    list({root_ / "missing", file, other_});
+    fakeIds_[other_.string()] = std::nullopt; // the file system reports no index
+    LogCollector log;
+    request({third_});
+    EXPECT_EQ(savedDirs(), texts({root_ / "missing", file, other_, third_}, "^"));
+    EXPECT_EQ(log.messages,
+              (std::vector<std::string>{"ChartGrabber: chart folder saved in the OpenCPN config",
+                                        "ChartGrabber: chart list updated (4 folders)"}));
+    EXPECT_EQ(asked_, (std::vector<std::string>{third_.string(), (root_ / "missing").string(), file.string(),
+                                                other_.string()}));
+}
+
+TEST_F(SameFolderTest, P0306AWrittenFolderWithoutIdentityAsksNoListedFolderAndIsAdded) {
+    list({real_});
+    fakeIds_[third_.string()] = std::nullopt;
+    request({third_});
+    EXPECT_EQ(savedDirs(), texts({real_, third_}, "^"));
+    EXPECT_EQ(asked_, (std::vector<std::string>{third_.string()}));
+}
+
+TEST_F(SameFolderTest, P0306ATextMatchMakesNoFileSystemCall) {
+    list({real_, other_});
+    request({fs::path(real_.string() + "/"), other_ / "."});
+    EXPECT_TRUE(asked_.empty());
+}
+
+// Without a text match the written folder is asked once and every listed folder at most once.
+TEST_F(SameFolderTest, P0306ANewFolderIsAskedOnceAndEachListedFolderOnce) {
+    list({real_, other_});
+    request({third_});
+    EXPECT_EQ(asked_, (std::vector<std::string>{third_.string(), real_.string(), other_.string()}));
+    ocpn_fake::chartDirs = ocpn_fake::updates.back().dirs; // OpenCPN keeps the folders it was given
+    request({third_});                                     // now listed by text, in both lists
+    EXPECT_TRUE(asked_.empty());
+}
+
+// A second request for a folder known under another name asks the folder and the one entry; when the link
+// points elsewhere by then, the whole list is asked again and the new listed folder is found.
+TEST_F(SameFolderTest, P0306AFolderKnownUnderAnotherNameAsksOnlyTheTwoUntilItChanges) {
+    list({other_, third_, real_});
+    request({link_});
+    EXPECT_EQ(asked_,
+              (std::vector<std::string>{link_.string(), other_.string(), third_.string(), real_.string()}));
+    request({link_});
+    EXPECT_EQ(asked_, (std::vector<std::string>{link_.string(), real_.string()}));
+    EXPECT_EQ(savedDirs(), texts({other_, third_, real_}, "^"));
+
+    fs::remove(link_);
+    fs::create_directory_symlink(third_, link_);
+    request({link_});
+    EXPECT_EQ(asked_,
+              (std::vector<std::string>{link_.string(), real_.string(), other_.string(), third_.string()}));
+    EXPECT_EQ(savedDirs(), texts({other_, third_, real_}, "^"));
+    request({link_});
+    EXPECT_EQ(asked_, (std::vector<std::string>{link_.string(), third_.string()}));
+}
+
+// Two folders of one job that are one directory give one entry; a folder that waits for the held update
+// is not queued under another name.
+TEST_F(SameFolderTest, P0306TwoNamesOfOneFolderInOneRequestAreOneEntry) {
+    list({});
+    request({real_, link_});
+    EXPECT_EQ(savedDirs(), texts({real_}, "^"));
+    EXPECT_EQ(lastUpdate(), texts({real_}));
+}
+
+TEST_F(SameFolderTest, P0306AFolderWaitingForTheHeldUpdateIsNotQueuedUnderAnotherName) {
+    list({});
+    request({other_}); // the call at once; the next request is held
+    clock_.advance(1000);
+    jc().requestRescan({real_.string()});
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_EQ(jc().rescanDirs_, (std::vector<std::string>{real_.string()}));
+    config_->DeleteGroup("/ChartDirectories"); // OpenCPN rewrote its list in between
+    jc().requestRescan({link_.string()});
+    EXPECT_EQ(jc().rescanDirs_, (std::vector<std::string>{real_.string()}));
+    clock_.advance(30000);
+    fireRescanTimer();
+    ASSERT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_EQ(dirs(1), (std::vector<std::string>{real_.string()}));
+}
+
+// A request made while the plugin's own update runs and OpenCPN's list is empty: no second config entry.
+TEST_F(SameFolderTest, P0306ARequestDuringTheOwnUpdateWithAnEmptyListWritesNoSecondEntry) {
+    list({real_});
+    ocpn_fake::onUpdate = [&] {
+        ocpn_fake::chartDirs.Clear(); // half filled while OpenCPN rebuilds it
+        jc().requestRescan({link_.string(), fs::path(real_.string() + "/").string()});
+    };
+    LogCollector log;
+    clock_.advance(31000);
+    jc().requestRescan();
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_EQ(savedDirs(), texts({real_}, "^"));
+    EXPECT_EQ(count(log, "chart folder saved in the OpenCPN config"), 0);
+    ocpn_fake::onUpdate = nullptr;
+    EXPECT_EQ(jc().rescanDirs_, (std::vector<std::string>{real_.string()})); // the held request waits
+    fireRescanTimer(); // the hold is seen as over: the gap starts now
+    clock_.advance(31000);
+    fireRescanTimer();
+    ASSERT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_EQ(dirs(1), (std::vector<std::string>{real_.string()}));
+}
+
+// A new folder that waits for the held update: a further request for it makes no file-system call.
+TEST_F(SameFolderTest, P0306AFolderWaitingInTheQueueIsNotAskedAgain) {
+    list({other_, real_});
+    request({other_}); // the call at once; the next request is held
+    clock_.advance(1000);
+    asked_.clear();
+    jc().requestRescan({third_.string()});
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_FALSE(asked_.empty());
+    EXPECT_EQ(jc().rescanDirs_, (std::vector<std::string>{third_.string()}));
+    asked_.clear();
+    jc().requestRescan({third_.string()});
+    EXPECT_TRUE(asked_.empty());
+    EXPECT_EQ(jc().rescanDirs_, (std::vector<std::string>{third_.string()}));
+}
+
+// A folder the config holds by text and OpenCPN's list holds under another name by identity only is queued
+// by its text, without asking the in-memory list.
+TEST_F(SameFolderTest, P0306AFolderInTheConfigByTextIsComparedWithTheMemoryListByTextOnly) {
+    list({other_, third_});
+    ocpn_fake::chartDirs.Clear();
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(link_.string())); // the link to real_
+    config_->Write("/ChartDirectories/ChartDir3", wxString::FromUTF8(real_.string()) + "^");
+    request({real_});
+    EXPECT_TRUE(asked_.empty());
+    EXPECT_EQ(lastUpdate(), (std::vector<std::string>{link_.string(), real_.string()}));
+}
+
+// OpenCPN < 5.14 on Windows: the old file is dropped under the name of the listed folder, which is a link
+// to the plugin's folder.
+TEST_F(SameFolderTest, P0306TheStaleFileIsDroppedUnderTheNameOfTheListedLinkToItsFolder) {
+    weatherSwapOs() = cg::Os::Windows;
+    staleDropAllowed() = true;
+    const fs::path folder = root_ / "home" / "Charts" / "ChartGrabber";
+    fs::create_directories(folder);
+    const fs::path lnk = root_ / "lnk";
+    fs::create_directory_symlink(folder, lnk);
+    const std::string stale = (folder / "W (2).mbtiles").string();
+    spit(stale, "stale");
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(lnk.string() + "/"));
+    fs::permissions(folder, fs::perms::owner_write, fs::perm_options::remove);
+    ocpn_fake::onRemove = [&] { fs::permissions(folder, fs::perms::owner_write, fs::perm_options::add); };
+    const std::vector<std::string> left = jc().dropStale({stale});
+    ocpn_fake::onRemove = nullptr;
+    weatherSwapOs() = cg::kHostOs;
+    staleDropAllowed() = false;
+    fs::permissions(folder, fs::perms::owner_write, fs::perm_options::add);
+    ASSERT_EQ(ocpn_fake::removed.size(), 1u);
+    EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), lnk.string() + "\\W (2).mbtiles");
+    EXPECT_TRUE(left.empty());
 }
 
 } // namespace

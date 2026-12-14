@@ -72,9 +72,11 @@ public:
     unreadableChartIds() const; // job dirs whose chart.ini is missing or does not parse
     void saveChart(const cg::ChartRecord& r);
     void deleteChartDir(const std::string& id);
-    // Adds `dir` to OpenCPN's saved chart folders ([ChartDirectories]) when it is not there; false when the
-    // config already lists it.
-    bool addOpenCpnChartDir(const std::string& dir);
+    // OpenCPN's saved chart folders ([ChartDirectories]): the text of each entry before the first '^', in
+    // file order.
+    std::vector<std::string> openCpnChartDirs() const;
+    // Appends `dir` as the next ChartDir<N> entry and saves; the caller has checked that it is not listed.
+    void appendOpenCpnChartDir(const std::string& dir);
     static void clearCacheDirs(const std::string& root); // cache* sub-directories, symlinks skipped
 
 private:

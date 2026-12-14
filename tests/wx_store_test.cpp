@@ -91,32 +91,33 @@ void placeChart(const fs::path& jobs, const cg::ChartRecord& r) {
     spit(jobs / r.id / "chart.ini", cg::chartIni(r));
 }
 
-// The folder of a finished job goes into OpenCPN's [ChartDirectories] as ChartDir<N>=<path>^ (N = highest
-// used index + 1) unless the group already lists it (compared without the "^magic" and a trailing '/').
+// ConfigStore appends a folder to OpenCPN's [ChartDirectories] as ChartDir<N>=<path>^ (N = highest used index
+// + 1) without asking whether it is listed (the caller decides) and lists the entries as text before the
+// first '^'.
 TEST_F(Store, ChartFolderIsAppendedToTheOpenCpnFolderList) {
     struct Row {
         const char* name;
         std::vector<std::pair<std::string, std::string>> before;
         std::string dir;
-        bool added;
         std::string key;    // the entry that holds `dir` afterwards
         std::string stored; // its value
     };
     const std::vector<Row> rows = {
-        {"empty group", {}, "/home/u/Charts/ChartGrabber", true, "ChartDir1", "/home/u/Charts/ChartGrabber^"},
+        {"empty group", {}, "/home/u/Charts/ChartGrabber", "ChartDir1", "/home/u/Charts/ChartGrabber^"},
         {"after the highest index, gaps kept",
          {{"ChartDir1", "/a^123"}, {"ChartDir7", "/b^"}},
          "/c",
-         true,
          "ChartDir8",
          "/c^"},
-        {"listed with a magic", {{"ChartDir1", "/c^98765"}}, "/c", false, "ChartDir1", "/c^98765"},
-        {"listed with a trailing slash", {{"ChartDir4", "/c/^"}}, "/c", false, "ChartDir4", "/c/^"},
-        {"similar folder is not the same", {{"ChartDir1", "/c2^"}}, "/c", true, "ChartDir2", "/c^"},
+        {"a listed folder is appended again", {{"ChartDir1", "/c^98765"}}, "/c", "ChartDir2", "/c^"},
+        {"highest index first in the file",
+         {{"ChartDir9", "/a^"}, {"ChartDir2", "/b^"}},
+         "/c",
+         "ChartDir10",
+         "/c^"},
         {"odd path",
          {{"ChartDir1", "/a^"}},
          "/ch a'rts/\xd0\x9c\xd0\xbe\xd1\x80\xd0\xb5",
-         true,
          "ChartDir2",
          "/ch a'rts/\xd0\x9c\xd0\xbe\xd1\x80\xd0\xb5^"},
     };
@@ -125,19 +126,28 @@ TEST_F(Store, ChartFolderIsAppendedToTheOpenCpnFolderList) {
         config_->DeleteGroup("/ChartDirectories");
         for (const auto& [k, v] : row.before)
             config_->Write("/ChartDirectories/" + wxString(k), wxString::FromUTF8(v));
-        EXPECT_EQ(store_->addOpenCpnChartDir(row.dir), row.added);
+        store_->appendOpenCpnChartDir(row.dir);
         wxString got;
         ASSERT_TRUE(config_->Read("/ChartDirectories/" + wxString(row.key), &got));
         EXPECT_EQ(got.ToStdString(wxConvUTF8), row.stored);
         config_->SetPath("/ChartDirectories");
-        EXPECT_EQ(config_->GetNumberOfEntries(), row.before.size() + (row.added ? 1u : 0u));
+        EXPECT_EQ(config_->GetNumberOfEntries(), row.before.size() + 1u);
         config_->SetPath("/");
     }
 }
 
+TEST_F(Store, OpenCpnChartFoldersAreTheTextsBeforeTheFirstCaretInFileOrder) {
+    EXPECT_TRUE(store_->openCpnChartDirs().empty());
+    config_->Write("/ChartDirectories/ChartDir1", wxString::FromUTF8("/b^98765"));
+    config_->Write("/ChartDirectories/ChartDir3", wxString::FromUTF8("/a/^"));
+    config_->Write("/ChartDirectories/ChartDir4", wxString::FromUTF8("/\xd0\x9a a'b^x^y"));
+    config_->Write("/ChartDirectories/ChartDir7", wxString::FromUTF8("rel/charts"));
+    EXPECT_EQ(store_->openCpnChartDirs(),
+              (std::vector<std::string>{"/b", "/a/", "/\xd0\x9a a'b", "rel/charts"}));
+}
+
 TEST_F(Store, ChartFolderEntryHasTheOpenCpnFormatAndIsSavedAtOnce) {
-    EXPECT_TRUE(store_->addOpenCpnChartDir("/home/u/Charts/ChartGrabber"));
-    EXPECT_FALSE(store_->addOpenCpnChartDir("/home/u/Charts/ChartGrabber")); // idempotent
+    store_->appendOpenCpnChartDir("/home/u/Charts/ChartGrabber");
     const std::string file = slurp(conf_); // config_ is still open: only an explicit Flush wrote it
     EXPECT_NE(file.find("[ChartDirectories]\nChartDir1=/home/u/Charts/ChartGrabber^\n"), std::string::npos)
         << file;
