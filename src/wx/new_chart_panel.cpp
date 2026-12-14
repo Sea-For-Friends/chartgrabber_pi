@@ -1570,6 +1570,22 @@ void NewChartPanel::chartFiles(wxString* base, wxString* overlay, wxString* weat
                                : wxString();
     *weather = weatherRecord() ? joinPath(folder, cg::fromUtf8(cg::chartFileName(cg::weatherName(name))))
                                : wxString();
+    // A chart of this folder that has the name under another file name of its own (a Windows update writes
+    // "X (2)"): that file is the one a new chart of this name replaces. Other systems keep the home names.
+    if (swapOs() != cg::Os::Windows)
+        return;
+    const std::vector<cg::ChartRecord> charts = config_.loadCharts();
+    const std::string dir = cg::toUtf8(folder);
+    const auto exists = [](const std::string& p) { return wxFileExists(cg::fromUtf8(p)); };
+    const auto actual = [&](wxString* path, const std::string& chartName) {
+        if (path->empty())
+            return;
+        if (const auto file = cg::actualChartFile(charts, dir, cg::chartFileName(chartName), exists))
+            *path = cg::fromUtf8(*file);
+    };
+    actual(base, name);
+    actual(overlay, cg::seamarksName(name));
+    actual(weather, cg::weatherName(name));
 }
 
 void NewChartPanel::startDownload() {
@@ -1601,13 +1617,8 @@ void NewChartPanel::continueDownload(int step) {
         return;
     wxString outFile, overlayFile, weatherFile; // 3: files
     chartFiles(&outFile, &overlayFile, &weatherFile);
-    const auto exists = [&](const std::string& chartName, bool wanted) {
-        return wanted && wxFileExists(joinPath(outputFolder(), cg::fromUtf8(cg::chartFileName(chartName))));
-    };
-    const std::string chartTitle = cg::toUtf8(chartName());
-    if (step <= 3 &&
-        (exists(chartTitle, true) || exists(cg::seamarksName(chartTitle), !overlayFile.empty()) ||
-         exists(cg::weatherName(chartTitle), !weatherFile.empty())))
+    const auto exists = [](const wxString& file) { return !file.empty() && wxFileExists(file); };
+    if (step <= 3 && (exists(outFile) || exists(overlayFile) || exists(weatherFile)))
         return askDownload(Question::Buttons::YesNo, replaceQuestion(), wxString(), 4);
     beginDownload(step == 4);
 }
@@ -1744,6 +1755,34 @@ void NewChartPanel::beginDownload(bool overwrite) {
     record.state = cg::ChartState::Running;
     record.weather = base->isWeather(); // the credit of every base
     record.credit = base->license;
+    // The records this download replaces (they share an output file; another folder never does). They are
+    // dropped only once the new job runs, so a refused start keeps them; their stale files go to the new
+    // record.
+    std::vector<cg::ChartRecord> replaced;
+    if (overwrite) {
+        std::vector<std::string> outputs = record.files;
+        if (weather)
+            outputs.push_back(weatherSpec.overlayOutFile);
+        for (const cg::ChartRecord& old : config_.loadCharts()) {
+            if (std::ranges::any_of(old.files, [&](const std::string& f) {
+                    return std::ranges::find(outputs, f) != outputs.end();
+                }))
+                replaced.push_back(old);
+        }
+    }
+    const auto carryStale = [&](cg::ChartRecord& to) {
+        for (const cg::ChartRecord& old : replaced) {
+            if (!std::ranges::any_of(old.files, [&](const std::string& f) {
+                    return std::ranges::find(to.files, f) != to.files.end();
+                }))
+                continue;
+            for (const cg::StaleFile& f : old.stale) {
+                if (std::ranges::none_of(to.stale, [&](const cg::StaleFile& e) { return e.path == f.path; }))
+                    to.stale.push_back(f);
+            }
+        }
+    };
+    carryStale(record);
     cg::ChartRecord followUp; // 7a: saved Interrupted, queued as Running
     if (weather) {
         followUp.id = cg::toUtf8(weatherId);
@@ -1757,6 +1796,7 @@ void NewChartPanel::beginDownload(bool overwrite) {
         followUp.state = cg::ChartState::Interrupted;
         followUp.weather = true;
         followUp.credit = weather->license;
+        carryStale(followUp);
         config_.saveChart(followUp);
     }
     // 8
@@ -1785,20 +1825,9 @@ void NewChartPanel::beginDownload(bool overwrite) {
         followUp.state = cg::ChartState::Running;
         jobs_.queueAfter(followUp);
     }
-    // The replaced chart is the same file: drop the old records only once the new job runs, so a refused
-    // start keeps them. A record is replaced when it shares an output file; another folder never does.
-    if (overwrite && jobs_.busy()) {
-        std::vector<std::string> outputs = record.files;
-        if (weather)
-            outputs.insert(outputs.end(), followUp.files.begin(), followUp.files.end());
-        for (const cg::ChartRecord& old : config_.loadCharts()) {
-            if (old.id == record.id || old.id == followUp.id)
-                continue;
-            if (std::ranges::any_of(old.files, [&](const std::string& f) {
-                    return std::ranges::find(outputs, f) != outputs.end();
-                }))
-                config_.deleteChartDir(old.id);
-        }
+    if (jobs_.busy()) {
+        for (const cg::ChartRecord& old : replaced)
+            config_.deleteChartDir(old.id);
     }
     if (onStarted)
         onStarted();

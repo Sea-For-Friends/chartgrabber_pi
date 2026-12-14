@@ -31,9 +31,11 @@ class AreaTool;
 class ConfigStore;
 class Look;
 
-// The OS whose weather-update rule applies (the swap runs only for Windows); the default
+// The OS whose file-name rule applies (a job writes another file name only for Windows); the default
 // is the host. A test seam.
-cg::Os& weatherSwapOs();
+cg::Os& swapOs();
+// The size and the modification time (seconds since 1970 UTC) of a file; nullopt when it does not exist.
+std::optional<cg::StaleFile> statFile(const std::string& p);
 // The directory identity of a folder (cg::folderId by default); a test seam.
 cg::FolderIdFn& folderIdProbe();
 // True once OpenCPN reported 5.x with x < 14 (RemoveChartFromDBInPlace is safe then); default false.
@@ -63,8 +65,8 @@ public:
     // starts as a Download with overwrite and the two results show as one. Ignored when not busy; a second
     // call replaces it.
     void queueAfter(cg::ChartRecord next);
-    // Plugin start: removes the stale files of Windows weather updates; one rescan 120 s
-    // later when something was removed.
+    // Plugin start: removes the stale files of Windows updates; one rescan 120 s later when something was
+    // removed.
     void cleanupStaleAtStart();
     // The one way to update OpenCPN's chart list: remembers the folders `extraDirs` (written files) and saves
     // them in the OpenCPN config; on 5.14+ at most one update per 30 s (later requests merge), none while the
@@ -95,8 +97,12 @@ private:
     void onStaleTimer(wxTimerEvent&);
     void onRescanTimer(wxTimerEvent&);
     void doRescan();
-    std::vector<std::string> dropStale(std::vector<std::string> stale);
-    void swapWeatherOutput(const std::string& iniPath);
+    std::vector<cg::StaleFile> dropStale(std::vector<cg::StaleFile> stale);
+    bool sweepStale();
+    bool isPending(const std::string& path) const;
+    void swapOutputs(const std::string& iniPath, bool overwrite);
+    void abandonSwap();
+    void completeSwap();
     void requestTerminate();
     void finishJob(cg::Outcome outcome);
     enum class BatchEnd { Updated, Unchanged, Failed, Busy, NotStarted };
@@ -138,7 +144,12 @@ private:
         newModelRun_; // the picture at start; the run's model run
     // Written folder -> the listed name it was found under by directory identity (for the session).
     std::map<std::string, std::string> sameFolder_;
-    std::string swapFrom_; // the file this run's job.ini no longer writes; empty = no swap
+    bool staleKnown_ = false;      // a record has stale files (a swap, or the records at start)
+    bool staleLeft_ = false;       // the last sweep left a stale entry
+    bool extraUpdateDone_ = false; // the one extra update for a file still held (5.14+) was made
+    // The files of this run's chart whose job.ini names another file: the old paths and the names the run
+    // writes (also in the record's stale list until the run is Done); both empty = no swap.
+    std::vector<std::string> swapFrom_, swapTo_;
     Phase phase_ = Phase::Idle;
     bool closing_ = false;
 

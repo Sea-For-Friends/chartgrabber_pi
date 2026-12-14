@@ -79,6 +79,14 @@ std::string routeGpx(const std::string& name, const std::vector<LatLon>& points)
 std::optional<std::string> findOnPath(std::string_view name, std::string_view pathEnv, Os os = kHostOs);
 
 enum class ChartState { Running, Complete, Missing, Interrupted, Failed };
+// A file the plugin removes later: OpenCPN may still hold it. size -1 = any file (also a name a running job
+// is about to write); else the size and the time (seconds since 1970 UTC) the file had when it was left.
+struct StaleFile {
+    std::string path;
+    std::int64_t size = -1, mtime = 0;
+    bool operator==(const StaleFile&) const = default;
+};
+
 struct ChartRecord {
     std::string id; // job directory name: yyyyMMdd-HHmmss[-n]
     std::string name, sourceGuid, overlayGuid, sourceName;
@@ -95,7 +103,8 @@ struct ChartRecord {
     std::string modelRun;     // chart.ini ModelRun: the picture's model run; empty = none
     std::string credit;       // chart.ini Credit: the source's credit text
     int done = 0;             // chart.ini Done: how far the job got, permille 0..1000; 0 = unknown
-    std::vector<std::string> stale; // chart.ini Stale0..n: old files of a Windows weather update
+    std::vector<StaleFile>
+        stale; // chart.ini Stale0..n: old files of a Windows update, and names a job may write
 };
 std::string chartIni(const ChartRecord& r); // exact text
 std::optional<ChartRecord> parseChartIni(std::string_view text, std::string id);
@@ -107,15 +116,28 @@ bool pictureChanged(std::string_view prevSnapshot, std::string_view prevModelRun
 // The charts "Update all weather charts" runs: weather records not Running, order kept.
 std::vector<ChartRecord> weatherBatch(const std::vector<ChartRecord>& charts);
 
-// The file a Windows weather update writes: the first of "<base>.mbtiles", "<base>
-// (2).mbtiles"
-// ... "<base> (9).mbtiles" that is not `current` (byte compare after nativeSeparators(.., Os::Windows) of
-// both and ASCII case folding) and for which exists(path) is false. <base> = `current` without the last
-// ".mbtiles" (ASCII case-insensitive) and without one trailing " (N)", N = 2..9; same folder as `current`,
-// native separators of `os`. nullopt when all ten are taken or `current` does not end in ".mbtiles".
-std::optional<std::string> alternateWeatherFile(const std::string& current,
-                                                const std::function<bool(const std::string&)>& exists,
-                                                Os os = kHostOs);
+// Two paths are the same file on Windows when their keys are equal: '/' mapped to '\', ASCII letters folded.
+std::string pathKey(const std::string& path);
+// The key of the last component of `path` (a chart's file name, compared ASCII case-blind).
+std::string fileNameKey(const std::string& path);
+// The file a Windows update writes instead of `current`: the first of "<home>.mbtiles", "<home> (2).mbtiles"
+// ... "<home> (9).mbtiles" in the folder of `current` that is not `current` (byte compare after
+// nativeSeparators(.., Os::Windows) of both and ASCII case folding) and for which taken(path) is false.
+// `homeName` is a file name with the ".mbtiles" extension (ASCII case-insensitive); the path has the native
+// separators of `os`. nullopt when all ten are taken or `homeName` does not end in ".mbtiles".
+std::optional<std::string> alternateFile(const std::string& current, const std::string& homeName,
+                                         const std::function<bool(const std::string&)>& taken,
+                                         Os os = kHostOs);
+// The file name ("<home>.mbtiles") that file i of `r` is called when it has its own name: the chart's
+// file name (`r.name`, or its seamarks name for i == 1) when the file is named so or so with one " (N)", N
+// 2..9 (ASCII case-blind); else the file's own name. Precondition i < r.files.size().
+std::string homeFileName(const ChartRecord& r, std::size_t i, Os os = kHostOs);
+// The file of a record in `folder` (sameDir) whose home name is `fileName` (ASCII case-blind) and that
+// exists(path); nullopt when none.
+std::optional<std::string> actualChartFile(const std::vector<ChartRecord>& charts, const std::string& folder,
+                                           const std::string& fileName,
+                                           const std::function<bool(const std::string&)>& exists,
+                                           Os os = kHostOs);
 // ---- job.ini ----
 // `text` with the value of the line starting "Out=" replaced by `out` and, when `overlayOut` is not empty,
 // the value of the line starting "OverlayOut=" replaced by it; every other byte unchanged; CR/LF in a value
@@ -123,11 +145,19 @@ std::optional<std::string> alternateWeatherFile(const std::string& current,
 // empty and there is no "OverlayOut=" line.
 std::optional<std::string> rewriteJobOutputs(std::string_view text, std::string_view out,
                                              std::string_view overlayOut);
-// Tries remove(p) for each path in order; returns the paths that remain (remove(p) false), in order.
-// A path for which exists(p) is false counts as removed.
-std::vector<std::string> removeStale(const std::vector<std::string>& stale,
-                                     const std::function<bool(const std::string&)>& exists,
-                                     const std::function<bool(const std::string&)>& remove);
+// What one pass over the stale files leaves.
+struct StaleSweep {
+    std::vector<StaleFile> left; // still to remove (a removal failed), in order
+    bool removed = false;        // a file is gone from the disk now (it was removed, or was missing)
+};
+// Removes the stale files. A path for which inUse(p) is true (a record's files holds it) just leaves the
+// list; so does a file whose size or time differs from the saved one (size >= 0: the sailor's own file
+// now); a path for which stat(p) is nullopt (missing) counts as removed. Otherwise remove(p): false keeps
+// the entry in `left`.
+StaleSweep removeStale(const std::vector<StaleFile>& stale,
+                       const std::function<bool(const std::string&)>& inUse,
+                       const std::function<std::optional<StaleFile>(const std::string&)>& stat,
+                       const std::function<bool(const std::string&)>& remove);
 
 // OpenCPN's "OpenCPN Config" plugin message (5.10.2 pluginmanager.cpp:2084-2113, wxJSONWriter text):
 // the integers after "OpenCPN Version Major" and "OpenCPN Version Minor" (key in double quotes, optional

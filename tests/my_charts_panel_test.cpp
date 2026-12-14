@@ -727,7 +727,7 @@ TEST_F(ChartsTest, DeleteAsksThenRemovesTheFilesAndTheDirectoryThenRescansOnce) 
     spit(stale, "s");
     auto doomed = save("20261015-090000", kCyr, cg::ChartState::Complete);
     doomed.files = {a, gone, b};
-    doomed.stale = {stale};
+    doomed.stale = {{stale, -1, 0}};
     store_->saveChart(doomed);
     spit(jobDir(doomed.id) / "args.1", "leftover");
     save("20261016-090000", "Keep", cg::ChartState::Complete);
@@ -768,6 +768,26 @@ TEST_F(ChartsTest, DeleteAsksThenRemovesTheFilesAndTheDirectoryThenRescansOnce) 
     ASSERT_EQ(rows().size(), 1u);
     EXPECT_EQ(rows()[0].texts.front(), "Keep");
     EXPECT_EQ(pageButton(), "My charts (1)");
+}
+
+// A stale file whose size or time changed since it was left is the sailor's own: Delete keeps it.
+TEST_F(ChartsTest, P0308DeleteKeepsAStaleFileThatChangedSinceItWasLeft) {
+    const fs::path charts = root_ / "my charts";
+    const std::string kept = (charts / "kept (2).mbtiles").string();
+    const std::string same = (charts / "same (3).mbtiles").string();
+    spit(kept, "now longer than before");
+    spit(same, "s");
+    auto doomed = save("20261015-090000", "Doomed", cg::ChartState::Complete);
+    const auto id = statFile(same);
+    ASSERT_TRUE(id.has_value());
+    doomed.stale = {{kept, 1, 1}, *id};
+    store_->saveChart(doomed);
+    makeDialog();
+    panel()->confirmDelete = [&](const wxString&, std::function<void(bool)> done) { done(true); };
+    panel()->act(MyChartsPanel::Action::Delete, doomed.id);
+    EXPECT_TRUE(fs::exists(kept)) << "its size differs from the saved one";
+    EXPECT_FALSE(fs::exists(same));
+    EXPECT_FALSE(fs::exists(jobDir(doomed.id)));
 }
 
 // Proof 3: an unreadable directory is removed by its Delete button; OpenCPN is not asked to remove anything.

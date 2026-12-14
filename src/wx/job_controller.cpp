@@ -26,6 +26,7 @@
 #include <exception>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 
 #include <ocpn_plugin.h>
@@ -40,8 +41,29 @@ bool staleExists(const std::string& p) {
 bool staleRemove(const std::string& p) {
     return wxRemoveFile(cg::fromUtf8(p));
 }
-std::vector<std::string> removeStaleFiles(const std::vector<std::string>& stale) {
-    return cg::removeStale(stale, staleExists, staleRemove);
+} // namespace
+
+// The size and the modification time (seconds since 1970 UTC) of a file; nullopt when it does not exist.
+std::optional<cg::StaleFile> statFile(const std::string& p) {
+    const wxString w = cg::fromUtf8(p);
+    if (!wxFileExists(w))
+        return std::nullopt;
+    const wxFileName name(w);
+    cg::StaleFile f{p, -1, 0};
+    const wxULongLong size = name.GetSize();
+    if (size != wxInvalidSize)
+        f.size = static_cast<std::int64_t>(size.GetValue());
+    const wxDateTime time = name.GetModificationTime();
+    f.mtime = time.IsValid() ? static_cast<std::int64_t>(time.GetTicks()) : 0;
+    return f;
+}
+
+namespace {
+// One pass over `stale`: what no record uses and still is what it was is removed.
+cg::StaleSweep sweepList(const std::vector<cg::StaleFile>& stale, const std::set<std::string>& usedKeys) {
+    return cg::removeStale(
+        stale, [&](const std::string& p) { return usedKeys.contains(cg::pathKey(p)); }, statFile,
+        staleRemove);
 }
 
 std::vector<std::string> utf8List(const wxArrayString& a) {
@@ -70,7 +92,7 @@ cg::FolderIdFn memoProbe(std::map<std::string, std::optional<cg::FolderId>>& mem
 }
 } // namespace
 
-cg::Os& weatherSwapOs() {
+cg::Os& swapOs() {
     static cg::Os os = cg::kHostOs;
     return os;
 }
@@ -123,8 +145,8 @@ HostHold hostHold(bool ownCallRunning) {
 
 // Plain removal; what OpenCPN still holds (Windows) is dropped from its chart list first when the
 // host is OpenCPN 5.x, x < 14 (5.14+ hangs that call). Returns the paths that remain.
-std::vector<std::string> JobController::dropStale(std::vector<std::string> stale) {
-    stale = removeStaleFiles(stale);
+// The entries were just checked by sweepStale: a plain removal is enough here.
+std::vector<cg::StaleFile> JobController::dropStale(std::vector<cg::StaleFile> stale) {
     if (stale.empty() || !staleDropAllowed())
         return stale;
     if (hostHold(calling_) != HostHold::None) { // retried by the stale tick once OpenCPN is idle
@@ -135,26 +157,27 @@ std::vector<std::string> JobController::dropStale(std::vector<std::string> stale
     const std::vector<std::string> listed = utf8List(dirs);
     std::map<std::string, std::optional<cg::FolderId>> memo;
     const cg::FolderIdFn idOf = memoProbe(memo);
-    std::vector<std::string> left;
+    std::vector<cg::StaleFile> left;
     calling_ = true;
     try {
-        for (const std::string& p : stale) {
+        for (const cg::StaleFile& f : stale) {
+            const std::string& p = f.path;
             std::vector<std::string> candidates; // the path as OpenCPN lists it, then the record's own
             if (const auto at = cg::findListedDir(listed, cg::parentDir(p), idOf))
-                candidates.push_back(cg::chartListPath(listed[*at], p, weatherSwapOs()));
+                candidates.push_back(cg::chartListPath(listed[*at], p, swapOs()));
             if (candidates.empty() || candidates[0] != p)
                 candidates.push_back(p);
             bool gone = false;
             for (const std::string& c : candidates) {
                 wxString path = cg::fromUtf8(c);
                 RemoveChartFromDBInPlace(path);
-                cg::logLine("old weather file dropped from the chart list");
+                cg::logLine("old chart file dropped from the chart list");
                 gone = staleRemove(p);
                 if (gone)
                     break;
             }
             if (!gone)
-                left.push_back(p);
+                left.push_back(f);
         }
     } catch (...) {
         calling_ = false; // a throw must not leave every later chart-list call held as busy
@@ -164,24 +187,62 @@ std::vector<std::string> JobController::dropStale(std::vector<std::string> stale
     return left;
 }
 
-void JobController::cleanupStaleAtStart() {
-    bool pending = false;
-    for (cg::ChartRecord r : config_.loadCharts()) {
+// Removes what the stale lists name: never a path a record's files holds, never a file that is not what
+// it was when it was left. True when a file is gone from the disk now. The running job's own pending names
+// are left alone. Only when a stale file is known (a swap, or a record at plugin start).
+bool JobController::sweepStale() {
+    if (!staleKnown_)
+        return false;
+    std::vector<cg::ChartRecord> charts = config_.loadCharts();
+    std::set<std::string> used;
+    for (const cg::ChartRecord& r : charts)
+        for (const std::string& f : r.files)
+            used.insert(cg::pathKey(f));
+    if (busy())
+        for (const std::string& f : record_.files)
+            used.insert(cg::pathKey(f));
+    bool removed = false, pendingLeft = false;
+    staleLeft_ = false;
+    for (cg::ChartRecord& r : charts) {
         if (r.stale.empty())
             continue;
-        std::vector<std::string> left = removeStaleFiles(r.stale);
-        pending = pending || !left.empty();
-        if (left == r.stale)
-            continue;
-        staleRemoved_ = true;
-        r.stale = std::move(left);
-        config_.saveChart(r);
+        const bool mine = busy() && r.id == record_.id;
+        std::vector<cg::StaleFile> keep, todo;
+        for (const cg::StaleFile& e : r.stale)
+            (mine && isPending(e.path) ? keep : todo).push_back(e);
+        const cg::StaleSweep sw = sweepList(todo, used);
+        removed = removed || sw.removed;
+        if (sw.left != todo) {
+            keep.insert(keep.end(), sw.left.begin(), sw.left.end());
+            r.stale = std::move(keep);
+            config_.saveChart(r);
+            if (mine)
+                record_.stale = r.stale;
+        }
+        // the running job's pending names are not a file the list update must wait for
+        const bool others = std::ranges::any_of(
+            r.stale, [&](const cg::StaleFile& e) { return !(mine && isPending(e.path)); });
+        staleLeft_ = staleLeft_ || others;
+        pendingLeft = pendingLeft || (mine && others != !r.stale.empty());
     }
+    staleKnown_ = staleLeft_ || pendingLeft;
+    return removed;
+}
+
+bool JobController::isPending(const std::string& path) const {
+    return std::ranges::any_of(swapTo_,
+                               [&](const std::string& n) { return cg::pathKey(n) == cg::pathKey(path); });
+}
+
+void JobController::cleanupStaleAtStart() {
+    staleKnown_ = true; // the records tell
+    extraUpdateDone_ = false;
+    staleRemoved_ = sweepStale();
     if (config_.rescanPending()) { // the last run ended with an update waiting
         config_.setRescanPending(false);
         rescanLeft_ = true;
     }
-    if (staleRemoved_ || pending || rescanLeft_)
+    if (staleRemoved_ || staleLeft_ || rescanLeft_)
         staleTimer_.StartOnce(120000);
 }
 
@@ -267,6 +328,7 @@ void JobController::onRescanTimer(wxTimerEvent&) {
 void JobController::doRescan() {
     rescanTimer_.Stop();
     holdLogged_ = false;
+    sweepStale(); // before: a file nobody holds goes first and is never listed without a file
     wxArrayString dirs = GetChartDBDirArrayString();
     for (const std::string& dir : rescanDirs_) {
         bool listed = false;
@@ -285,6 +347,10 @@ void JobController::doRescan() {
         cg::logLine(wxString::Format("chart list updated (%d folders)", static_cast<int>(dirs.GetCount())));
     });
     calling_ = false;
+    // after: on 5.14+ the files are closed and the new list is not finished yet; one more update drops the
+    // missing ones
+    if (sweepStale())
+        requestRescan();
 }
 
 void JobController::onStaleTimer(wxTimerEvent&) {
@@ -292,52 +358,140 @@ void JobController::onStaleTimer(wxTimerEvent&) {
         if (closing_)
             return;
         dropHeld_ = false;
-        bool freed =
-            rescanLeft_; // this tick removed a file: OpenCPN's list must be rescanned even after a job rescan
-        for (cg::ChartRecord r : config_.loadCharts()) {
-            if (r.stale.empty() || (busy() && r.id == record_.id))
-                continue;
-            std::vector<std::string> left = dropStale(r.stale);
-            if (left == r.stale)
-                continue;
-            staleRemoved_ = freed = true;
-            r.stale = std::move(left);
-            config_.saveChart(r);
+        bool dropped =
+            false; // this tick removed a file: OpenCPN's list must be rescanned even after a job rescan
+        if (staleKnown_) {
+            dropped = sweepStale();
+            if (staleDropAllowed() && staleLeft_) { // 5.10 / 5.12: what is left is dropped from the list
+                for (cg::ChartRecord r : config_.loadCharts()) {
+                    if (r.stale.empty() || (busy() && r.id == record_.id))
+                        continue;
+                    std::vector<cg::StaleFile> left = dropStale(r.stale);
+                    if (left == r.stale)
+                        continue;
+                    dropped = true;
+                    r.stale = std::move(left);
+                    config_.saveChart(r);
+                }
+            }
         }
+        const bool freed = dropped || rescanLeft_;
+        if (dropped)
+            staleRemoved_ = true;
         if (dropHeld_)
             staleTimer_.StartOnce(cg::RescanThrottle::kOptionsPollMs);
-        if (!freed && (!staleRemoved_ || rescanned_))
+        // 5.14+: a file still held can only go in the window of a list update: one more update per swap or
+        // start
+        const bool extra = staleLeft_ && !staleDropAllowed() && !extraUpdateDone_;
+        if (extra)
+            extraUpdateDone_ = true;
+        if (!freed && !extra && (!staleRemoved_ || rescanned_))
             return;
         rescanLeft_ = false;
         requestRescan();
     });
 }
 
-// Windows weather update: job.ini Out= names another file, so the CLI's rename never meets the
-// file OpenCPN holds open. Any failure: logged, the run goes on as today.
-void JobController::swapWeatherOutput(const std::string& iniPath) {
-    record_.stale = removeStaleFiles(record_.stale);
-    const auto name = cg::alternateWeatherFile(record_.files[0], staleExists);
-    if (!name)
+// Windows: a file of the chart that exists is written under another free name, so the CLI's rename never
+// meets a file OpenCPN holds open. job.ini is rewritten; the names that will be created go to the record's
+// stale list BEFORE the child starts (an end without a result leaves them to the next start). Any failure:
+// logged, the run goes on as today.
+void JobController::swapOutputs(const std::string& iniPath, bool overwrite) {
+    if (swapOs() != cg::Os::Windows || !overwrite || record_.files.empty() || record_.files.size() > 2 ||
+        !std::ranges::any_of(record_.files, staleExists))
         return;
+    const std::vector<std::string> files = record_.files;
+    std::vector<cg::ChartRecord> charts = config_.loadCharts();
+    std::set<std::string> used;
+    for (const cg::ChartRecord& r : charts)
+        for (const std::string& f : r.files)
+            used.insert(cg::pathKey(f));
+    record_.stale =
+        sweepList(record_.stale, used).left; // tried again: a name that is free again counts as free
+    // OpenCPN drops one of two charts with one file name: a name any record uses, in any folder, is taken
+    std::set<std::string> names;
+    const auto addNames = [&](const cg::ChartRecord& r) {
+        for (const std::string& f : r.files)
+            names.insert(cg::fileNameKey(f));
+        for (const cg::StaleFile& f : r.stale)
+            names.insert(cg::fileNameKey(f.path));
+    };
+    for (const cg::ChartRecord& r : charts)
+        if (r.id != record_.id)
+            addNames(r);
+    addNames(record_);
+    const auto taken = [&](const std::string& p) {
+        return staleExists(p) || names.contains(cg::fileNameKey(p));
+    };
+    std::vector<std::string> to = files;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        if (!staleExists(files[i]))
+            continue;
+        const auto name = cg::alternateFile(files[i], cg::homeFileName(record_, i), taken);
+        if (!name)
+            return;
+        to[i] = *name;
+    }
     const wxString ini = cg::fromUtf8(iniPath), tmp = ini + ".cg-swap";
     std::ostringstream text;
     text << std::ifstream(cg::fsPath(iniPath), std::ios::binary).rdbuf();
-    const auto rewritten = cg::rewriteJobOutputs(text.str(), *name, "");
-    bool ok = false;
-    if (rewritten) {
+    const auto rewritten = cg::rewriteJobOutputs(text.str(), to[0], files.size() > 1 ? to[1] : std::string());
+    if (!rewritten) {
+        if (to != files)
+            cg::logLine("cannot switch the chart file name");
+        return;
+    }
+    if (*rewritten != text.str()) {
+        bool ok = false;
         {
             std::ofstream o(cg::fsPath(iniPath + ".cg-swap"), std::ios::binary);
             o << *rewritten;
             ok = o.good();
         }
         ok = ok && wxRenameFile(tmp, ini, true);
+        if (!ok) {
+            cg::logLine("cannot switch the chart file name");
+            return;
+        }
     }
-    if (!ok) {
-        cg::logLine("cannot switch the weather file name");
-        return;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        if (to[i] == files[i])
+            continue;
+        swapFrom_.push_back(files[i]);
+        swapTo_.push_back(to[i]);
+        record_.stale.push_back({to[i], -1, 0});
     }
-    swapFrom_ = record_.files[0];
+    if (!swapTo_.empty()) {
+        staleKnown_ = true;
+        extraUpdateDone_ = false;
+    }
+}
+
+// The run ended without a result: the old files stay the chart, the new names are removed now (what cannot
+// be removed stays in stale).
+void JobController::abandonSwap() {
+    for (const std::string& p : swapTo_) {
+        if (staleExists(p) && !staleRemove(p))
+            continue;
+        std::erase_if(record_.stale,
+                      [&](const cg::StaleFile& f) { return cg::pathKey(f.path) == cg::pathKey(p); });
+    }
+    swapFrom_.clear();
+    swapTo_.clear();
+}
+
+// Done: the new names are the chart's files; each old file that is no longer one waits for its removal.
+void JobController::completeSwap() {
+    std::erase_if(record_.stale, [&](const cg::StaleFile& f) { return isPending(f.path); });
+    for (const std::string& old : swapFrom_) {
+        const bool kept = std::ranges::any_of(
+            record_.files, [&](const std::string& f) { return cg::pathKey(f) == cg::pathKey(old); });
+        if (const auto id = statFile(old); id && !kept)
+            record_.stale.push_back(*id);
+    }
+    swapFrom_.clear();
+    swapTo_.clear();
+    staleKnown_ = true;
 }
 
 JobController::~JobController() {
@@ -539,6 +693,7 @@ void JobController::start(cg::ChartRecord record, cg::RunKind kind, bool overwri
         retry_ = {};
         userStopped_ = budgetStopped_ = false;
         swapFrom_.clear();
+        swapTo_.clear();
         const Buttons closeOnly{{closeButtonText(), [this] { strip().Hide(); }}};
 
         const std::string iniPath = config_.jobsDir() + "/" + record_.id + "/job.ini";
@@ -550,9 +705,6 @@ void JobController::start(cg::ChartRecord record, cg::RunKind kind, bool overwri
             showResult(jobFileMissingText(), closeOnly);
             return;
         }
-        if (weatherSwapOs() == cg::Os::Windows && record_.weather && !newChart_ &&
-            kind == cg::RunKind::Download && record_.files.size() == 1 && staleExists(record_.files[0]))
-            swapWeatherOutput(iniPath);
         // A chart that is already on the list (Resume, Update, Top up) goes back to its folder; a new chart's
         // folder is checked by the New chart page (its only caller), where it may differ from Settings.
         if (!newChart_ && !record_.files.empty()) {
@@ -612,6 +764,7 @@ void JobController::continueStart(const std::string& cli, const cg::Settings& cl
         }
     }
 #endif
+    swapOutputs(iniPath, overwrite);
     record_.state = cg::ChartState::Running;
     saveRecord();
     setPhase(Phase::Running);
@@ -646,6 +799,7 @@ bool JobController::beginRun() {
 // StartFailed: a new chart becomes Interrupted, any other keeps the state it had.
 void JobController::startFailed(const std::string& why, const wxString& headline) {
     tick_.Stop();
+    abandonSwap();
     record_.state = newChart_ ? cg::ChartState::Interrupted : restoreState_;
     saveRecord();
     if (!why.empty())
@@ -792,6 +946,7 @@ void JobController::stop() {
             break;
         case Phase::RetryWait:
             tick_.Stop();
+            abandonSwap();
             record_.state = cg::ChartState::Interrupted;
             saveRecord();
             setPhase(Phase::Idle);
@@ -892,7 +1047,12 @@ void JobController::finishJob(cg::Outcome outcome) {
     std::vector<std::string> files;
     std::int64_t bytes = 0;
     std::string newSnapshot;
-    for (const cg::WrittenRecord& w : written_) {
+    const bool swapping = !swapTo_.empty();
+    const bool ignoreWritten = swapping && outcome != cg::Outcome::Done;
+    if (ignoreWritten)
+        abandonSwap(); // the old files stay the chart; what this run wrote is ignored
+    const std::vector<cg::WrittenRecord> none;
+    for (const cg::WrittenRecord& w : ignoreWritten ? none : written_) {
         const std::string path = cg::nativeSeparators(w.path); // the CLI prints '/' on Windows
         names.push_back(wxFileName(cg::fromUtf8(path)).GetName());
         files.push_back(path);
@@ -905,9 +1065,9 @@ void JobController::finishJob(cg::Outcome outcome) {
                              !cg::pictureChanged(prevSnapshot_, prevModelRun_, newSnapshot, newModelRun_);
     if (!newModelRun_.empty() && !newSnapshot.empty()) // only with the file it belongs to
         record_.modelRun = newModelRun_;
-    if (samePicture && !swapFrom_.empty() && !files.empty() && files[0] != swapFrom_) {
-        removeStaleFiles({files[0]}); // OpenCPN never listed the new name: nothing holds it
-        files = {swapFrom_};
+    if (samePicture && swapping) {
+        abandonSwap(); // OpenCPN never listed the new name: nothing holds it; the chart stays as it is
+        files = record_.files;
     }
     if (!files.empty()) {
         record_.files = files;
@@ -946,13 +1106,12 @@ void JobController::finishJob(cg::Outcome outcome) {
     wxString headline = locked   ? runLockedText()
                         : budget ? budgetStopText(settings_.dataBudgetMb)
                                  : outcomeHeadline(outcome, fill, names, lastError_);
-    const bool swapped = outcome == cg::Outcome::Done && !swapFrom_.empty() && !record_.files.empty() &&
-                         record_.files[0] != swapFrom_;
-    if (swapped) { // the old file leaves the record; OpenCPN may still hold it
-        record_.stale.push_back(swapFrom_);
-        record_.stale = removeStaleFiles(record_.stale);
+    const bool swapped = swapping && outcome == cg::Outcome::Done && !samePicture;
+    if (swapped) { // the old files leave the record; OpenCPN may still hold them; saved before the list
+                   // update
+        completeSwap();
+        saveRecord();
     }
-    swapFrom_.clear();
     if (outcome == cg::Outcome::Done) {
         if (samePicture) {
             cg::logLine("same weather picture; chart list not updated");
@@ -962,18 +1121,14 @@ void JobController::finishJob(cg::Outcome outcome) {
         } else if (settings_.registerCharts && !files.empty()) {
             rescanChartList(files);
             if (!record_.stale.empty()) {
-                const std::size_t before = record_.stale.size();
-                record_.stale = removeStaleFiles(record_.stale);
-                if (record_.stale.size() < before) { // the list now holds a missing file: once more
-                    requestRescan();
-                }
-                if (!record_.stale.empty())
-                    record_.stale = dropStale(record_.stale); // no rescan: the call reloads the list itself
+                record_.stale = dropStale(record_.stale); // 5.10 / 5.12; the call reloads the list itself
                 if (!record_.stale.empty()) {
-                    lead_ += staleWeatherText() + "\n";
+                    lead_ += staleFileText() + "\n";
                     staleTimer_.StartOnce(120000); // retry the held file like after a batch
                 }
             }
+        } else if (swapped) {
+            sweepStale(); // the list is not updated: a try at the job end
         }
         if (!config_.firstSuccessShown()) {
             lead_ +=
@@ -1070,30 +1225,22 @@ void JobController::finishBatch(const wxString& reason, const Buttons& buttons) 
     inBatch_ = false;
     if (!batchFiles_.empty()) {
         rescanChartList(batchFiles_);
-        // the earlier second pass: the old files OpenCPN held until the rescan
-        bool removed = false, left = false;
-        const std::vector<cg::ChartRecord> charts = config_.loadCharts();
-        for (const std::string& id : batchIds_) {
-            const auto it = std::ranges::find(charts, id, &cg::ChartRecord::id);
-            if (it == charts.end() || it->stale.empty())
-                continue;
-            cg::ChartRecord r = *it;
-            const std::size_t before = r.stale.size();
-            r.stale = removeStaleFiles(r.stale);
-            const bool freed = r.stale.size() < before;
-            if (freed)
-                removed = true;
-            if (!r.stale.empty())
-                r.stale = dropStale(r.stale); // still held: no rescan, the call reloads the list itself
-            if (freed || r.stale.size() < before)
-                config_.saveChart(r);
-            left = left || !r.stale.empty();
-        }
-        if (removed) {
-            requestRescan();
+        bool left = false;
+        if (staleKnown_) { // the list update removed what it could; 5.10 / 5.12 drops the rest from the list
+            const std::vector<cg::ChartRecord> charts = config_.loadCharts();
+            for (const std::string& id : batchIds_) {
+                const auto it = std::ranges::find(charts, id, &cg::ChartRecord::id);
+                if (it == charts.end() || it->stale.empty())
+                    continue;
+                cg::ChartRecord r = *it;
+                r.stale = dropStale(r.stale); // no rescan: the call reloads the list itself
+                if (r.stale != it->stale)
+                    config_.saveChart(r);
+                left = left || !r.stale.empty();
+            }
         }
         if (left) {
-            lead_ += staleWeatherText() + "\n";
+            lead_ += staleFileText() + "\n";
             staleTimer_.StartOnce(120000); // retry the held files like after a start
         }
     } else if (nUpdated_ == 0 && nUnchanged_ > 0) {
