@@ -257,7 +257,8 @@ void JobController::adoptStale(const std::vector<cg::StaleFile>& files) {
     staleKnown_ = true;
     staleLeft_ = true;
     extraUpdateDone_ = false;
-    staleTimer_.StartOnce(120000); // like after a swap: a held file can go in a later update
+    if (!staleTimer_.IsRunning())      // a pending tick is not postponed by the next Delete
+        staleTimer_.StartOnce(120000); // like after a swap: a held file can go in a later update
 }
 
 bool JobController::isPending(const std::string& path) const {

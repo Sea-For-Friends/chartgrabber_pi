@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 #include <utility>
 
 #include <ocpn_plugin.h>
@@ -715,8 +716,10 @@ void MyChartsPanel::deleteChart(const std::string& id) {
         for (const std::string& f : chart.files) {
             if (!wxFileExists(cg::fromUtf8(f)))
                 continue;
-            const auto before = statFile(f);
-            if (!fileRemover()(f) && before && swapOs() == cg::Os::Windows)
+            const bool windows = swapOs() == cg::Os::Windows;
+            const auto before =
+                windows ? statFile(f) : std::nullopt; // the stat only where a held file is tracked
+            if (!fileRemover()(f) && before)
                 held.push_back(*before);
         }
         // a stale file that is not what it was when it was left is the sailor's own and stays

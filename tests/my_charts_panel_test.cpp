@@ -792,6 +792,16 @@ TEST_F(ChartsTest, P0308DeleteKeepsAStaleFileThatChangedSinceItWasLeft) {
     EXPECT_FALSE(fs::exists(jobDir(doomed.id)));
 }
 
+// Restores the system seam and the remover when the test ends, also when an ASSERT returns early.
+struct SeamGuard {
+    cg::Os os = swapOs();
+    decltype(fileRemover()) remover = fileRemover();
+    ~SeamGuard() {
+        swapOs() = os;
+        fileRemover() = remover;
+    }
+};
+
 // A file the system cannot remove (Windows, OpenCPN holds it) goes to the plugin's stale list when
 // the chart is deleted; the row leaves; once the file is free the stale rules remove it, unless it changed
 // since.
@@ -806,6 +816,7 @@ TEST_F(ChartsTest, P0317DeleteOfAHeldFileKeepsItInTheStaleListAndRemovesItLater)
     store_->saveChart(doomed);
     makeDialog();
     panel()->confirmDelete = [&](const wxString&, std::function<void(bool)> done) { done(true); };
+    const SeamGuard guard;
     swapOs() = cg::Os::Windows;
     const auto realRemover = fileRemover();
     bool holding = true;
@@ -823,8 +834,36 @@ TEST_F(ChartsTest, P0317DeleteOfAHeldFileKeepsItInTheStaleListAndRemovesItLater)
     EXPECT_FALSE(fs::exists(held));
     EXPECT_TRUE(fs::exists(changed)) << "a file that changed since is the sailor's own";
     EXPECT_TRUE(store_->orphanStale().empty());
-    swapOs() = cg::kHostOs;
-    fileRemover() = realRemover;
+}
+
+// The chart's own stale entry that cannot be removed joins the ownerless list; the same path from the
+// file list and the stale list is one entry; the list survives a re-created store; a path with a space and
+// non-ASCII characters round-trips through "<size>:<mtime>:<path>".
+TEST_F(ChartsTest, P0317DeleteListsAStaleEntryOnceAndTheListKeepsAnOddPathAcrossAStore) {
+    const fs::path charts = root_ / "my charts";
+    const std::string own = (charts / "held (2).mbtiles").string();
+    const std::string odd = (charts / (std::string("\xD0\x9A\xD0\xB0 \xC3\xBC held.mbtiles"))).string();
+    spit(own, "own stale");
+    spit(odd, "odd");
+    auto doomed = save("20261015-090000", "Doomed", cg::ChartState::Complete);
+    doomed.files = {odd};
+    const auto oddStat = statFile(odd);
+    const auto ownStat = statFile(own);
+    ASSERT_TRUE(oddStat && ownStat);
+    doomed.stale = {*ownStat, *oddStat}; // the second is also a file of the chart: one entry
+    store_->saveChart(doomed);
+    makeDialog();
+    panel()->confirmDelete = [&](const wxString&, std::function<void(bool)> done) { done(true); };
+    const SeamGuard guard;
+    swapOs() = cg::Os::Windows;
+    fileRemover() = [](const std::string&) { return false; };
+    panel()->act(MyChartsPanel::Action::Delete, doomed.id);
+    const auto listed = ConfigStore(config_.get()).orphanStale();
+    ASSERT_EQ(listed.size(), 2u);
+    EXPECT_EQ(listed[0].path, odd);
+    EXPECT_EQ(listed[0].size, oddStat->size);
+    EXPECT_EQ(listed[0].mtime, oddStat->mtime);
+    EXPECT_EQ(listed[1].path, own);
 }
 
 // Other systems: a failed removal is not tracked (behaviour as before).
@@ -836,13 +875,11 @@ TEST_F(ChartsTest, P0317DeleteOfAFileThatStaysKeepsNoStaleEntryOutsideWindows) {
     store_->saveChart(doomed);
     makeDialog();
     panel()->confirmDelete = [&](const wxString&, std::function<void(bool)> done) { done(true); };
+    const SeamGuard guard;
     swapOs() = cg::Os::Posix;
-    const auto realRemover = fileRemover();
     fileRemover() = [](const std::string&) { return false; };
     panel()->act(MyChartsPanel::Action::Delete, doomed.id);
     EXPECT_TRUE(store_->orphanStale().empty());
-    swapOs() = cg::kHostOs;
-    fileRemover() = realRemover;
 }
 
 // Proof 3: an unreadable directory is removed by its Delete button; OpenCPN is not asked to remove anything.
