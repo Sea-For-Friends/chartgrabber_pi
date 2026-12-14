@@ -21,6 +21,7 @@
 #include <wx/intl.h>
 #include <wx/log.h>
 #include <wx/scrolwin.h>
+#include <wx/settings.h>
 #include <wx/sizer.h>
 #include <wx/spinctrl.h>
 #include <wx/stattext.h>
@@ -53,9 +54,15 @@ void sizeControls(wxWindow* w, int minHeight) {
     for (wxWindow* c : w->GetChildren()) {
         if (dynamic_cast<wxButton*>(c) || dynamic_cast<wxTextCtrl*>(c) || dynamic_cast<wxSpinCtrl*>(c) ||
             dynamic_cast<wxCheckBox*>(c))
-            c->SetMinSize(wxSize(-1, minHeight));
+            c->SetMinSize(wxSize(c->GetMinWidth(), minHeight));
         sizeControls(c, minHeight);
     }
+}
+
+// A read-only path field takes its width from its row, never from its text: the best width of a Cocoa text
+// field follows the text, so a long path widened the dialog past the screen. Call it before the text is set.
+void fixedWidthField(wxTextCtrl* f) {
+    f->SetMinSize(wxSize(std::max(f->GetBestSize().x, f->FromDIP(200)), -1));
 }
 
 // A one-line text that never changes the dialog's size: ellipsized, width set by the layout.
@@ -172,8 +179,10 @@ SettingsDialog::SettingsDialog(wxWindow* parent, ConfigStore& config, const Look
     newRow(pane, paneColumn, wxEmptyString)->Add(stripNote_, 1, wxALIGN_CENTER_VERTICAL);
     // The plugin's own log file: its path (empty when no file is written) and Debug.
     const wxString logPath = cg::fromUtf8(cg::pluginLogPath());
-    logField_ = new wxTextCtrl(pane, wxID_ANY, logPath, wxDefaultPosition, wxDefaultSize, wxTE_READONLY,
+    logField_ = new wxTextCtrl(pane, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_READONLY,
                                wxDefaultValidator, "logFile");
+    fixedWidthField(logField_);
+    logField_->ChangeValue(logPath);
     logOpen_ = new wxButton(pane, wxID_ANY, _("Open"), wxDefaultPosition, wxDefaultSize, 0,
                             wxDefaultValidator, "logOpen");
     logOpen_->Enable(!logPath.empty() && wxFileName::FileExists(logPath));
@@ -335,6 +344,7 @@ SettingsDialog::PathRow SettingsDialog::makePathRow(wxWindow* parent, wxSizer* c
     PathRow r;
     r.field = new wxTextCtrl(parent, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_READONLY,
                              wxDefaultValidator, n + "Field");
+    fixedWidthField(r.field);
     r.change = new wxButton(parent, wxID_ANY, _("Change..."), wxDefaultPosition, wxDefaultSize, 0,
                             wxDefaultValidator, n + "Change");
     r.useDefault = new wxButton(parent, wxID_ANY, _("Use default"), wxDefaultPosition, wxDefaultSize, 0,
@@ -475,7 +485,12 @@ void SettingsDialog::refit() {
     const wxSize want = rows_->GetSizer()->CalcMin();
     // 34 DIP title bar is an allowance: with no window manager (Xvfb) the tests measure the client area only.
     const int room = FromDIP(480 - 34 - 40) - bottomHeight_; // title bar, four margins of 10
-    rows_->SetMinSize(wxSize(want.x, std::min(want.y, std::max(room, FromDIP(100)))));
+    const int height = std::min(want.y, std::max(room, FromDIP(100)));
+    // The vertical bar takes its width from the rows' client area (on Cocoa it covers the right edge, and
+    // with it the last buttons of every row): the width of the bar is added while the rows scroll.
+    const int bar = want.y > height ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, rows_) : 0;
+    rows_->ShowScrollbars(wxSHOW_SB_NEVER, bar ? wxSHOW_SB_ALWAYS : wxSHOW_SB_NEVER);
+    rows_->SetMinSize(wxSize(want.x + bar, height));
     GetSizer()->SetSizeHints(this);
     Layout();
 }
