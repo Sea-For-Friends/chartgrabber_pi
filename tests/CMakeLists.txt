@@ -118,8 +118,10 @@ if(CG_GUI_TEST_SOURCES)
     target_link_libraries(cg_gui_tests PRIVATE cg_core cg_options ${wxWidgets_LIBRARIES} OpenGL::GL GTest::gtest_main)
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         # The tests open private members with `#define private public`; clang (-Wpedantic) warns about it.
-        # Added after cg_options so that its -Wno comes after the -Wpedantic that enables the warning.
-        target_compile_options(cg_gui_tests PRIVATE -Wno-keyword-macro)
+        # A target's own options come before the -Wpedantic of cg_options, which would switch the warning on
+        # again; options of a source file come last.
+        set_source_files_properties(job_controller_test.cpp settings_dialog_test.cpp new_chart_panel_test.cpp
+            PROPERTIES COMPILE_OPTIONS -Wno-keyword-macro)
     endif()
     if(APPLE)
         target_compile_definitions(cg_gui_tests PRIVATE GL_SILENCE_DEPRECATION)
