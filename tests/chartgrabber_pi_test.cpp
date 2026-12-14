@@ -446,9 +446,15 @@ TEST_F(PluginToolTest, InitStartsTheLogFileWithTheSupportHeaderAndDeInitEndsIt) 
         << lines[1];
     EXPECT_TRUE(matches(lines[2], R"(wxWidgets 3\.2\.\d+.* \(built with wxWidgets 3\.2\.\d+.*\))"))
         << lines[2];
+#ifdef __WXGTK__
+    const std::string display = "x11"; // the Xvfb the window tests run on
+#else
+    const std::string display = "unknown"; // only wxGTK tells X11 from Wayland
+#endif
     EXPECT_TRUE(matches(
         lines[3],
-        R"(display x11, WAYLAND_DISPLAY (set|unset), GDK_BACKEND=\S+, OCPN_DISABLE_X11_GDK_BACKEND (set|unset), XDG_SESSION_TYPE=\S+, content scale 1\.50)"))
+        "display " + display +
+            R"(, WAYLAND_DISPLAY (set|unset), GDK_BACKEND=\S+, OCPN_DISABLE_X11_GDK_BACKEND (set|unset), XDG_SESSION_TYPE=\S+, content scale 1\.50)"))
         << lines[3];
     EXPECT_EQ(lines[4], "OpenGL on");
     const wxSize client = frame_->GetClientSize();

@@ -11,6 +11,7 @@
 #include <wx/app.h>
 #include <wx/fileconf.h>
 #include <wx/log.h>
+#include <wx/stdpaths.h>
 #include <wx/utils.h>
 #include <wx/window.h>
 
@@ -84,10 +85,16 @@ std::string libraryText() {
 #endif
 }
 
+// The program that loaded the plugin: /proc where there is one, else what the toolkit knows (macOS, Windows).
 std::string programText() {
+#ifdef __linux__
     std::error_code ec;
     const std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", ec);
     return ec ? "unknown" : exe.string();
+#else
+    const wxString exe = wxStandardPaths::Get().GetExecutablePath();
+    return exe.empty() ? "unknown" : cg::toUtf8(exe);
+#endif
 }
 
 } // namespace
