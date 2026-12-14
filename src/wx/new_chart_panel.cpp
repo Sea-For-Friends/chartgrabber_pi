@@ -623,7 +623,8 @@ void NewChartPanel::fitDialog() {
     body_->ShowScrollbars(wxSHOW_SB_NEVER, bar ? wxSHOW_SB_ALWAYS : wxSHOW_SB_NEVER); // none left over
     body_->SetMinSize(wxSize(want.x + bar, std::min(want.y, room)));
     Layout();
-    if (wxWindow* top = wxGetTopLevelParent(this)) {
+    // The dialog keeps the size the My charts page gave it while this page is not the one shown.
+    if (wxWindow* top = wxGetTopLevelParent(this); top && IsShown()) {
         top->SetMinSize(
             wxDefaultSize); // Fit() pinned the last size as the minimum: a narrower page must shrink it
         top->Layout();

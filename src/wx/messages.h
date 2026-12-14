@@ -146,6 +146,8 @@ wxString warnDetailCheckText();               // "Warn before very large or very
 wxString chartStateText(const cg::ChartRecord& r); // "Complete", "N of M tiles missing", "Stopped", ...
 wxString unreadableStateText();                    // "Unreadable"
 wxString deleteChartQuestion(const wxString& name);
+// The question when no recorded file of the chart exists any more: Delete drops the entry only.
+wxString deleteMissingChartQuestion(const wxString& name);
 // Frozen rows: "Stopped at 63 %" / "Failed at 28 %" when frozenPermille is set, else chartStateText.
 wxString frozenRowText(const cg::ChartRecord& r);
 // The live row's words: "63 %  about 12 min left", "Working out the size...", "Stopping at 63 %", ...

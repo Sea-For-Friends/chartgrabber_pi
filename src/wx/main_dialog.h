@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The main dialog of Chart Grabber: modeless, not
-// resizable, owned by the plugin (deleted only in DeInit). Pages New chart / My charts. GUI thread only.
+// The main dialog of Chart Grabber: modeless, owned by the plugin (deleted only in DeInit). Pages New chart /
+// My charts. GUI thread only. New chart: always its best size, not resizable. My charts: a fixed width; the
+// user may drag it taller (up to the screen) and the list takes the height; the height is not kept across a
+// page switch.
 #pragma once
 
 #include "progress_strip.h"
@@ -17,6 +19,7 @@ class AreaTool;
 class ConfigStore;
 class JobController;
 class Look;
+class MyChartsPanel;
 class NewChartPanel;
 
 class MainDialog : public wxDialog {
@@ -37,6 +40,8 @@ public:
 private:
     int measuredDecoration() const;
     void applyCap();
+    MyChartsPanel* myCharts() const;
+    void fitPage(); // the best size of the page shown; My charts also gets its resize limits
     void hideDialog();
     void selectPage(int page); // 0 New chart, 1 My charts
     void endDrawing();
@@ -53,6 +58,8 @@ private:
     int lookToken_ = 0;
     int tabsHeight_ = 0;
     int cap_ = 0;
+    int capWidth_ = 0;
+    int screenHeight_ = 0; // 0 = unknown
     bool touch_ = false;
     bool closing_ = false;
     wxToggleButton* newChartButton_ = nullptr;
