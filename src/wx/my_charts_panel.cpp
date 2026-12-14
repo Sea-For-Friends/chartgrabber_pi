@@ -34,8 +34,9 @@ namespace {
 
 wxButton* makeButton(wxWindow* parent, const wxString& label, int minHeight, bool enabled) {
     auto* b = new wxButton(parent, wxID_ANY, label, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
-    if (minHeight > 0)
-        b->SetMinSize(wxSize(minHeight, minHeight)); // touch: square at least
+    if (minHeight >
+        0) // touch: square at least, wider where the label needs it (a minimum replaces the best width)
+        b->SetMinSize(wxSize(std::max(minHeight, b->GetBestSize().x), minHeight));
     b->Enable(enabled);
     return b;
 }
