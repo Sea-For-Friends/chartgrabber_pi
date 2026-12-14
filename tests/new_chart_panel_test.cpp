@@ -1159,7 +1159,7 @@ TEST_F(PanelTest, AMissingSeamarkLayerDisablesAndUnticksTheCheckboxWithItsNote) 
 }
 
 // the note beside the check box breaks into lines inside the page width (800 DIP less the caption,
-// 60 px of margins, the check box and its 10 px border) instead of widening the dialog past 800 x 480.
+// 40 px of margins, the check box and its 10 px border) instead of widening the dialog past 800 x 480.
 TEST_F(PanelTest, TheMissingSeamarksNoteBreaksIntoLinesAndDoesNotWidenTheDialog) {
     writeFavourites(std::string("format\t1\nchart\t") + kEsri + "\n");
     sources_->records({map(kEsri, kNameEsri), layer(kSeamarkLayer, kNameSeamark)});
@@ -1175,7 +1175,12 @@ TEST_F(PanelTest, TheMissingSeamarksNoteBreaksIntoLinesAndDoesNotWidenTheDialog)
             note = t;
     ASSERT_NE(note, nullptr);
     EXPECT_NE(note->GetLabel().Find('\n'), wxNOT_FOUND) << "broken into more than one line";
-    EXPECT_LE(note->GetSize().x, dialog_->FromDIP(800) - caption - 40 - seamarks()->GetBestSize().x - 10);
+    // The text is measured, not the label's box: the row stretches the label over whatever width the dialog
+    // has, and the dialog is as wide as the wider of the two pages (the My charts list can be the wider one).
+    int widest = 0;
+    for (const wxString& line : wxSplit(note->GetLabel(), '\n'))
+        widest = std::max(widest, note->GetTextExtent(line).x);
+    EXPECT_LE(widest, dialog_->FromDIP(800) - caption - 40 - seamarks()->GetBestSize().x - 10);
     const int widthMissing = dialog_->GetSize().x;
     writeFavourites(std::string("format\t1\nchart\t") + kEsri + "\nseamarks\t" + kSeamarkLayer + "\n");
     panel()->reloadSources();
