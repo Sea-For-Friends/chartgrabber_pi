@@ -1992,7 +1992,7 @@ TEST_F(JobTest, ASlowVersionCheckKeepsTheControllerBusyRefusesASecondStartAndThe
 TEST_F(JobTest, AProgramThatDoesNotAnswerEndsTheStartWithTheNoAnswerTextAndIsNotCached) {
     const std::string slow = slowStandIn("mute");
     setSettings([&](cg::Settings& s) { s.cliPath = slow; });
-    jc().probe_.setTimeoutMs(300);
+    jc().probe_.setTimeoutMs(2000); // the script of a stand-in needs 0.3 to 0.6 s to start on macOS
     LogCollector log;
     const std::string text = "Chart Grabber CLI did not answer within 10 seconds. Try again. If it happens "
                              "again, send the log file with a problem report.";

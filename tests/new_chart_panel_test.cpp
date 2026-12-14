@@ -2015,8 +2015,13 @@ TEST_F(PanelTest, AnAnsweredMoreSourcesWindowThatComesBackShownIsNotAnsweredAgai
     ASSERT_EQ(shownWindows<SourcesDialog>().size(), 1u);
     SourcesDialog* first = shownWindows<SourcesDialog>()[0];
     first->Close(); // at once: before the deferred show
-    ASSERT_TRUE(runUntil([&] { return !shownWindows<SourcesDialog>().empty(); }, 3000))
-        << "this wx did not show the closed window again: the case cannot be built here";
+    const bool comesBack = runUntil([&] { return !shownWindows<SourcesDialog>().empty(); }, 3000);
+#ifdef __WXOSX__
+    if (!comesBack)
+        GTEST_SKIP()
+            << "wxOSX does not show a window closed before its deferred show: the case cannot be built";
+#endif
+    ASSERT_TRUE(comesBack) << "this wx did not show the closed window again: the case cannot be built here";
     EXPECT_FALSE(shownWindows<SourcesDialog>()[0]->onDone) << "the window was answered";
     {
         MoreSourcesDriver idle([&](SourcesDialog&, wxListCtrl&) {});
@@ -2598,9 +2603,11 @@ TEST_F(DownloadTest, TheReasonsFollowTheOrderEstimateNameLargeDiskAndTheirBounda
         {"one file system", estimateOf(10, 5000000000000000LL, 1000), "", "",
          "Needs about 5000000\\.5 GB, only " + free + " free on " + escaped((root_ / "charts d'x").string()),
          false},
-        // chart folder on /proc (0 bytes free): need = 2 x 1e9 + 512 MiB = 2 536 870 912 -> "2.5 GB"
+    // chart folder on /proc (0 bytes free): need = 2 x 1e9 + 512 MiB = 2 536 870 912 -> "2.5 GB"
+#ifdef __linux__ // /proc is the folder that reports no free space; other systems have no such folder
         {"chart disk", estimateOf(10, 1000, 1000000000), "/proc/cg charts", "",
          "Needs about 2\\.5 GB, only 0\\.0 MB free on /proc/cg charts", false},
+#endif
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.name);
@@ -4550,6 +4557,12 @@ TEST_F(PanelWeatherTest, P0308_OnPosixANewChartBesideAChartOfAnotherCaseIsUnchan
     fs::create_directories(chartFolder());
     const std::string lower = chartFolder() + "/x.mbtiles";
     std::ofstream(lower) << "x";
+    if (fs::exists(chartFolder() + "/X.mbtiles")) {
+        fs::remove_all(chartFolder());
+        swapOs() = cg::kHostOs;
+        GTEST_SKIP()
+            << "this file system ignores the case of names: two names that differ by case are one file";
+    }
     cg::ChartRecord old;
     old.id = "20200101-000001";
     old.name = "x";
@@ -4894,7 +4907,8 @@ TEST_F(PanelTest, ASilentProgramEndsTheSourcesRowInTheNoAnswerTextWhileTheLoopKe
     EXPECT_TRUE(loading());
     EXPECT_EQ(status(), kLoading);
     // A reload while the probe runs restarts it; the limit is short in the test.
-    panel()->sourcesProbe_.setTimeoutMs(300);
+    panel()->sourcesProbe_.setTimeoutMs(
+        2000); // the script of a stand-in needs 0.3 to 0.6 s to start on macOS
     panel()->reloadSources();
     ASSERT_TRUE(runUntil([&] { return !loading(); }));
     EXPECT_TRUE(shows(kNoAnswer));
@@ -4918,7 +4932,8 @@ TEST_F(DownloadTest, AnEstimateWhoseVersionProbeIsTooOldOrSilentShowsThatTextAnd
     sources_->estimateOut(estimate1950());
     ready();
     ASSERT_EQ(sources_->estimateArgv().size(), 1u);
-    panel()->estimateProbe_.setTimeoutMs(300);
+    panel()->estimateProbe_.setTimeoutMs(
+        2000); // the script of a stand-in needs 0.3 to 0.6 s to start on macOS
     ProbeTicker ticker;
     ticker.Start(100);
     int probes = sources_->probes();

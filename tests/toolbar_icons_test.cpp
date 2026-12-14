@@ -12,9 +12,6 @@
 
 namespace {
 
-const char* const kFiles[] = {"chartgrabber_tool.svg", "chartgrabber_tool_toggled.svg",
-                              "chartgrabber_tool_rollover_toggled.svg"};
-
 std::string dataPath(const std::string& n) {
     return std::string(CG_SOURCE_DIR) + "/data/" + n;
 }

@@ -14,7 +14,11 @@
 #include <wx/pen.h>
 #include <wx/window.h>
 
+#ifdef __APPLE__
+#include <OpenGL/gl.h>
+#else
 #include <GL/gl.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <filesystem>

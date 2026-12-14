@@ -30,13 +30,16 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
-#include <gdk/gdk.h>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <unistd.h>
 #include <vector>
+
+#ifdef __WXGTK__
+#include <gdk/gdk.h>
+#endif
 
 #include <ocpn_plugin.h>
 
@@ -346,6 +349,7 @@ TEST_F(StripWrapTest, TheControlsCarryDilgColoursAtDuskAndNightAndNothingByDay) 
 // runs: under Xvfb GTK fills the panel itself once SetBackgroundColour is set, so the test is green with
 // the handler removed (measured). The handler was checked on a real display (colour F1F0EE, OpenGL on and
 // off).
+#ifdef __WXGTK__
 TEST_F(StripWrapTest, TheStripPaintsItsBodyOverTheCanvas) {
     canvas_->SetBackgroundStyle(wxBG_STYLE_PAINT);
     canvas_->Bind(wxEVT_PAINT, [](wxPaintEvent& e) { // no fixture pointer: the frame outlives the test
@@ -374,6 +378,11 @@ TEST_F(StripWrapTest, TheStripPaintsItsBodyOverTheCanvas) {
     EXPECT_TRUE(pump([&] { return pixel(at) == want; }))
         << pixel(at).GetAsString().utf8_string() << " against " << want.GetAsString().utf8_string();
 }
+#else
+TEST_F(StripWrapTest, TheStripPaintsItsBodyOverTheCanvas) {
+    GTEST_SKIP() << "the screen is read back through GDK (wxGTK only): NOT run";
+}
+#endif
 
 const char* const kSeamarks = "Grabber: Seamarks z9 212/1 300 (16 %) 3.1 MB ~2 min";
 

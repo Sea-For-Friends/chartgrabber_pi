@@ -30,6 +30,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
@@ -472,9 +473,17 @@ TEST_F(PluginToolTest, InitStartsTheLogFileWithTheSupportHeaderAndDeInitEndsIt) 
 // The "modified" stamp of the library line is the file's mtime in local time: the
 // mtime is set through utimensat, the expectation is built from the same time_t.
 TEST_F(PluginToolTest, TheHeaderLibraryLineShowsTheFileModificationTimeInLocalTime) {
+#ifdef __APPLE__
+    // struct stat names its times st_atimespec/st_mtimespec there, and the header line names the test
+    // program rather than the library, which this test does not resolve.
+    GTEST_SKIP() << "the library path of the plugin code is not known to the test on macOS";
+#else
     const auto logFile = root_ / "private" / "plugins" / "chartgrabber" / "chartgrabber.log";
     pi_->DeInit();
-    const std::string exe = std::filesystem::read_symlink("/proc/self/exe").string();
+    // The test binary holds the plugin code, so its file is the library the header line names.
+    Dl_info where{};
+    ASSERT_NE(dladdr(reinterpret_cast<void*>(&cg::writePluginLogHeader), &where), 0);
+    const std::string exe = where.dli_fname;
     struct stat before{};
     ASSERT_EQ(stat(exe.c_str(), &before), 0);
     const timespec saved[2] = {before.st_atim, before.st_mtim};
@@ -492,6 +501,7 @@ TEST_F(PluginToolTest, TheHeaderLibraryLineShowsTheFileModificationTimeInLocalTi
     ASSERT_FALSE(lines.empty());
     EXPECT_NE(lines[0].find(std::string(", modified ") + want + ")"), std::string::npos)
         << lines[0] << " want " << want;
+#endif
 }
 
 TEST_F(PluginToolTest, TheHeaderSaysOpenGlUnknownWithoutTheConfigKeyAndDebugOnWhenStored) {

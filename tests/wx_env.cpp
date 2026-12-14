@@ -13,11 +13,16 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <execinfo.h>
 #include <filesystem>
 #include <string>
 #include <thread>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <libproc.h>
+#include <sys/sysctl.h>
+#endif
 
 namespace {
 
@@ -44,9 +49,11 @@ public:
 };
 #endif
 
+#ifndef __APPLE__
 bool isDigits(const std::string& s) {
     return !s.empty() && s.find_first_not_of("0123456789") == std::string::npos;
 }
+#endif
 
 class WxEnvironment : public ::testing::Environment {
 public:
@@ -62,8 +69,13 @@ public:
 #ifdef CG_WX_GUI_TESTS
         // The window-test binary (cg_gui_tests): a GUI app with real windows. Without a display, or when it
         // cannot be opened, the console app is used and the window tests skip.
+#ifdef __WXGTK__ // X11 needs DISPLAY; wxOSX talks to the window server of the login session and needs nothing
         const char* display = std::getenv("DISPLAY");
-        if (display != nullptr && *display != '\0') {
+        const bool haveDisplay = display != nullptr && *display != '\0';
+#else
+        const bool haveDisplay = true;
+#endif
+        if (haveDisplay) {
             wxApp::SetInstance(new TestApp);
             started_ = wxEntryStart(argc, argv);
             if (!started_)
@@ -98,6 +110,46 @@ private:
 
 } // namespace
 
+#ifdef __APPLE__
+// macOS has no /proc: the process list, the arguments (sysctl KERN_PROCARGS2: argc, the executable path,
+// padding NULs, then argv) and the working directory come from libproc. Processes of other users cannot be
+// read.
+std::vector<int> processesUnder(const std::string& dir) {
+    std::vector<int> found;
+    std::vector<pid_t> pids(4096);
+    const int bytes =
+        proc_listpids(PROC_ALL_PIDS, 0, pids.data(), static_cast<int>(pids.size() * sizeof(pid_t)));
+    for (int i = 0; i < bytes / static_cast<int>(sizeof(pid_t)); ++i) {
+        const pid_t pid = pids[i];
+        if (pid <= 0 || pid == getpid())
+            continue;
+        std::string argv;
+        int mib[3] = {CTL_KERN, KERN_PROCARGS2, pid};
+        std::vector<char> raw(1 << 18);
+        size_t len = raw.size();
+        if (sysctl(mib, 3, raw.data(), &len, nullptr, 0) == 0 && len > sizeof(int)) {
+            int argc = 0;
+            std::memcpy(&argc, raw.data(), sizeof argc);
+            size_t at = sizeof argc;
+            while (at < len && raw[at] != '\0') // the executable path
+                ++at;
+            while (at < len && raw[at] == '\0') // its padding
+                ++at;
+            for (; argc > 0 && at < len; --argc) {
+                argv.append(&raw[at]);
+                argv.push_back('\0');
+                at += std::strlen(&raw[at]) + 1;
+            }
+        }
+        proc_vnodepathinfo vp{};
+        const bool haveCwd = proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &vp, sizeof vp) == sizeof vp;
+        const std::string cwd = haveCwd ? vp.pvi_cdir.vip_path : "";
+        if (argv.find(dir) != std::string::npos || (haveCwd && cwd.compare(0, dir.size(), dir) == 0))
+            found.push_back(pid);
+    }
+    return found;
+}
+#else
 std::vector<int> processesUnder(const std::string& dir) {
     namespace fs = std::filesystem;
     std::vector<int> found;
@@ -121,6 +173,7 @@ std::vector<int> processesUnder(const std::string& dir) {
     }
     return found;
 }
+#endif
 
 void expectNoProcessesUnder(const std::string& dir, std::chrono::milliseconds grace) {
     auto left = processesUnder(dir);

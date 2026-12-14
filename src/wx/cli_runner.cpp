@@ -253,7 +253,17 @@ void CliRunner::terminate() {
         wxOutputStream* in = process_->GetOutputStream();
         if (in) {
             wxLogNull quiet; // wx logs EPIPE as a dialog
-#ifndef __WINDOWS__
+#if defined(__APPLE__)
+            // OpenCPN does not ignore SIGPIPE: a write to a child that closed its stdin must not end it.
+            // macOS delivers the signal of a write to any thread that does not block it, not to the writer,
+            // so the thread mask is no protection there: the signal is ignored for the write. The ignore is
+            // process-wide, but it lasts only for this one small write.
+            struct sigaction ignore{}, prev{};
+            ignore.sa_handler = SIG_IGN;
+            sigaction(SIGPIPE, &ignore, &prev);
+            in->Write("stop\n", 5); // an error is ignored: the grace kill covers it
+            sigaction(SIGPIPE, &prev, nullptr);
+#elif !defined(__WINDOWS__)
             // OpenCPN does not ignore SIGPIPE: a write to a child that closed its stdin must not end it.
             sigset_t block, old, pending;
             sigemptyset(&block);
@@ -261,24 +271,15 @@ void CliRunner::terminate() {
             pthread_sigmask(SIG_BLOCK, &block, &old);
             sigpending(&pending);
             const bool wasPending = sigismember(&pending, SIGPIPE) == 1;
-#endif
             in->Write("stop\n", 5); // an error is ignored: the grace kill covers it
-#ifndef __WINDOWS__
             if (!wasPending) {
-#ifdef __APPLE__
-                // macOS has no sigtimedwait: ignoring the signal discards a pending one (POSIX sigaction),
-                // then restore.
-                struct sigaction ignore{}, prev{};
-                ignore.sa_handler = SIG_IGN;
-                sigaction(SIGPIPE, &ignore, &prev);
-                sigaction(SIGPIPE, &prev, nullptr);
-#else
                 const timespec zero{0, 0};
                 while (sigtimedwait(&block, nullptr, &zero) == SIGPIPE) {
                 }
-#endif
             }
             pthread_sigmask(SIG_SETMASK, &old, nullptr);
+#else
+            in->Write("stop\n", 5); // an error is ignored: the grace kill covers it
 #endif
             process_->CloseOutput();
         }

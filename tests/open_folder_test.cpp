@@ -114,6 +114,9 @@ TEST_F(OpenFolderTest, P0254FlatpakReportsAMissingXdgOpen) {
 
 TEST_F(OpenFolderTest, P0254OutsideFlatpakTheFailureIsNotReported) {
     flatpak_ = false;
+#ifdef __WXOSX__
+    GTEST_SKIP() << "wxLaunchDefaultApplication runs open on macOS, not the xdg-open the test stands in for";
+#endif
     fakeXdgOpen(7);
     cg::openFolderInFileManager(wxString::FromUTF8(kFolder), record());
     wxTheApp->Yield(true);

@@ -30,6 +30,9 @@
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 #include <wx/timer.h>
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -37,7 +40,6 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
-#include <gtk/gtk.h>
 #include <memory>
 #include <optional>
 #include <string>
@@ -1399,9 +1401,12 @@ TEST_F(SettingsCheck, ALongErrorKeepsTheSizeAndIsLoggedOnce) {
     EXPECT_EQ(full, 1);
     wxWindow* status = wxWindow::FindWindowByName("cliStatus", dlg_.get());
     runFor(50);
+#ifdef __WXGTK__ // the ellipsis of a GTK label is read through GTK; other toolkits only keep the size bound
+                 // below
     GtkLabel* gtkLabel = GTK_LABEL(status->GetHandle());
     EXPECT_EQ(gtk_label_get_ellipsize(gtkLabel), PANGO_ELLIPSIZE_END);
     EXPECT_TRUE(pango_layout_is_ellipsized(gtk_label_get_layout(gtkLabel))) << "the shown text ends in ...";
+#endif
     EXPECT_LE(status->GetSize().x, before.x);
 }
 
@@ -1490,14 +1495,14 @@ TEST_F(SettingsCheck, AProgramThatAnswersLateShowsCheckingThenReady) {
     EXPECT_EQ(stub_->probes(), 1);
 }
 
-// A program that never answers: after the limit (300 ms in the test) the line says so, the sources line says
+// A program that never answers: after the limit (2 s in the test) the line says so, the sources line says
 // the CLI is not ready, Advanced opens, no sources run started and the program is gone.
 TEST_F(SettingsCheck, AProgramThatNeverAnswersShowsTheNoAnswerTextAndNoSourcesRun) {
     stub_->records(recs(3));
     stub_->holdVersion(true);
     LogScope log;
     openStub();
-    dlg_->probe_.setTimeoutMs(300);
+    dlg_->probe_.setTimeoutMs(2000); // the script of a stand-in needs 0.3 to 0.6 s to start on macOS
     Ticker ticker;
     ticker.Start(100);
     ASSERT_TRUE(settle());

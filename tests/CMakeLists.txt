@@ -69,6 +69,9 @@ if(CG_TEST_SOURCES)
     target_include_directories(cg_tests SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/api ${wxWidgets_INCLUDE_DIRS})
     target_include_directories(cg_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/wx)
     target_compile_definitions(cg_tests PRIVATE ${wxWidgets_DEFINITIONS})
+    if(APPLE)
+        target_compile_definitions(cg_tests PRIVATE GL_SILENCE_DEPRECATION) # OpenGL immediate mode is deprecated there
+    endif()
     target_compile_definitions(cg_tests PRIVATE CG_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         CG_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} CG_VERSION_MINOR=${PROJECT_VERSION_MINOR}
         CG_VERSION_PATCH=${PROJECT_VERSION_PATCH} "CG_VERSION_STRING=\"${PROJECT_VERSION}\""
@@ -84,7 +87,7 @@ if(CG_TEST_SOURCES)
 endif()
 
 if(CG_GUI_TEST_SOURCES)
-    # settings_dialog_test.cpp dismisses wxGTK's native message box through GTK (wx 3.2 is built on GTK 3).
+    # settings_dialog_test.cpp reads a GTK label where the toolkit is GTK 3 (wxGTK); wxOSX (Cocoa) builds without GTK.
     add_executable(cg_gui_tests ${CG_GUI_TEST_SOURCES} wx_env.cpp)
     target_sources(cg_gui_tests PRIVATE
         ${CMAKE_SOURCE_DIR}/src/wx/look.cpp
@@ -112,12 +115,24 @@ if(CG_GUI_TEST_SOURCES)
         CG_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         CG_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} CG_VERSION_MINOR=${PROJECT_VERSION_MINOR}
         CG_VERSION_PATCH=${PROJECT_VERSION_PATCH} "CG_VERSION_STRING=\"${PROJECT_VERSION}\"")
-    target_link_libraries(cg_gui_tests PRIVATE cg_core cg_options ${wxWidgets_LIBRARIES} OpenGL::GL PkgConfig::GTK3 GTest::gtest_main)
+    target_link_libraries(cg_gui_tests PRIVATE cg_core cg_options ${wxWidgets_LIBRARIES} OpenGL::GL GTest::gtest_main)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        # The tests open private members with `#define private public`; clang (-Wpedantic) warns about it.
+        # Added after cg_options so that its -Wno comes after the -Wpedantic that enables the warning.
+        target_compile_options(cg_gui_tests PRIVATE -Wno-keyword-macro)
+    endif()
+    if(APPLE)
+        target_compile_definitions(cg_gui_tests PRIVATE GL_SILENCE_DEPRECATION)
+    else()
+        target_link_libraries(cg_gui_tests PRIVATE PkgConfig::GTK3)
+    endif()
     include(GoogleTest)
     # Every window test runs on its own private Xvfb through tools/xvfb_test.sh, so ctest -j runs them side by side;
     # label "gui" selects them (ctest -L gui). Discovery goes through it too. TEST_LAUNCHER needs CMake 3.29;
     # older CMake (Debian 12: 3.25) gets the same launcher through CROSSCOMPILING_EMULATOR (command = launcher + binary).
-    if(CMAKE_VERSION VERSION_LESS 3.29)
+    if(APPLE)
+        # No launcher: the tests need a logged-in GUI session and run in it (never X11: that would test wxGTK).
+    elseif(CMAKE_VERSION VERSION_LESS 3.29)
         set_property(TARGET cg_gui_tests PROPERTY CROSSCOMPILING_EMULATOR ${CMAKE_SOURCE_DIR}/tools/xvfb_test.sh)
     else()
         set_property(TARGET cg_gui_tests PROPERTY TEST_LAUNCHER ${CMAKE_SOURCE_DIR}/tools/xvfb_test.sh)

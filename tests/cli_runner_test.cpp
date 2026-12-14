@@ -23,9 +23,11 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <latch>
 #include <memory>
 #include <optional>
 #include <regex>
@@ -39,6 +41,9 @@
 #include <thread>
 #include <unistd.h>
 #include <variant>
+#ifdef __APPLE__
+#include <libproc.h>
+#endif
 #include <vector>
 
 using namespace cg;
@@ -539,12 +544,33 @@ TEST_F(CliRunnerTest, ProcessSpawnedByOthersDoesNotHoldTheStdinWriteEnd) {
     EXPECT_EQ(run.exitCode, 0);
 }
 
+// A thread that only waits and blocks no signal, started before the constructor returns.
+struct IdleThread {
+    std::latch started{1};
+    std::latch release{1};
+    std::thread thread;
+    IdleThread() {
+        thread = std::thread([this] {
+            started.count_down();
+            release.wait();
+        });
+        started.wait();
+    }
+    ~IdleThread() {
+        release.count_down();
+        thread.join();
+    }
+};
+
 // terminate() on a child that closed its stdin raises SIGPIPE; the guard keeps the test
-// process alive and the write logs nothing. Void unless SIGPIPE is the default here.
+// process alive and the write logs nothing. Void unless SIGPIPE is the default here. A second thread that
+// does not block the signal is alive during the write: macOS delivers the signal of a write to such a thread
+// (the host application has many), so blocking it in the writing thread alone would not be enough there.
 TEST_F(CliRunnerTest, TerminateOnAChildThatClosedItsStdinSurvivesSigpipe) {
     struct sigaction sa{};
     ASSERT_EQ(sigaction(SIGPIPE, nullptr, &sa), 0);
     ASSERT_TRUE(sa.sa_handler == SIG_DFL) << "SIGPIPE is not the default here: the proof would be void";
+    IdleThread idle;
     wxLogBuffer* buffer = new wxLogBuffer;
     wxLog* old = wxLog::SetActiveTarget(buffer);
     Capture run;
@@ -820,6 +846,10 @@ public:
 
 class CliProbeTest : public CliRunnerTest {
 protected:
+    // The limit of a probe whose child must be seen starting. A freshly written script takes 0.3 to 0.6 s to
+    // run its first line on macOS (measured under a parallel ctest run); the limit has to be longer than
+    // that.
+    static constexpr int kLimitMs = 2000;
     // The pid the hung stand-in wrote (it appears when the script runs); -1 when it never did.
     int pidOf(const TempDir& tmp) {
         const fs::path file = tmp.dir() / "pid";
@@ -1027,7 +1057,7 @@ TEST_F(CliProbeTest, ACheckWhileOneRunsCancelsTheFirstWithoutItsDone) {
     const std::string good =
         tmp.write("good-cli", countingScript("echo 'chart-grabber-cli 2026.10.9 (x)'"), true);
     std::vector<ProbeResult> first, second;
-    probe.setTimeoutMs(400);
+    probe.setTimeoutMs(kLimitMs);
     probe.check(hang, cg::Settings{}, record(first));
     const int pid = pidOf(tmp);
     ASSERT_GT(pid, 0);
@@ -1035,7 +1065,7 @@ TEST_F(CliProbeTest, ACheckWhileOneRunsCancelsTheFirstWithoutItsDone) {
     ASSERT_TRUE(runUntil([&] { return !second.empty(); }, 10000));
     EXPECT_EQ(second, std::vector<ProbeResult>{ProbeResult::Supported});
     EXPECT_TRUE(waitGone(pid)) << "the first child is killed";
-    runFor(700);
+    runFor(kLimitMs + 300);
     EXPECT_TRUE(first.empty()) << "neither the kill nor the first limit calls the first done";
     EXPECT_EQ(second.size(), 1u);
 }
@@ -1046,7 +1076,7 @@ TEST_F(CliProbeTest, CancelKillsTheChildAndNeverCallsDone) {
     CliProbe probe;
     const std::string cli = tmp.write("hang-cli", hangScript(), true);
     std::vector<ProbeResult> results;
-    probe.setTimeoutMs(300);
+    probe.setTimeoutMs(kLimitMs);
     probe.check(cli, cg::Settings{}, record(results));
     const int pid = pidOf(tmp);
     ASSERT_GT(pid, 0);
@@ -1054,7 +1084,7 @@ TEST_F(CliProbeTest, CancelKillsTheChildAndNeverCallsDone) {
     probe.cancel();
     EXPECT_FALSE(probe.running());
     EXPECT_TRUE(waitGone(pid));
-    runFor(600);
+    runFor(kLimitMs + 300);
     EXPECT_TRUE(results.empty());
     EXPECT_EQ(probedCliVersion(cli), "");
 
@@ -1069,13 +1099,13 @@ TEST_F(CliProbeTest, DestroyingAProbeDuringACheckKillsTheChildAndNeverCallsDone)
     const std::string cli = tmp.write("hang-cli", hangScript(), true);
     std::vector<ProbeResult> results;
     auto probe = std::make_unique<CliProbe>();
-    probe->setTimeoutMs(300);
+    probe->setTimeoutMs(kLimitMs);
     probe->check(cli, cg::Settings{}, record(results));
     const int pid = pidOf(tmp);
     ASSERT_GT(pid, 0);
     probe.reset();
     EXPECT_TRUE(waitGone(pid));
-    runFor(600);
+    runFor(kLimitMs + 300);
     EXPECT_TRUE(results.empty());
 }
 
@@ -1753,7 +1783,7 @@ TEST_F(CliProbeTest, ANoAnswerAlsoEndsTheGrandchild_P0283) {
                                       "mv \"$d/g.tmp\" \"$d/g\"\nwhile :; do sleep 0.05; done\n",
                                       true);
     std::vector<ProbeResult> results;
-    probe.setTimeoutMs(300);
+    probe.setTimeoutMs(kLimitMs);
     probe.check(cli, cg::Settings{}, record(results));
     ASSERT_TRUE(runUntil([&] { return fs::exists(tmp.dir() / "g"); }, 10000));
     std::ifstream(tmp.dir() / "g") >> pids.grand;
@@ -1767,12 +1797,35 @@ TEST_F(CliProbeTest, ANoAnswerAlsoEndsTheGrandchild_P0283) {
 // The destructor signals nothing it no longer owns: a pid that is neither this process's unreaped child
 // nor in the recorded group belongs to somebody else.
 TEST_F(CliRunnerTest, TheTreeCleanupSignalsNoForeignProcess_P0285) {
-    FILE* p = ::popen("sh -c 'setsid sh -c \"echo \\$\\$; exec sleep 30 >/dev/null 2>&1\" &'", "r");
-    ASSERT_NE(p, nullptr);
+    // A sleeper in a session of its own whose parent has gone (init owns it): neither this process's child
+    // nor in its group. Two forks, no setsid program (macOS has none).
+    int fds[2];
+    ASSERT_EQ(::pipe(fds), 0);
+    const pid_t middle = ::fork();
+    ASSERT_GE(middle, 0);
+    if (middle == 0) {
+        if (::fork() == 0) {
+            ::setsid();
+            const long me = static_cast<long>(::getpid());
+            const ssize_t sent = ::write(fds[1], &me, sizeof me);
+            ::close(fds[0]);
+            ::close(fds[1]);
+            const int null = ::open("/dev/null", O_RDWR);
+            ::dup2(null, 0);
+            ::dup2(null, 1);
+            ::dup2(null, 2);
+            if (sent == static_cast<ssize_t>(sizeof me))
+                ::execlp("sleep", "sleep", "30", static_cast<char*>(nullptr));
+            ::_exit(127);
+        }
+        ::_exit(0);
+    }
+    ::close(fds[1]);
+    ::waitpid(middle, nullptr, 0);
     long pid = 0;
-    const int got = std::fscanf(p, "%ld", &pid);
-    ::pclose(p);
-    ASSERT_EQ(got, 1);
+    const ssize_t got = ::read(fds[0], &pid, sizeof pid);
+    ::close(fds[0]);
+    ASSERT_EQ(got, static_cast<ssize_t>(sizeof pid));
     ASSERT_GT(pid, 1);
     ASSERT_EQ(::getpgid(static_cast<pid_t>(pid)), static_cast<pid_t>(pid));
     ASSERT_NE(::getpgid(static_cast<pid_t>(pid)), ::getpgrp());
@@ -1817,12 +1870,18 @@ void killWriters(const TempDir& tmp, int count) {
         std::ifstream in(tmp.dir() / name);
         long pid = 0;
         in >> pid;
+        std::string what;
+#ifdef __APPLE__ // no /proc
+        char procName[64] = {};
+        if (pid > 1 && proc_name(static_cast<int>(pid), procName, sizeof procName) > 0)
+            what = procName;
+#else
         std::string commPath = "/proc/";
         commPath += std::to_string(pid);
         commPath += "/comm";
         std::ifstream comm(commPath);
-        std::string what;
         comm >> what;
+#endif
         if (pid > 1 && what == "yes")
             ::kill(static_cast<pid_t>(pid), SIGKILL);
     }
@@ -1846,13 +1905,13 @@ TEST_F(CliProbeTest, AChildThatWritesWithoutPauseDoesNotHoldTheLoopAndEndsInNoAn
     std::vector<ProbeResult> results;
     Ticker ticker;
     ticker.Start(100);
-    probe.setTimeoutMs(300);
+    probe.setTimeoutMs(kLimitMs);
     const auto t0 = Clock::now();
     probe.check(cli, cg::Settings{}, record(results));
     const int pid = pidOf(tmp);
     ASSERT_GT(pid, 0) << "the child started";
     ASSERT_TRUE(runUntil([&] { return !results.empty(); }, 15000));
-    EXPECT_LT(Clock::now() - t0, std::chrono::seconds(3));
+    EXPECT_LT(Clock::now() - t0, std::chrono::milliseconds(kLimitMs + 3000));
     EXPECT_EQ(results, std::vector<ProbeResult>{ProbeResult::NoAnswer});
     EXPECT_GE(ticker.ticks, 1) << "timers ran while the child was writing";
     EXPECT_TRUE(waitGone(pid)) << "the flooding child was killed";
@@ -1947,7 +2006,7 @@ TEST_F(CliProbeTest, AThrowingDoneAtTheTimeLimitIsLoggedAndNotRethrown_P0298) {
     const std::string cli = tmp.write("hang-cli", hangScript(), true);
     LogScope log;
     int calls = 0;
-    probe.setTimeoutMs(300);
+    probe.setTimeoutMs(kLimitMs);
     probe.check(cli, cg::Settings{}, [&](ProbeResult) {
         ++calls;
         throw std::runtime_error("done failed");

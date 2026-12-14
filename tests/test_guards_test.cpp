@@ -58,6 +58,16 @@ public:
     // Waits (bounded) until the child's exec has happened: its /proc/<pid>/cmdline names the dir. Before that
     // it still has the test binary's command line.
     bool waitExec(const std::string& dir) const {
+#ifdef __APPLE__ // no /proc: the same scan the guard uses
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (std::chrono::steady_clock::now() < until) {
+            const auto found = processesUnder(dir);
+            if (std::find(found.begin(), found.end(), pid_) != found.end())
+                return true;
+            usleep(5000);
+        }
+        return false;
+#else
         const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (std::chrono::steady_clock::now() < until) {
             std::ifstream in(std::string("/proc/") + std::to_string(pid_) + "/cmdline", std::ios::binary);
@@ -67,6 +77,7 @@ public:
             usleep(5000);
         }
         return false;
+#endif
     }
 
 private:

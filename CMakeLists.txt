@@ -150,7 +150,7 @@ if(CG_TARGET STREQUAL "darwin-wx32") # macos-universal, or macos-<arch>
 endif()
 file(WRITE "${CMAKE_BINARY_DIR}/tarball-name.txt" "${CG_TARBALL_NAME}\n")
 
-if(CG_BUILD_TESTS AND UNIX AND NOT APPLE) # no tests on the Mac build host
+if(CG_BUILD_TESTS AND UNIX)
     find_package(GTest REQUIRED)
     enable_testing()
     add_subdirectory(tests)
