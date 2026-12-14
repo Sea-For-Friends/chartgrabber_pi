@@ -1129,7 +1129,9 @@ TEST_F(JobTest, UpdateRunsWithTheDateKeepsItOnStopAndClearsItWhenDone) {
                                             "--stop-on-stdin"};
     scenario(r.id, 1, "", tsv({"phase", "download", kBase}), 0, "wait");
     start(r, cg::RunKind::Update, true);
-    ASSERT_TRUE(runUntil([&] { return !argsOf(r.id, 1).empty(); }));
+    // the stand-in writes its count after its argument file: a non-empty file may still be half written, and
+    // a Stop sent before the count lets the next run reuse the number 1.
+    ASSERT_TRUE(runUntil([&] { return runs(r.id) == 1; }));
     EXPECT_EQ(argsOf(r.id, 1), expected);
     ASSERT_TRUE(click("Stop", false));
     ASSERT_TRUE(waitIdle(10000));

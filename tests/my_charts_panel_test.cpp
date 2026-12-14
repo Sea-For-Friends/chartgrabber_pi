@@ -644,7 +644,7 @@ TEST_F(ChartsTest, UpdateChoiceStartsTheJobWithTheDateCancelAndBudgetNoStartNoth
     panel()->act(MyChartsPanel::Action::Update, chart.id);
     EXPECT_EQ(budgetAsks, 2);
     ASSERT_TRUE(jobs_->busy());
-    ASSERT_TRUE(runUntil([&] { return !argsOf(chart.id, 2).empty(); }));
+    ASSERT_TRUE(runUntil([&] { return runs(chart.id) >= 2; }));
     jobs_->stop();
     ASSERT_TRUE(waitIdle());
     EXPECT_EQ(argsOf(chart.id, 2).rbegin()[1], "--replace-older-than=2025-09-30T07:08:09");
@@ -1334,7 +1334,7 @@ TEST_F(MyChartsWeatherTest, UpdateToLatestWeatherRunsWithoutReplaceAsksOverBudge
     panel()->act(MyChartsPanel::Action::UpdateWeather, w.id);
     EXPECT_EQ(budgetAsks, 1);
     ASSERT_TRUE(jobs_->busy());
-    ASSERT_TRUE(runUntil([&] { return !argsOf(w.id, 1).empty(); }));
+    ASSERT_TRUE(runUntil([&] { return runs(w.id) >= 1; }));
     EXPECT_EQ(weatherItems(w), (Texts{"Update to latest weather (off)", "Delete (off)", "Show in folder"}));
     jobs_->stop();
     ASSERT_TRUE(waitIdle());
