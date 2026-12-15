@@ -149,9 +149,10 @@ private:
         newModelRun_; // the picture at start; the run's model run
     // Written folder -> the listed name it was found under by directory identity (for the session).
     std::map<std::string, std::string> sameFolder_;
-    bool staleKnown_ = false;      // a record has stale files (a swap, or the records at start)
-    bool staleLeft_ = false;       // the last sweep left a stale entry
-    bool extraUpdateDone_ = false; // the one extra update for a file still held (5.14+) was made
+    bool staleKnown_ = false;               // a record has stale files (a swap, or the records at start)
+    std::map<std::string, int> staleFails_; // failed removals per stale path (this session)
+    bool staleLeft_ = false;                // the last sweep left a stale entry
+    bool extraUpdateDone_ = false;          // the one extra update for a file still held (5.14+) was made
     // The files of this run's chart whose job.ini names another file: the old paths and the names the run
     // writes (also in the record's stale list until the run is Done); both empty = no swap.
     std::vector<std::string> swapFrom_, swapTo_;

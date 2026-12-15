@@ -210,6 +210,8 @@ bool JobController::sweepStale() {
             used.insert(cg::pathKey(f));
     bool removed = false, pendingLeft = false;
     staleLeft_ = false;
+    std::map<std::string, int> fails; // the counts of this sweep; paths no longer left are forgotten
+    std::vector<std::string> given;   // paths given up: the file stays, the entry goes
     for (cg::ChartRecord& r : charts) {
         if (r.stale.empty())
             continue;
@@ -217,8 +219,9 @@ bool JobController::sweepStale() {
         std::vector<cg::StaleFile> keep, todo;
         for (const cg::StaleFile& e : r.stale)
             (mine && isPending(e.path) ? keep : todo).push_back(e);
-        const cg::StaleSweep sw = sweepList(todo, used);
+        cg::StaleSweep sw = sweepList(todo, used);
         removed = removed || sw.removed;
+        cg::boundStaleAttempts(sw.left, staleFails_, fails, cg::kStaleMaxAttempts, given);
         if (sw.left != todo) {
             keep.insert(keep.end(), sw.left.begin(), sw.left.end());
             r.stale = std::move(keep);
@@ -235,12 +238,16 @@ bool JobController::sweepStale() {
     // files of deleted charts that OpenCPN held: no record owns them
     const std::vector<cg::StaleFile> orphans = config_.orphanStale();
     if (!orphans.empty()) {
-        const cg::StaleSweep sw = sweepList(orphans, used);
+        cg::StaleSweep sw = sweepList(orphans, used);
         removed = removed || sw.removed;
+        cg::boundStaleAttempts(sw.left, staleFails_, fails, cg::kStaleMaxAttempts, given);
         if (sw.left != orphans)
             config_.setOrphanStale(sw.left);
         staleLeft_ = staleLeft_ || !sw.left.empty();
     }
+    staleFails_ = std::move(fails);
+    if (!given.empty())
+        cg::logLine("old chart file kept on disk: it could not be removed");
     staleKnown_ = staleLeft_ || pendingLeft;
     return removed;
 }
