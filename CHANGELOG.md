@@ -2,12 +2,9 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
-## Unreleased
+## 2026.12.2
 
 - The window is no wider than 800 pixels on systems whose default font is wide (for example Adwaita Sans 11 on GNOME and CachyOS). The New chart page no longer takes the width of the My charts list, and the My charts list gives the width it needs beyond 800 pixels to the name column. Before, the window was 17 pixels too wide for an 800 x 480 screen.
-
-## 2026.12.1
-
 - Windows: Top up, Update by date and Build from saved tiles no longer fail while OpenCPN has the chart open. The new chart is written under another free file name in the same folder (for example `Solent (2).mbtiles`). The plugin removes the old file after OpenCPN has refreshed its chart list. A file that changed in the meantime is yours and stays.
 - Windows: when you delete a chart that OpenCPN has open, the plugin records the file it could not remove and removes it later, after OpenCPN has let it go. Before, the file stayed in the chart folder and the plugin forgot it.
 - macOS: stopping a download no longer can close OpenCPN. A write to the stopped download program could end OpenCPN with a broken-pipe signal.
