@@ -106,6 +106,7 @@ private:
 
     //
     void loadDescriptions();
+    void loadBounds();
     void loadFavourites();
     bool inChartList(std::string_view guid) const;
     void fillSources();                       // the chart choice from sources_ after an exit-0 run
@@ -161,8 +162,10 @@ private:
     ConfigStore& config_;
     cg::Settings settings_; // reloaded on every sources run (Preferences may have changed it)
     std::unique_ptr<CliRunner> sourcesRunner_;
-    CliProbe sourcesProbe_;                 // the version check before the sources run
-    cg::SourceDescriptions descriptions_;   // source-descriptions.conf beside the bundled sources
+    CliProbe sourcesProbe_;               // the version check before the sources run
+    cg::SourceDescriptions descriptions_; // source-descriptions.conf beside the bundled sources
+    cg::SourceBounds bounds_;             // source-bounds.conf beside the bundled sources, read once
+    bool boundsLoaded_ = false;
     cg::FavouriteSources favourites_;       // favourite-sources.conf beside the bundled sources
     std::vector<cg::SourceRecord> sources_; // CLI order; kept for the earlier SourcesDialog
     std::string lastError_;

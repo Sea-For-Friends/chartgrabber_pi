@@ -830,6 +830,22 @@ void NewChartPanel::loadDescriptions() {
         cg::logLine("descriptions: " + cg::fromUtf8(path) + ": " + cg::fromUtf8(p));
 }
 
+// where each source has data: read once (the file is bundled and does not change while running). A missing
+// file is silent, a bad row is logged, never shown; sources without bounds simply get no coverage drawn.
+void NewChartPanel::loadBounds() {
+    if (boundsLoaded_)
+        return;
+    boundsLoaded_ = true;
+    const std::string path = cg::confBesideSources(config_.bundledSourcesDir(), "source-bounds.conf");
+    const cg::ConfFile file = cg::readConf(path);
+    if (!file.found) // optional: no coverage is drawn, nothing to report
+        return;
+    std::vector<std::string> problems;
+    bounds_ = cg::boundsFrom(file, problems);
+    for (const std::string& p : problems)
+        cg::logLine("source bounds: " + cg::fromUtf8(path) + ": " + cg::fromUtf8(p));
+}
+
 // favourite-sources.conf: every problem is logged; the warning shows the first one.
 void NewChartPanel::loadFavourites() {
     const std::string path = cg::confBesideSources(config_.bundledSourcesDir(), "favourite-sources.conf");
@@ -863,6 +879,7 @@ void NewChartPanel::reloadSources() {
         return;
     }
     loadDescriptions();
+    loadBounds();
     loadFavourites();
     sources_.clear();
     lastError_.clear();
