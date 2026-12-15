@@ -145,7 +145,17 @@ if(CG_GUI_TEST_SOURCES)
     # one (GNOME and KDE systems use Adwaita Sans 11 or similar; Adwaita Sans is not on every machine, DejaVu Sans is).
     # Without the large font the dialog was 17 pixels too wide and these tests failed only on such systems.
     set(CG_GUI_LARGE_FONT "DejaVu Sans 10.5" CACHE STRING "GTK font of the large-font variant of the fit tests")
+    # Only when that font is installed: another font takes its place otherwise and the variant tests something else.
+    set(CG_LARGE_FONT_OK FALSE)
     if(NOT APPLE AND CG_GUI_LARGE_FONT)
+        string(REGEX REPLACE " [0-9.]+$" "" CG_LARGE_FONT_FAMILY "${CG_GUI_LARGE_FONT}")
+        execute_process(COMMAND fc-match -f "%{family}" "${CG_LARGE_FONT_FAMILY}"
+            OUTPUT_VARIABLE CG_MATCHED_FAMILY ERROR_QUIET RESULT_VARIABLE CG_FC_RESULT)
+        if(CG_FC_RESULT EQUAL 0 AND CG_MATCHED_FAMILY MATCHES "(^|,)${CG_LARGE_FONT_FAMILY}(,|$)")
+            set(CG_LARGE_FONT_OK TRUE)
+        endif()
+    endif()
+    if(CG_LARGE_FONT_OK)
         set(CG_FIT_TESTS
             "*TheLargestPage*Eight*:*FitScreen*:*NonTouchCap*:*TheSizeFollows*:*TheNavigationNote*"
             ":WidthTest.*:BarsTest.TouchButtons*:TouchFitTest.*Eight*:TouchFitTest.TheLongestPage*"
