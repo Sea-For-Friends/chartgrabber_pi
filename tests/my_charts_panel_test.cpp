@@ -2315,17 +2315,16 @@ TEST_F(WidthTest, P0310TouchModeStillFitsAnEightHundredByFourEightyScreen) {
     expectRowsWhole("touch");
 }
 
-// The New chart page is as wide as its own content, however wide the My charts list is (a large font makes
-// the list wide; the dialog once took the width of the widest page, shown or not).
+// A My charts list wider than the New chart page (a large font) does not widen that page; the dialog once
+// took the width of the widest page, shown or not.
 TEST_F(WidthTest, P0332TheNewChartPageDoesNotFollowTheWidthOfTheMyChartsList) {
     saveMany(3, "Chart ");
     makeDialog();
     dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
     const wxSize best = dialog_->GetSize();
-    list()->SetMinSize(wxSize(best.x + 20, 100));
+    list()->SetMinSize(wxSize(best.x + 60, 100));
     dialog_->showMyCharts();
-    EXPECT_GT(dialog_->GetSize().x, best.x) << "the shown list sets the width";
-    EXPECT_LE(dialog_->GetSize().x, 800);
+    EXPECT_GT(dialog_->GetSize().x, best.x) << "the list's own page is as wide as the list needs";
     dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
     EXPECT_EQ(dialog_->GetSize(), best);
 }

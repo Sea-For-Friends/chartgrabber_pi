@@ -25,17 +25,19 @@
 namespace {
 constexpr int kMaxWidthDip = 800; // the smallest screen the dialog is made for: 800 x 480
 
-// A simplebook is as wide as its widest page, shown or not. The dialog follows the page shown in width: a
-// wide My charts list (a large font) must not widen the New chart page, which fits 800 pixels on its own.
-class ShownPageBook : public wxSimplebook {
+// A simplebook is as wide as its widest page, shown or not. A wide My charts list (a large font) must not
+// widen the New chart page, which fits 800 pixels on its own: while that page, the first one, is shown, the
+// book is as wide as it is. My charts keeps the width of the widest page, so the dialog does not narrow under
+// it.
+class PageBook : public wxSimplebook {
 public:
     using wxSimplebook::wxSimplebook;
 
 protected:
     wxSize DoGetBestSize() const override {
         wxSize size = wxSimplebook::DoGetBestSize();
-        if (const int page = GetSelection(); page != wxNOT_FOUND)
-            size.x = GetPage(static_cast<size_t>(page))->GetBestSize().x;
+        if (GetSelection() == 0)
+            size.x = GetPage(0)->GetBestSize().x;
         return size;
     }
 };
@@ -48,7 +50,7 @@ MainDialog::MainDialog(wxWindow* parent, ConfigStore& config, const Look& look, 
       config_(config), look_(look), area_(area), jobs_(jobs) {
     newChartButton_ = new wxToggleButton(this, wxID_ANY, _("New chart"));
     myChartsButton_ = new wxToggleButton(this, wxID_ANY, _("My charts"));
-    pages_ = new ShownPageBook(this);
+    pages_ = new PageBook(this);
     newChart_ = new NewChartPanel(pages_, config, look, area, jobs);
     pages_->AddPage(newChart_, _("New chart"), true);
     myChartsPage_ = makeMyChartsPage(pages_);
