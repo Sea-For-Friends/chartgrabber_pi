@@ -2039,6 +2039,51 @@ TEST_F(PanelTest, MoreSourcesReadsTheDescriptionsFileBesideTheBundledFolderAndLo
     }
 }
 
+// source-bounds.conf beside the bundled sources folder is read once per run of the panel: a bad row is
+// logged with its line, a missing file is silent, and neither changes the chart choice.
+TEST_F(PanelTest, TheBoundsFileIsReadOnceAndItsBadRowsAreLoggedWhileAMissingFileIsSilent) {
+    const std::string conf = (root_ / "data" / "source-bounds.conf").string();
+    const std::string tag = "source bounds:";
+    auto boundsLines = [&](CollectLog& log) {
+        std::vector<std::string> out;
+        for (const std::string& m : log.messages)
+            if (m.find(tag) != std::string::npos)
+                out.push_back(m);
+        return out;
+    };
+    sources_->records({map(kEsri, kNameEsri)});
+    // missing: no line, the choice is filled as usual
+    {
+        auto* log = new CollectLog;
+        wxLog* previous = wxLog::SetActiveTarget(log);
+        makeDialog();
+        waitLoaded();
+        const std::vector<std::string> logged = boundsLines(*log);
+        delete wxLog::SetActiveTarget(previous);
+        EXPECT_TRUE(logged.empty());
+        EXPECT_EQ(entries(), (std::vector<std::string>{kNameEsri}));
+        destroyDialog();
+    }
+    // present with one bad row (line 3) and a good one: one line, read once over two runs
+    std::ofstream(conf, std::ios::binary) << "format\t1\n"
+                                          << kEsri << "\tsingle\t1\t2\t3\t4\n"
+                                          << kDelta << "\tsingle\t1\t2\t3\n";
+    auto* log = new CollectLog;
+    wxLog* previous = wxLog::SetActiveTarget(log);
+    makeDialog();
+    waitLoaded();
+    EXPECT_EQ(boundsLines(*log),
+              (std::vector<std::string>{"ChartGrabber: " + tag + " " + conf + ": line 3: no box"}));
+    EXPECT_EQ(entries(), (std::vector<std::string>{kNameEsri}));
+    std::ofstream(conf, std::ios::binary | std::ios::trunc) << "format\t1\nnot a guid\tsingle\n";
+    panel()->reloadSources();
+    waitLoaded();
+    const std::vector<std::string> again = boundsLines(*log);
+    delete wxLog::SetActiveTarget(previous);
+    EXPECT_EQ(again.size(), 1u) << "a second run does not read the file again";
+    fs::remove(conf);
+}
+
 // a More sources window hidden before wx finished showing it comes back shown (wx's deferred show);
 // it is an answered window: the driver ignores it, and the next click waits until it is destroyed.
 TEST_F(PanelTest, AnAnsweredMoreSourcesWindowThatComesBackShownIsNotAnsweredAgainByTheNextDriver) {
