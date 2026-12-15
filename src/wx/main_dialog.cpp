@@ -22,6 +22,25 @@
 
 #include <ocpn_plugin.h>
 
+namespace {
+constexpr int kMaxWidthDip = 800; // the smallest screen the dialog is made for: 800 x 480
+
+// A simplebook is as wide as its widest page, shown or not. The dialog follows the page shown in width: a
+// wide My charts list (a large font) must not widen the New chart page, which fits 800 pixels on its own.
+class ShownPageBook : public wxSimplebook {
+public:
+    using wxSimplebook::wxSimplebook;
+
+protected:
+    wxSize DoGetBestSize() const override {
+        wxSize size = wxSimplebook::DoGetBestSize();
+        if (const int page = GetSelection(); page != wxNOT_FOUND)
+            size.x = GetPage(static_cast<size_t>(page))->GetBestSize().x;
+        return size;
+    }
+};
+} // namespace
+
 MainDialog::MainDialog(wxWindow* parent, ConfigStore& config, const Look& look, AreaTool& area,
                        JobController& jobs)
     : wxDialog(parent, wxID_ANY, _("Chart Grabber"), wxDefaultPosition, wxDefaultSize,
@@ -29,7 +48,7 @@ MainDialog::MainDialog(wxWindow* parent, ConfigStore& config, const Look& look, 
       config_(config), look_(look), area_(area), jobs_(jobs) {
     newChartButton_ = new wxToggleButton(this, wxID_ANY, _("New chart"));
     myChartsButton_ = new wxToggleButton(this, wxID_ANY, _("My charts"));
-    pages_ = new wxSimplebook(this);
+    pages_ = new ShownPageBook(this);
     newChart_ = new NewChartPanel(pages_, config, look, area, jobs);
     pages_->AddPage(newChart_, _("New chart"), true);
     myChartsPage_ = makeMyChartsPage(pages_);
@@ -149,8 +168,9 @@ void MainDialog::fitScreen(int decoration, const wxRect& work) {
         cap_ = cap;
         newChart_->limitHeight(cap);
     }
-    // the My charts list is no wider than the screen leaves (the frame's own width is taken off)
-    const int capWidth = work.IsEmpty() ? 0 : work.width - (GetSize().x - GetClientSize().x);
+    // the My charts list is no wider than 800 DIP or the screen leaves (the frame's own width is taken off)
+    const int roomX = work.IsEmpty() ? FromDIP(kMaxWidthDip) : std::min(work.width, FromDIP(kMaxWidthDip));
+    const int capWidth = roomX - (GetSize().x - GetClientSize().x);
     if (capWidth != capWidth_ || screen != screenHeight_) {
         capWidth_ = capWidth;
         screenHeight_ = screen;

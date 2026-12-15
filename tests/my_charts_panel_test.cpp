@@ -2315,6 +2315,21 @@ TEST_F(WidthTest, P0310TouchModeStillFitsAnEightHundredByFourEightyScreen) {
     expectRowsWhole("touch");
 }
 
+// The New chart page is as wide as its own content, however wide the My charts list is (a large font makes
+// the list wide; the dialog once took the width of the widest page, shown or not).
+TEST_F(WidthTest, P0332TheNewChartPageDoesNotFollowTheWidthOfTheMyChartsList) {
+    saveMany(3, "Chart ");
+    makeDialog();
+    dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
+    const wxSize best = dialog_->GetSize();
+    list()->SetMinSize(wxSize(best.x + 20, 100));
+    dialog_->showMyCharts();
+    EXPECT_GT(dialog_->GetSize().x, best.x) << "the shown list sets the width";
+    EXPECT_LE(dialog_->GetSize().x, 800);
+    dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
+    EXPECT_EQ(dialog_->GetSize(), best);
+}
+
 // ---- Delete of a chart whose files are gone ----
 
 TEST_F(ChartsTest, P0310DeleteAsksAboutMissingFilesOnlyWhenEveryRecordedFileIsGone) {
