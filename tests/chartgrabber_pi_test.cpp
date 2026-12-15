@@ -25,6 +25,7 @@
 #include <wx/evtloop.h>
 #include <wx/fileconf.h>
 #include <wx/frame.h>
+#include <wx/image.h>
 #include <wx/weakref.h>
 
 #include <chrono>
@@ -600,4 +601,60 @@ TEST_F(PluginToolTest, TheOpenCpnConfigMessageSetsTheDropSeamAndOtherMessagesDoN
     pi_->SetPluginMessage(id, body14);
     EXPECT_FALSE(staleDropAllowed());
     staleDropAllowed() = false;
+}
+
+// The edge line of the chosen source reaches the chart through the plugin's overlay draw, in the grey of the
+// colour scheme OpenCPN reports (the hatch is drawn in OpenGL only and is not read back here).
+TEST_F(PluginToolTest, TheCoverageEdgeOnTheChartFollowsTheColourScheme) {
+    std::unique_ptr<wxEventLoopBase> loop(wxApp::GetInstance()->GetTraits()->CreateEventLoop());
+    wxEventLoopActivator active(loop.get());
+    const char* const kEsri = "{7B743985-BC5F-4AB6-8915-AC5DBBB8F552}";
+    std::ofstream(plugDir_ + "/data/source-bounds.conf", std::ios::binary)
+        << "format\t1\n"
+        << kEsri << "\tsingle\t8\t47\t14\t53\n";
+    stub::Sources cli(root_);
+    cli.records({{kEsri, "", "ESRI ArcGIS.Imagery", 3857, "ok", ""}});
+    ConfigStore store(config_.get());
+    cg::Settings s = store.loadSettings();
+    s.cliPath = cli.cli();
+    store.saveSettings(s);
+    pi_->OnToolbarToolCallback(7);
+    MainDialog* main = nullptr;
+    for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+        if (auto* m = dynamic_cast<MainDialog*>(n->GetData()))
+            main = m;
+    ASSERT_NE(main, nullptr);
+    wxChoice* choice = sourceChoiceOf(main);
+    ASSERT_NE(choice, nullptr);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    while ((!choice->IsEnabled() || choice->GetCount() != 1) && std::chrono::steady_clock::now() < deadline)
+        loop->DispatchTimeout(20);
+    ASSERT_EQ(choice->GetCount(), 1u);
+
+    // lon 10 / lat 50 is the canvas centre (100,100) of the fake projection, 10 pixels per degree: the left
+    // edge of the box (lon 8) is x 80.
+    PlugIn_ViewPort vp{};
+    vp.clat = 50;
+    vp.clon = 10;
+    vp.view_scale_ppm = 10;
+    vp.pix_width = vp.pix_height = 200;
+    vp.bValid = true;
+    const auto edgeGrey = [&] {
+        wxBitmap bitmap(200, 200, 24);
+        wxMemoryDC dc(bitmap);
+        dc.SetBackground(*wxWHITE_BRUSH);
+        dc.Clear();
+        EXPECT_TRUE(pi_->RenderOverlayMultiCanvas(dc, &vp, 0, OVERLAY_LEGACY));
+        dc.SelectObject(wxNullBitmap);
+        const wxImage img = bitmap.ConvertToImage();
+        for (int x = 79; x <= 81; ++x)
+            if (img.GetRed(x, 100) != 255)
+                return int(img.GetRed(x, 100));
+        return -1;
+    };
+    EXPECT_EQ(edgeGrey(), 48);
+    pi_->SetColorScheme(PI_GLOBAL_COLOR_SCHEME_DUSK);
+    EXPECT_EQ(edgeGrey(), 184);
+    pi_->SetColorScheme(PI_GLOBAL_COLOR_SCHEME_NIGHT);
+    EXPECT_EQ(edgeGrey(), 106);
 }

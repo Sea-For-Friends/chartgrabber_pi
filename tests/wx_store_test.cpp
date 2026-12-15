@@ -595,6 +595,28 @@ TEST(LookScheme, OutlineColourPerScheme) {
     EXPECT_EQ(look.outline(), wxColour(255, 0, 255));
 }
 
+// The designed greys: edge line #303030 / #b8b8b8 / #6a6a6a, hatch rgb 70 / 150 / 95; RGB = day. Never
+// the outline's colour.
+TEST(LookScheme, CoverageGreysPerSchemeAreNeverTheOutlineColour) {
+    struct Row {
+        PI_ColorScheme scheme;
+        wxColour edge, hatch;
+    };
+    const Row rows[] = {{PI_GLOBAL_COLOR_SCHEME_DAY, wxColour(48, 48, 48), wxColour(70, 70, 70)},
+                        {PI_GLOBAL_COLOR_SCHEME_DUSK, wxColour(184, 184, 184), wxColour(150, 150, 150)},
+                        {PI_GLOBAL_COLOR_SCHEME_NIGHT, wxColour(106, 106, 106), wxColour(95, 95, 95)},
+                        {PI_GLOBAL_COLOR_SCHEME_RGB, wxColour(48, 48, 48), wxColour(70, 70, 70)}};
+    Look look;
+    for (const Row& r : rows) {
+        SCOPED_TRACE(int(r.scheme));
+        look.setScheme(r.scheme);
+        EXPECT_EQ(look.coverageEdge(), r.edge);
+        EXPECT_EQ(look.coverageHatch(), r.hatch);
+        EXPECT_NE(look.coverageEdge(), look.outline());
+        EXPECT_NE(look.coverageHatch(), look.outline());
+    }
+}
+
 TEST(LookScheme, SubscribersAreNotifiedAfterTheSchemeChanged) {
     Look look;
     int first = 0, second = 0;

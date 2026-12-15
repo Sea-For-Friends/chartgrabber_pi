@@ -21,6 +21,7 @@
 #endif
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -735,6 +736,182 @@ TEST_F(AreaToolTest, AbandonedDoneIsNotCalledByALaterDrawingAndCancelStillCallsI
     tool->cancel();
     ASSERT_EQ(done.size(), 1u);
     EXPECT_FALSE(done[0].has_value());
+}
+
+// ---- source coverage: the edge line of every box, the hatch outside a single box (GL only) ----
+
+// A viewport of 120 x 120 pixels; the linear fake puts lon 10 / lat 50 at (100,100), 10 pixels per degree.
+PlugIn_ViewPort smallVp() {
+    PlugIn_ViewPort vp = makeVp(50, 10);
+    vp.pix_width = vp.pix_height = 120;
+    return vp;
+}
+
+cg::SourceCoverage coverage(cg::CoverageKind kind, std::vector<cg::BBox> boxes) {
+    return cg::SourceCoverage{kind, std::move(boxes)};
+}
+
+// The box lon 9.5..10.5, lat 49.5..50.5 is the pixel square (95,95)-(105,105).
+const cg::BBox kCentreBox{9.5, 49.5, 10.5, 50.5};
+const std::vector<std::string> kCentreEdge{"loop", "v 95,105", "v 105,105", "v 105,95", "v 95,95", "end"};
+
+bool contains(const std::vector<std::string>& calls, const std::vector<std::string>& part) {
+    return std::search(calls.begin(), calls.end(), part.begin(), part.end()) != calls.end();
+}
+
+TEST_F(AreaToolTest, GlDrawsTheHatchOutsideASingleBoxThenItsEdgeLine) {
+    tool->setCoverage(coverage(cg::CoverageKind::Single, {kCentreBox}));
+    const auto calls = gl(smallVp());
+    // 120 x 120 pixels, lines every 10 pixels measured across them (x + y = 14.14 k): 16 lines, only the 14th
+    // (x + y = 198) meets the square, so it is cut in two. Pixels are rounded.
+    const std::vector<std::string> expected{"push",
+                                            "disable " + std::to_string(GL_TEXTURE_2D),
+                                            "enable " + std::to_string(GL_BLEND),
+                                            "color 70,70,70,115",
+                                            "width 1",
+                                            "lines",
+                                            "v 0,14",
+                                            "v 14,0",
+                                            "v 0,28",
+                                            "v 28,0",
+                                            "v 0,42",
+                                            "v 42,0",
+                                            "v 0,57",
+                                            "v 57,0",
+                                            "v 0,71",
+                                            "v 71,0",
+                                            "v 0,85",
+                                            "v 85,0",
+                                            "v 0,99",
+                                            "v 99,0",
+                                            "v 0,113",
+                                            "v 113,0",
+                                            "v 7,120",
+                                            "v 120,7",
+                                            "v 21,120",
+                                            "v 120,21",
+                                            "v 36,120",
+                                            "v 120,36",
+                                            "v 50,120",
+                                            "v 120,50",
+                                            "v 64,120",
+                                            "v 120,64",
+                                            "v 78,120",
+                                            "v 95,103",
+                                            "v 103,95",
+                                            "v 120,78",
+                                            "v 92,120",
+                                            "v 120,92",
+                                            "v 106,120",
+                                            "v 120,106",
+                                            "end",
+                                            "color 48,48,48,255",
+                                            "width 2",
+                                            "loop",
+                                            "v 95,105",
+                                            "v 105,105",
+                                            "v 105,95",
+                                            "v 95,95",
+                                            "end"};
+    ASSERT_GE(calls.size(), expected.size());
+    EXPECT_EQ(std::vector<std::string>(calls.begin(), calls.begin() + expected.size()), expected);
+    EXPECT_EQ(calls.back(), "pop");
+}
+
+TEST_F(AreaToolTest, TheCoverageColoursComeFromTheCallbacksAndFallBackToTheDayGreys) {
+    tool->setCoverage(coverage(cg::CoverageKind::Single, {kCentreBox}));
+    auto calls = gl(smallVp());
+    EXPECT_NE(std::find(calls.begin(), calls.end(), "color 70,70,70,115"), calls.end());
+    EXPECT_NE(std::find(calls.begin(), calls.end(), "color 48,48,48,255"), calls.end());
+    tool->coverageHatch = [] { return wxColour(11, 12, 13); };
+    tool->coverageEdge = [] { return wxColour(21, 22, 23); };
+    calls = gl(smallVp());
+    EXPECT_NE(std::find(calls.begin(), calls.end(), "color 11,12,13,115"), calls.end());
+    EXPECT_NE(std::find(calls.begin(), calls.end(), "color 21,22,23,255"), calls.end());
+    EXPECT_EQ(std::find(calls.begin(), calls.end(), "color 70,70,70,115"), calls.end());
+    EXPECT_EQ(std::find(calls.begin(), calls.end(), "color 48,48,48,255"), calls.end());
+    EXPECT_NE(svg(smallVp()).find("pen 21,22,23,2\n"), std::string::npos);
+}
+
+TEST_F(AreaToolTest, OnlyASingleKindGetsTheHatchTheOtherKindsGetTheEdgeLineOnly) {
+    for (cg::CoverageKind kind :
+         {cg::CoverageKind::Multi, cg::CoverageKind::Patchy, cg::CoverageKind::CoastalStrip}) {
+        SCOPED_TRACE(int(kind));
+        tool->setCoverage(coverage(kind, {kCentreBox}));
+        const auto calls = gl(smallVp());
+        EXPECT_EQ(std::find(calls.begin(), calls.end(), "lines"), calls.end());
+        EXPECT_EQ(std::find(calls.begin(), calls.end(), "color 70,70,70,115"), calls.end());
+        EXPECT_TRUE(contains(calls, kCentreEdge));
+    }
+}
+
+TEST_F(AreaToolTest, TheDcModeDrawsTheEdgeLineOfEveryBoxAndNoHatch) {
+    tool->setCoverage(coverage(cg::CoverageKind::Multi, {kCentreBox, {10.5, 50.5, 11, 51}}));
+    const std::string s = svg(smallVp());
+    EXPECT_EQ(s, "brush transparent\npen 48,48,48,2\npoly 95,105 105,105 105,95 95,95\n"
+                 "poly 105,95 110,95 110,90 105,90\npen 128,0,0,2\n");
+    tool->setCoverage(coverage(cg::CoverageKind::Single, {kCentreBox}));
+    EXPECT_FALSE(has(svg(smallVp()), "line "));
+}
+
+TEST_F(AreaToolTest, TheCoverageEdgeIsDrawnBeforeTheAreaOutlineAndInItsOwnColour) {
+    tool->setShownArea(cg::BBox{10, 50, 15, 54});
+    tool->setCoverage(coverage(cg::CoverageKind::Patchy, {kCentreBox}));
+    const std::string s = svg(smallVp());
+    EXPECT_LT(s.find("pen 48,48,48,2"), s.find("pen 128,0,0,2"));
+    EXPECT_NE(s.find("poly 100,100 150,100 150,60 100,60"), std::string::npos);
+    const auto calls = gl(smallVp());
+    const auto edge = std::find(calls.begin(), calls.end(), "color 48,48,48,255");
+    const auto outline = std::find(calls.begin(), calls.end(), "color 128,0,0,255");
+    ASSERT_NE(edge, calls.end());
+    ASSERT_NE(outline, calls.end());
+    EXPECT_LT(edge, outline);
+}
+
+TEST_F(AreaToolTest, ABoxAcrossThe180thMeridianIsDrawnAsTwoBoxesAndTheHatchSkipsBoth) {
+    // Canvas centre lon 180 / lat 15: lon 170..180 is x 0..100; lon -180..-170 is x -3500..-3400 on the
+    // linear fake; lat 10..20 is y 150..50.
+    const PlugIn_ViewPort vp = makeVp(15, 180);
+    tool->setCoverage(coverage(cg::CoverageKind::Single, {{170, 10, -170, 20}}));
+    const auto calls = gl(vp);
+    EXPECT_TRUE(contains(calls, {"loop", "v 0,150", "v 100,150", "v 100,50", "v 0,50", "end"}));
+    EXPECT_TRUE(contains(calls, {"loop", "v -3500,150", "v -3400,150", "v -3400,50", "v -3500,50", "end"}));
+    EXPECT_EQ(std::count(calls.begin(), calls.end(), "loop"), 2);
+    // None of the hatch vertices lies inside the box (x 0..100, y 50..150), and the open canvas around it has
+    // some.
+    int hatchVertices = 0;
+    const auto lines = std::find(calls.begin(), calls.end(), "lines");
+    ASSERT_NE(lines, calls.end());
+    for (auto it = lines + 1; it != calls.end() && *it != "end"; ++it) {
+        int x = 0, y = 0;
+        ASSERT_EQ(std::sscanf(it->c_str(), "v %d,%d", &x, &y), 2) << *it;
+        EXPECT_FALSE(x > 0 && x < 100 && y > 50 && y < 150) << *it;
+        ++hatchVertices;
+    }
+    EXPECT_GT(hatchVertices, 20);
+    const std::string s = svg(vp);
+    EXPECT_NE(s.find("poly 0,150 100,150 100,50 0,50\n"), std::string::npos) << s;
+    EXPECT_NE(s.find("poly -3500,150 -3400,150 -3400,50 -3500,50\n"), std::string::npos) << s;
+}
+
+TEST_F(AreaToolTest, ALatitudeBeyond85IsDrawnAt85BecauseThePoleHasNoPixel) {
+    // lat +-85 at 10 pixels per degree from lat 50: y = 100 - 350 = -250 and 100 + 1350 = 1450.
+    tool->setCoverage(coverage(cg::CoverageKind::Multi, {{9, -89, 11, 89}}));
+    EXPECT_TRUE(
+        contains(gl(smallVp()), {"loop", "v 90,1450", "v 110,1450", "v 110,-250", "v 90,-250", "end"}));
+    EXPECT_NE(svg(smallVp()).find("poly 90,1450 110,1450 110,-250 90,-250\n"), std::string::npos);
+}
+
+TEST_F(AreaToolTest, ClearingTheCoverageDrawsNothingAgainAndEveryChangeRefreshesEveryCanvas) {
+    ocpn_fake::refreshed.clear();
+    tool->setCoverage(coverage(cg::CoverageKind::Single, {kCentreBox}));
+    EXPECT_EQ(ocpn_fake::refreshed, (std::vector<wxWindow*>{kCanvas0, kCanvas1}));
+    EXPECT_FALSE(gl(smallVp()).empty());
+    ocpn_fake::refreshed.clear();
+    tool->setCoverage(std::nullopt);
+    EXPECT_EQ(ocpn_fake::refreshed, (std::vector<wxWindow*>{kCanvas0, kCanvas1}));
+    EXPECT_TRUE(gl(smallVp()).empty());
+    EXPECT_TRUE(svg(smallVp()).empty());
 }
 
 } // namespace
