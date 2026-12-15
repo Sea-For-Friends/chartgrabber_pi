@@ -8,6 +8,7 @@
 #include <charconv>
 #include <fstream>
 #include <iterator>
+#include <utility>
 
 namespace cg {
 
@@ -116,6 +117,77 @@ SourceDescriptions descriptionsFrom(const ConfFile& f, std::vector<std::string>&
             problems.push_back(at("no text", r.line));
         } else if (!out.emplace(upperAscii(r.fields[0]), r.fields[1]).second) {
             problems.push_back(at("repeated GUID", r.line));
+        }
+    }
+    return out;
+}
+
+namespace {
+
+bool parseCoverageKind(std::string_view s, CoverageKind& k) {
+    static constexpr std::pair<std::string_view, CoverageKind> kKinds[] = {
+        {"single", CoverageKind::Single}, {"multi", CoverageKind::Multi},
+        {"patchy", CoverageKind::Patchy}, {"coastal-strip", CoverageKind::CoastalStrip},
+        {"global", CoverageKind::Global},
+    };
+    for (const auto& e : kKinds)
+        if (e.first == s) {
+            k = e.second;
+            return true;
+        }
+    return false;
+}
+
+bool parseDegrees(const std::string& v, double& out) {
+    const auto r = std::from_chars(v.data(), v.data() + v.size(), out);
+    return !v.empty() && r.ec == std::errc() && r.ptr == v.data() + v.size();
+}
+
+} // namespace
+
+SourceBounds boundsFrom(const ConfFile& f, std::vector<std::string>& problems) {
+    SourceBounds out;
+    if (f.format > 1) {
+        std::string m = "format ";
+        m += std::to_string(f.format);
+        m += " is newer than 1: read as format 1";
+        problems.push_back(std::move(m));
+    } else if (f.format < 0)
+        problems.push_back("bad format line: read as format 1");
+    for (const ConfRow& r : f.rows) {
+        CoverageKind kind{};
+        if (!looksLikeGuid(r.fields[0])) {
+            problems.push_back(at("not a GUID", r.line));
+            continue;
+        }
+        if (r.fields.size() < 2 || !parseCoverageKind(r.fields[1], kind)) {
+            problems.push_back(at("unknown kind", r.line));
+            continue;
+        }
+        BBox b;
+        if (kind != CoverageKind::Global) {
+            if (r.fields.size() < 6 || !parseDegrees(r.fields[2], b.west) ||
+                !parseDegrees(r.fields[3], b.south) || !parseDegrees(r.fields[4], b.east) ||
+                !parseDegrees(r.fields[5], b.north)) {
+                problems.push_back(at("no box", r.line));
+                continue;
+            }
+            if (b.west < -180 || b.west > 180 || b.east < -180 || b.east > 180 || b.south < -90 ||
+                b.north > 90 || b.south > b.north) {
+                problems.push_back(at("box out of range", r.line));
+                continue;
+            }
+        }
+        const auto [it, added] = out.try_emplace(upperAscii(r.fields[0]));
+        SourceCoverage& c = it->second;
+        if (!added && c.kind != kind) {
+            problems.push_back(at("kind differs from the first row of the GUID", r.line));
+        } else if (!added && (kind == CoverageKind::Single || kind == CoverageKind::Global)) {
+            problems.push_back(at("repeated GUID", r.line));
+        } else {
+            c.kind = kind;
+            if (kind != CoverageKind::Global)
+                c.boxes.push_back(b);
         }
     }
     return out;

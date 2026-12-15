@@ -3,6 +3,8 @@
 // favourite-sources.conf). They live beside the bundled sources folder, never inside it.
 #pragma once
 
+#include "types.h"
+
 #include <map>
 #include <string>
 #include <string_view>
@@ -37,6 +39,25 @@ using SourceDescriptions = std::map<std::string, std::string>; // key: GUID, ASC
 // GUID or field 2 is missing or empty: skipped, one problem "line N: <reason>". A repeated GUID: the first
 // wins, the repeat is a problem.
 SourceDescriptions descriptionsFrom(const ConfFile& f, std::vector<std::string>& problems);
+
+// Where a source has data, from source-bounds.conf. Rows:
+// <GUID><TAB><kind><TAB>west<TAB>south<TAB>east<TAB>north in degrees; a multi-region source has one row per
+// region. Kinds: single (one box), multi (several boxes), patchy (data scattered inside the box),
+// coastal-strip (data only along the coast inside the box), global (no box needed; any box given is ignored).
+// A box with west > east crosses the 180th meridian. Columns after the north value are ignored. The boxes are
+// drawn on a chart-like preview only; a GUID that is not in the file has no coverage drawn.
+enum class CoverageKind { Single, Multi, Patchy, CoastalStrip, Global };
+struct SourceCoverage {
+    CoverageKind kind = CoverageKind::Single;
+    std::vector<BBox> boxes; // empty for Global
+};
+using SourceBounds = std::map<std::string, SourceCoverage>; // key: GUID, ASCII upper-cased
+
+// Format 0 or 1: read; another format: still read with one problem line. A bad row (not a GUID, unknown
+// kind, a box that is missing, not numeric or out of range, south above north) is skipped with one problem
+// "line N: <reason>". A row whose kind differs from the first row of its GUID is skipped; a second row for a
+// single or global source is skipped.
+SourceBounds boundsFrom(const ConfFile& f, std::vector<std::string>& problems);
 
 // The default Chart / Weather on top lists and the seamark layer; the same
 // format can be a user file later. Rows: <role><TAB><GUID>[<TAB>name, ignored]; roles chart, weather,
