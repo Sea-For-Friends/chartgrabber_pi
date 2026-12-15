@@ -141,4 +141,19 @@ if(CG_GUI_TEST_SOURCES)
     endif()
     gtest_discover_tests(cg_gui_tests DISCOVERY_TIMEOUT 60
         PROPERTIES LABELS gui)
+    # The tests that size the dialog for an 800 x 480 screen run a second time with a font wider than the usual
+    # one (GNOME and KDE systems use Adwaita Sans 11 or similar; Adwaita Sans is not on every machine, DejaVu Sans is).
+    # Without the large font the dialog was 17 pixels too wide and these tests failed only on such systems.
+    set(CG_GUI_LARGE_FONT "DejaVu Sans 10.5" CACHE STRING "GTK font of the large-font variant of the fit tests")
+    if(NOT APPLE AND CG_GUI_LARGE_FONT)
+        set(CG_FIT_TESTS
+            "*TheLargestPage*Eight*:*FitScreen*:*NonTouchCap*:*TheSizeFollows*:*TheNavigationNote*"
+            ":WidthTest.*:BarsTest.TouchButtons*:TouchFitTest.*Eight*:TouchFitTest.TheLongestPage*"
+            ":TouchFitTest.AfterAJob*:TouchFitTest.AnExpanded*:TouchFitTest.ThePageWith*"
+            ":PanelWeatherTouchTest.TheLongestCredit*:DownloadTest.InTouchMode*")
+        string(REPLACE ";" "" CG_FIT_TESTS "${CG_FIT_TESTS}")
+        gtest_discover_tests(cg_gui_tests DISCOVERY_TIMEOUT 60 TEST_SUFFIX " [large font]"
+            TEST_FILTER "${CG_FIT_TESTS}"
+            PROPERTIES LABELS "gui;gui-large-font" ENVIRONMENT "CG_GTK_FONT=${CG_GUI_LARGE_FONT}")
+    endif()
 endif()

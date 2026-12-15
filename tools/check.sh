@@ -8,6 +8,8 @@
 #   Window tests run on a private Xvfb each (tools/xvfb_test.sh, the TEST_LAUNCHER of cg_gui_tests; package
 #   xorg-server-xvfb), in parallel under ctest -j, never on the live desktop (a window test must not open a window on
 #   the user's screen). Without Xvfb the gate FAILS; so it does when a window test is skipped (a skip is not a pass).
+#   The tests that size the dialog also run with a larger GTK font (label gui-large-font, CG_GTK_FONT in
+#   tools/xvfb_test.sh).
 #   The last line before "check.sh: OK" is "check.sh: window tests: xvfb run=<n> skipped=0".
 set -euo pipefail
 # The whole gate (also the build-time gtest_discover_tests run of cg_gui_tests) never sees the live desktop; each window
