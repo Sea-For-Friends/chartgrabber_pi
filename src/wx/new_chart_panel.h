@@ -107,6 +107,9 @@ private:
     //
     void loadDescriptions();
     void loadBounds();
+    // The coverage of the chosen source: its note on the page, and (while the area is outlined on the chart)
+    // its edge line and hatch there. No bounds row, or a global source: nothing.
+    void updateCoverage();
     void loadFavourites();
     bool inChartList(std::string_view guid) const;
     void fillSources();                       // the chart choice from sources_ after an exit-0 run
@@ -166,6 +169,7 @@ private:
     cg::SourceDescriptions descriptions_; // source-descriptions.conf beside the bundled sources
     cg::SourceBounds bounds_;             // source-bounds.conf beside the bundled sources, read once
     bool boundsLoaded_ = false;
+    bool outlineShown_ = false;             // the last outlineArea(show): the page is the one on top
     cg::FavouriteSources favourites_;       // favourite-sources.conf beside the bundled sources
     std::vector<cg::SourceRecord> sources_; // CLI order; kept for the earlier SourcesDialog
     std::string lastError_;
@@ -240,6 +244,7 @@ private:
     wxStaticText* folder_ = nullptr;
     wxButton* chooseFolder_ = nullptr;
     wxStaticText* estimate_ = nullptr;
+    wxStaticText* coverageNote_ = nullptr;
     wxButton* preferences_ = nullptr;
     wxTextCtrl* name_ = nullptr;
     wxStaticText* status_ = nullptr;

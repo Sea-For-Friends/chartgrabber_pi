@@ -6,7 +6,9 @@
 // OCPN_GetDisplayContentScaleFactor().
 #pragma once
 
+#include "coverage_draw.h"
 #include "geo_math.h"
+#include "plugin_conf.h"
 #include "types.h"
 
 #include <wx/colour.h>
@@ -19,6 +21,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <vector>
 
 #include <ocpn_plugin.h>
 
@@ -45,6 +48,9 @@ public:
     bool onMouse(wxMouseEvent& event); // true = consumed
 
     void setShownArea(std::optional<cg::BBox> box);
+    // The coverage of the chosen source, drawn with the outline: the edge line of every box, and in OpenGL
+    // the hatch outside the box of a single-box source. nullopt: nothing.
+    void setCoverage(std::optional<cg::SourceCoverage> coverage);
     void drawDC(wxDC& dc, PlugIn_ViewPort& vp) const;
     void drawGL(PlugIn_ViewPort& vp) const;
 
@@ -56,11 +62,15 @@ public:
     // Called from onMouse when the second tap / the drag gives an AreaError, after the first corner was
     // cleared and the canvases refreshed; the tool stays in drawing mode. Empty: nothing.
     std::function<void(cg::AreaError)> onAreaError;
+    // Colours of the coverage edge line and hatch now (Look::coverageEdge / coverageHatch); empty: day greys.
+    std::function<wxColour()> coverageEdge, coverageHatch;
 
 private:
     static constexpr int kTapPx = 5;     // a move of fewer pixels is a tap
     static constexpr int kCrossArm = 8;  // half length of the first-corner cross, px
     static constexpr int kLineWidth = 2; // px
+    static constexpr double kHatchSpacingPx = 10;
+    static constexpr unsigned char kHatchAlpha = 115; // 45 %
 
     void finish(std::optional<cg::BBox> box);
     void refreshAll() const;
@@ -71,12 +81,21 @@ private:
         std::optional<std::array<wxPoint, 4>> cross; // two segments: p0-p1, p2-p3
     };
     Shapes shapes(PlugIn_ViewPort& vp) const;
+    // Coverage in pixels of one canvas: the edge polygon of every box (split at the 180th meridian), and
+    // the rectangles to leave out of the hatch (single-box sources only).
+    struct CoveragePx {
+        std::vector<std::array<wxPoint, 4>> edges;
+        std::vector<cg::PixRect> holes;
+        bool hatch = false;
+    };
+    CoveragePx coveragePx(PlugIn_ViewPort& vp) const;
 
     std::function<wxColour()> outline_;
     std::function<bool()> touch_;
     std::function<void(std::optional<cg::BBox>)> done_;
     std::map<int, PlugIn_ViewPort> viewports_;
-    std::optional<cg::BBox> shown_;   // outline kept after a drawing / set by the New chart page
+    std::optional<cg::BBox> shown_; // outline kept after a drawing / set by the New chart page
+    std::optional<cg::SourceCoverage> coverage_;
     std::optional<cg::BBox> live_;    // outline while dragging
     std::optional<cg::LatLon> first_; // first tap corner (cross)
     bool drawing_ = false;
