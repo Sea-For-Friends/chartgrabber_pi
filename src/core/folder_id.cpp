@@ -11,7 +11,15 @@
 #include <windows.h>
 #else
 #include <sys/stat.h>
+#if defined(__APPLE__)
+#include <sys/mount.h>
+#include <sys/param.h>
+#else
+#include <mntent.h>
 #endif
+#endif
+
+#include <cstring>
 
 namespace cg {
 
@@ -52,8 +60,75 @@ std::optional<FolderId> folderId(const std::string& utf8Dir) {
 }
 #endif
 
+#ifdef _WIN32
+bool isRemotePath(const std::string& utf8Dir) {
+    std::string p = utf8Dir;
+    for (char& ch : p)
+        if (ch == '/')
+            ch = '\\';
+    if (p.rfind("\\\\?\\UNC\\", 0) == 0)
+        return true;
+    if (p.rfind("\\\\?\\", 0) == 0)
+        p.erase(0, 4);
+    else if (p.rfind("\\\\", 0) == 0)
+        return true; // \\server\share
+    if (p.size() < 2 || p[1] != ':' || !((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')))
+        return false;
+    const wchar_t root[4] = {static_cast<wchar_t>(p[0]), L':', L'\\', L'\0'};
+    return GetDriveTypeW(root) == DRIVE_REMOTE;
+}
+#else
+namespace {
+bool isNetworkFs(const char* type) {
+    static const char* const kTypes[] = {"nfs",         "nfs4",      "cifs",   "smb3", "smbfs", "afpfs",
+                                         "webdav",      "9p",        "ceph",   "afs",  "davfs", "fuse.sshfs",
+                                         "fuse.rclone", "glusterfs", "lustre", "ncpfs"};
+    for (const char* t : kTypes)
+        if (std::strcmp(type, t) == 0)
+            return true;
+    return false;
+}
+
+bool under(const std::string& path, const char* mount) {
+    const std::size_t n = std::strlen(mount);
+    if (path.compare(0, n, mount) != 0)
+        return false;
+    return n == 0 || mount[n - 1] == '/' || path.size() == n || path[n] == '/';
+}
+} // namespace
+
+bool isRemotePath(const std::string& utf8Dir) {
+    if (utf8Dir.empty() || utf8Dir[0] != '/')
+        return false;
+    // The longest mount point that holds the path decides; its type says whether it is a share.
+    std::size_t bestLen = 0;
+    bool remote = false;
+    const auto consider = [&](const char* mount, const char* type) {
+        const std::size_t n = std::strlen(mount);
+        if (n >= bestLen && under(utf8Dir, mount)) {
+            bestLen = n;
+            remote = isNetworkFs(type);
+        }
+    };
+#if defined(__APPLE__)
+    struct statfs* fs = nullptr;
+    const int count = getmntinfo(&fs, MNT_NOWAIT); // the cached table, no call to the mounts
+    for (int i = 0; i < count; ++i)
+        consider(fs[i].f_mntonname, fs[i].f_fstypename);
+#else
+    FILE* f = setmntent("/proc/self/mounts", "r");
+    if (!f)
+        return false;
+    while (const struct mntent* m = getmntent(f))
+        consider(m->mnt_dir, m->mnt_type);
+    endmntent(f);
+#endif
+    return remote;
+}
+#endif
+
 std::optional<std::size_t> findListedDir(const std::vector<std::string>& listed, const std::string& dir,
-                                         const FolderIdFn& idOf, Os os) {
+                                         const FolderIdFn& idOf, Os os, const RemoteFn& isRemote) {
     if (dir.empty())
         return std::nullopt;
     for (std::size_t i = 0; i < listed.size(); ++i) {
@@ -63,8 +138,11 @@ std::optional<std::size_t> findListedDir(const std::vector<std::string>& listed,
     const std::optional<FolderId> want = idOf(dir);
     if (!want)
         return std::nullopt;
+    const bool dirRemote = isRemote && isRemote(dir);
     for (std::size_t i = 0; i < listed.size(); ++i) {
-        if (!listed[i].empty() && idOf(listed[i]) == want)
+        if (listed[i].empty() || (!dirRemote && isRemote && isRemote(listed[i])))
+            continue;
+        if (idOf(listed[i]) == want)
             return i;
     }
     return std::nullopt;

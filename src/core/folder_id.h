@@ -27,10 +27,19 @@ std::optional<FolderId> folderId(const std::string& utf8Dir);
 
 using FolderIdFn = std::function<std::optional<FolderId>(const std::string&)>;
 
+// True when `utf8Dir` lies on a network share (a UNC name, a remote drive, a mount of a network file
+// system). It reads only the local mount table / drive type, never the share itself, so it cannot stall.
+// A relative name, or a path that reaches a share only through a link, counts as local.
+bool isRemotePath(const std::string& utf8Dir);
+
+using RemoteFn = std::function<bool(const std::string&)>;
+
 // The index of the first entry of `listed` equal to `dir` as text (sameDir), else, only then, of the first
 // entry with the identity of `dir`. idOf(dir) is asked first and once; when it gives nullopt no entry is
-// asked. An empty entry never matches. No file-system call is made when a text is equal.
+// asked. An empty entry never matches. No file-system call is made when a text is equal. An entry on a
+// network share is not asked (a dead share would stall the caller) unless `dir` is on a share too.
 std::optional<std::size_t> findListedDir(const std::vector<std::string>& listed, const std::string& dir,
-                                         const FolderIdFn& idOf, Os os = kHostOs);
+                                         const FolderIdFn& idOf, Os os = kHostOs,
+                                         const RemoteFn& isRemote = isRemotePath);
 
 } // namespace cg
