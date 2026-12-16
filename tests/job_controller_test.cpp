@@ -4196,9 +4196,10 @@ TEST_F(RescanTest, P0296ADestroyedProgressDialogEndsTheHoldAtTheNextPoll) {
     auto* dlg = new wxGenericProgressDialog("Update", "Updating charts", 100, canvas_);
     jc().requestRescan();
     EXPECT_TRUE(ocpn_fake::updates.empty());
-    dlg->Destroy();
-    wxTheApp->ProcessPendingEvents(); // the deferred destruction
-    runFor(50);
+    dlg->Destroy(); // deferred: the dialog stays shown until the idle pass deletes it
+    // Run the deletion here instead of waiting for an idle pass: on a slow emulated machine the idle
+    // pass can come later than any fixed wait.
+    wxTheApp->ProcessIdle();
     fireRescanTimer();
     EXPECT_EQ(ocpn_fake::updates.size(), 1u);
 }
