@@ -658,11 +658,11 @@ void NewChartPanel::readRoutes() {
             continue;
         RouteInfo info{guid, r->m_NameString.empty() ? unnamedRouteText(guid) : r->m_NameString, {}};
         if (r->pWaypointList) {
-            for (auto* node = r->pWaypointList->GetFirst(); node; node = node->GetNext()) {
-                info.points.push_back({node->GetData()->m_lat, node->GetData()->m_lon});
+            for (auto node = r->pWaypointList->GetFirst(); node; node = node->GetNext()) {
                 auto* wp = node->GetData();
+                info.points.push_back({wp->m_lat, wp->m_lon});
                 if (wp->m_HyperlinkList) { // 5.10.2 PlugInFromRoutePoint news the list and each link
-                    for (auto* link = wp->m_HyperlinkList->GetFirst(); link; link = link->GetNext())
+                    for (auto link = wp->m_HyperlinkList->GetFirst(); link; link = link->GetNext())
                         delete link->GetData();
                     delete wp->m_HyperlinkList;
                 }

@@ -224,7 +224,7 @@ TEST_F(PluginToolTest, TheStripsPreferencesOpensOneModelessSettingsWindowThatDeI
     wxTheApp->ProcessPendingEvents();
     EXPECT_EQ(SettingsDialog::shown(), dlg);
     int windows = 0;
-    for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+    for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
         windows += dynamic_cast<SettingsDialog*>(n->GetData()) ? 1 : 0;
     EXPECT_EQ(windows, 1) << "no second window";
     wxWeakRef<SettingsDialog> ref(dlg);
@@ -284,7 +284,7 @@ TEST_F(PluginToolTest, TheStripsSettingsOkMakesTheOpenPageReadItsSourcesAgain) {
     std::ofstream(store.jobsDir() + "/" + r.id + "/job.ini") << "[Job]\n";
     pi_->OnToolbarToolCallback(7);
     MainDialog* main = nullptr;
-    for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+    for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
         if (auto* m = dynamic_cast<MainDialog*>(n->GetData()))
             main = m;
     ASSERT_NE(main, nullptr);
@@ -330,7 +330,7 @@ TEST_F(PluginToolTest, TheStripsSettingsOkMakesTheOpenPageReadItsSourcesAgain) {
         }
         // the idle delete of the Settings window (shown() is false already after the Hide)
         EXPECT_TRUE(runUntil([] {
-            for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+            for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
                 if (dynamic_cast<SettingsDialog*>(n->GetData()))
                     return false;
             return true;
@@ -620,7 +620,7 @@ TEST_F(PluginToolTest, TheCoverageEdgeOnTheChartFollowsTheColourScheme) {
     store.saveSettings(s);
     pi_->OnToolbarToolCallback(7);
     MainDialog* main = nullptr;
-    for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+    for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
         if (auto* m = dynamic_cast<MainDialog*>(n->GetData()))
             main = m;
     ASSERT_NE(main, nullptr);
