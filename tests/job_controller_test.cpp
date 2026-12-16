@@ -3172,6 +3172,33 @@ TEST_F(SwapTest, P0336SweepsThatDoNotFollowAnUpdateDoNotCountTowardTheBound) {
     jc().staleTimer_.Stop();
 }
 
+TEST_F(SwapTest, P0336ShortRepollsWhileOpenCpnIsBusyDoNotUseUpTheBound) {
+    auto held = weatherChart("20261215-100300", "H.mbtiles");
+    spit(planned("H (2).mbtiles"), "stale");
+    held.stale = staleOf({planned("H (2).mbtiles")});
+    store_->saveChart(held);
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    staleDropAllowed() = true;
+    jc().cleanupStaleAtStart();
+    jc().calling_ = true; // OpenCPN is busy: the drop waits and the tick re-arms itself
+    wxTimerEvent ev(jc().staleTimer_);
+    for (int i = 0; i < 12; ++i) {
+        jc().staleTimer_.Stop();
+        jc().onStaleTimer(ev);
+        ASSERT_TRUE(jc().staleTimer_.IsRunning()) << "tick " << i;
+    }
+    EXPECT_EQ(jc().staleTimer_.GetInterval(), cg::RescanThrottle::kOptionsPollMs);
+    EXPECT_EQ(stalePaths(chart(held.id)), stalePaths(held)) << "the entry is kept";
+    EXPECT_TRUE(jc().staleKnown_);
+    jc().calling_ = false;
+    ocpn_fake::onRemove = [&] { makeWritable(); };
+    jc().onStaleTimer(ev);
+    EXPECT_FALSE(fs::exists(planned("H (2).mbtiles"))) << "dropped and removed once OpenCPN is idle";
+    EXPECT_TRUE(chart(held.id).stale.empty());
+    jc().staleTimer_.Stop();
+}
+
 TEST_F(SwapTest, P0336AnOrphanStaleFileThatCannotBeRemovedIsGivenUpAfterSixSweeps) {
     spit(planned("Orphan.mbtiles"), "stale");
     store_->setOrphanStale(staleOf({planned("Orphan.mbtiles")}));

@@ -410,10 +410,12 @@ void JobController::onStaleTimer(wxTimerEvent&) {
         if (closing_)
             return;
         dropHeld_ = false;
+        const bool poll = optionsPoll_; // the 2 s re-poll while OpenCPN is busy is not a retry of the file
+        optionsPoll_ = false;
         bool dropped =
             false; // this tick removed a file: OpenCPN's list must be rescanned even after a job rescan
         if (staleKnown_) {
-            dropped = sweepStale(true);
+            dropped = sweepStale(!poll);
             if (staleDropAllowed() && staleLeft_) { // 5.10 / 5.12: what is left is dropped from the list
                 for (cg::ChartRecord r : config_.loadCharts()) {
                     if (r.stale.empty() || (busy() && r.id == record_.id))
@@ -438,8 +440,10 @@ void JobController::onStaleTimer(wxTimerEvent&) {
         const bool freed = dropped || rescanLeft_;
         if (dropped)
             staleRemoved_ = true;
-        if (dropHeld_)
+        if (dropHeld_) {
+            optionsPoll_ = true;
             staleTimer_.StartOnce(cg::RescanThrottle::kOptionsPollMs);
+        }
         // 5.14+: a file still held can only go in the window of a list update: one more update per swap or
         // start
         const bool extra = staleLeft_ && !staleDropAllowed() && !extraUpdateDone_;
