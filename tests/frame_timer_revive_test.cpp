@@ -14,6 +14,7 @@
 #include <wx/panel.h>
 #include <wx/timer.h>
 #include <wx/utils.h>
+#include <wx/version.h>
 
 #include <algorithm>
 #include <chrono>
@@ -87,7 +88,15 @@ protected:
     std::vector<int> restartedLinesSeen_; // "frame timer restarted" lines in the log when the handler ran
 };
 
-// Three posts 5 s apart, each one timer event with id 6002 (FRAME_TIMER_1) and type wxEVT_TIMER that runs
+// OpenCPN's FRAME_TIMER_1 is wxID_HIGHEST + 3 of the wx it is built with: wxID_HIGHEST is 5999 up to wx 3.2
+// and 6000 from wx 3.3 on; the plugin is built with the same wx as OpenCPN.
+#if wxCHECK_VERSION(3, 3, 0)
+constexpr int kFrameTimer1 = 6003;
+#else
+constexpr int kFrameTimer1 = 6002;
+#endif
+
+// Three posts 5 s apart, each one timer event with OpenCPN's FRAME_TIMER_1 id and type wxEVT_TIMER that runs
 // from the queue after the post returned (the log line comes after the queueing), then one give-up line, no
 // fourth.
 TEST_F(FrameTimerReviveTest, NoHeartbeatQueuesThreeTimerEventsThenGivesUp) {
@@ -96,7 +105,7 @@ TEST_F(FrameTimerReviveTest, NoHeartbeatQueuesThreeTimerEventsThenGivesUp) {
     wxTheApp->ProcessPendingEvents();
     EXPECT_TRUE(ids_.empty());
     ASSERT_TRUE(pumpUntil([&] { return ids_.size() == 1; }, 7000));
-    EXPECT_EQ(ids_[0], 6002);
+    EXPECT_EQ(ids_[0], kFrameTimer1);
     EXPECT_EQ(types_[0], wxEVT_TIMER);
     // queued: the handler ran after post() wrote its line; a direct call would have run it before
     EXPECT_EQ(restartedLinesSeen_[0], 1);
@@ -108,7 +117,7 @@ TEST_F(FrameTimerReviveTest, NoHeartbeatQueuesThreeTimerEventsThenGivesUp) {
     EXPECT_EQ(count("frame timer restarted"), 3);
     EXPECT_EQ(count("frame timer did not restart"), 1);
     for (int id : ids_)
-        EXPECT_EQ(id, 6002);
+        EXPECT_EQ(id, kFrameTimer1);
 }
 
 TEST_F(FrameTimerReviveTest, AHeartbeatBeforeTheCheckMeansNoPost) {

@@ -164,7 +164,7 @@ protected:
             timer.Stop();
             if (before)
                 before();
-            if (dlg_->IsModal()) // `before` may have closed it (Escape)
+            if (dlg_->IsShown()) // `before` may have closed it (Escape)
                 click(dlg_->FindWindow(id));
         });
         timer.Start(30, wxTIMER_ONE_SHOT);
@@ -317,7 +317,9 @@ TEST_F(SettingsPage, CancelAndEscapeStoreNothing) {
                 key.m_keyCode = WXK_ESCAPE;
                 key.SetEventObject(dlg_.get());
                 dlg_->GetEventHandler()->ProcessEvent(key);
-                EXPECT_FALSE(dlg_->IsModal()) << "Escape closes the dialog by itself";
+                // Hidden, not IsModal(): with wxGTK 3.4 IsModal() stays true until the modal loop has
+                // returned, after this handler.
+                EXPECT_FALSE(dlg_->IsShown()) << "Escape closes the dialog by itself";
             }
         });
         EXPECT_EQ(rc, wxID_CANCEL);
