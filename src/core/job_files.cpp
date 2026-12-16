@@ -723,6 +723,25 @@ StaleSweep removeStale(const std::vector<StaleFile>& stale,
     return out;
 }
 
+void boundStaleAttempts(std::vector<StaleFile>& left, const std::map<std::string, int>& before,
+                        std::map<std::string, int>& after, int maxAttempts,
+                        std::vector<std::string>& dropped) {
+    std::vector<StaleFile> kept;
+    for (StaleFile& f : left) {
+        int n = 1;
+        if (const auto at = before.find(f.path); at != before.end()) {
+            n = at->second + 1;
+        }
+        if (n >= maxAttempts) {
+            dropped.push_back(f.path);
+            continue;
+        }
+        after[f.path] = n;
+        kept.push_back(std::move(f));
+    }
+    left = std::move(kept);
+}
+
 namespace {
 // The integer after `"key"` ws ':' ws; nullopt when the quoted key or its digits are missing.
 std::optional<int> intAfterKey(std::string_view text, std::string_view key) {

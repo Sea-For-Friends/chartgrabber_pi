@@ -103,7 +103,7 @@ private:
     void onRescanTimer(wxTimerEvent&);
     void doRescan();
     std::vector<cg::StaleFile> dropStale(std::vector<cg::StaleFile> stale);
-    bool sweepStale();
+    bool sweepStale(bool countFailures = false);
     bool isPending(const std::string& path) const;
     void swapOutputs(const std::string& iniPath, bool overwrite);
     void abandonSwap();
@@ -141,6 +141,7 @@ private:
     std::vector<std::string> rescanDirs_; // folders of written files for the next update
     bool holdLogged_ = false;             // "held" is logged once per hold
     bool calling_ = false;                // the plugin's own chart-list call runs (timers may fire inside it)
+    bool optionsPoll_ = false;            // the pending stale tick is the short re-poll, not the timed retry
     bool dropHeld_ = false;               // a stale drop of this tick waited for OpenCPN to be idle
     bool rescanLeft_ = false;             // an update was left at the last shutdown: the stale tick makes it
     bool staleRemoved_ = false;           // a stale file was removed at start or by the timer
@@ -149,9 +150,10 @@ private:
         newModelRun_; // the picture at start; the run's model run
     // Written folder -> the listed name it was found under by directory identity (for the session).
     std::map<std::string, std::string> sameFolder_;
-    bool staleKnown_ = false;      // a record has stale files (a swap, or the records at start)
-    bool staleLeft_ = false;       // the last sweep left a stale entry
-    bool extraUpdateDone_ = false; // the one extra update for a file still held (5.14+) was made
+    bool staleKnown_ = false;               // a record has stale files (a swap, or the records at start)
+    std::map<std::string, int> staleFails_; // failed removals per stale path (this session)
+    bool staleLeft_ = false;                // the last sweep left a stale entry
+    bool extraUpdateDone_ = false;          // the one extra update for a file still held (5.14+) was made
     // The files of this run's chart whose job.ini names another file: the old paths and the names the run
     // writes (also in the record's stale list until the run is Done); both empty = no swap.
     std::vector<std::string> swapFrom_, swapTo_;

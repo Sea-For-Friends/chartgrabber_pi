@@ -197,7 +197,7 @@ std::vector<cg::StaleFile> JobController::dropStale(std::vector<cg::StaleFile> s
 // Removes what the stale lists name: never a path a record's files holds, never a file that is not what
 // it was when it was left. True when a file is gone from the disk now. The running job's own pending names
 // are left alone. Only when a stale file is known (a swap, or a record at plugin start).
-bool JobController::sweepStale() {
+bool JobController::sweepStale(bool countFailures) {
     if (!staleKnown_)
         return false;
     std::vector<cg::ChartRecord> charts = config_.loadCharts();
@@ -210,6 +210,19 @@ bool JobController::sweepStale() {
             used.insert(cg::pathKey(f));
     bool removed = false, pendingLeft = false;
     staleLeft_ = false;
+    std::map<std::string, int> fails; // the counts of this sweep; paths no longer left are forgotten
+    std::vector<std::string> given;   // paths given up: the file stays, the entry goes
+    // Only a sweep after a chart list update and the timed retry count toward the bound; the others keep the
+    // counts as they are.
+    auto bound = [&](std::vector<cg::StaleFile>& left) {
+        if (countFailures) {
+            cg::boundStaleAttempts(left, staleFails_, fails, cg::kStaleMaxAttempts, given);
+            return;
+        }
+        for (const cg::StaleFile& f : left)
+            if (const auto at = staleFails_.find(f.path); at != staleFails_.end())
+                fails[f.path] = at->second;
+    };
     for (cg::ChartRecord& r : charts) {
         if (r.stale.empty())
             continue;
@@ -217,8 +230,9 @@ bool JobController::sweepStale() {
         std::vector<cg::StaleFile> keep, todo;
         for (const cg::StaleFile& e : r.stale)
             (mine && isPending(e.path) ? keep : todo).push_back(e);
-        const cg::StaleSweep sw = sweepList(todo, used);
+        cg::StaleSweep sw = sweepList(todo, used);
         removed = removed || sw.removed;
+        bound(sw.left);
         if (sw.left != todo) {
             keep.insert(keep.end(), sw.left.begin(), sw.left.end());
             r.stale = std::move(keep);
@@ -235,12 +249,18 @@ bool JobController::sweepStale() {
     // files of deleted charts that OpenCPN held: no record owns them
     const std::vector<cg::StaleFile> orphans = config_.orphanStale();
     if (!orphans.empty()) {
-        const cg::StaleSweep sw = sweepList(orphans, used);
+        cg::StaleSweep sw = sweepList(orphans, used);
         removed = removed || sw.removed;
+        bound(sw.left);
         if (sw.left != orphans)
             config_.setOrphanStale(sw.left);
         staleLeft_ = staleLeft_ || !sw.left.empty();
     }
+    staleFails_ = std::move(fails);
+    for (const std::string& path : given)
+        cg::logLine(wxString::Format(
+            "old chart file could not be removed and is left on the disk, delete it by hand: %s",
+            cg::fromUtf8(path)));
     staleKnown_ = staleLeft_ || pendingLeft;
     return removed;
 }
@@ -381,7 +401,7 @@ void JobController::doRescan() {
     calling_ = false;
     // after: on 5.14+ the files are closed and the new list is not finished yet; one more update drops the
     // missing ones
-    if (sweepStale())
+    if (sweepStale(true))
         requestRescan();
 }
 
@@ -390,10 +410,12 @@ void JobController::onStaleTimer(wxTimerEvent&) {
         if (closing_)
             return;
         dropHeld_ = false;
+        const bool poll = optionsPoll_; // the 2 s re-poll while OpenCPN is busy is not a retry of the file
+        optionsPoll_ = false;
         bool dropped =
             false; // this tick removed a file: OpenCPN's list must be rescanned even after a job rescan
         if (staleKnown_) {
-            dropped = sweepStale();
+            dropped = sweepStale(!poll);
             if (staleDropAllowed() && staleLeft_) { // 5.10 / 5.12: what is left is dropped from the list
                 for (cg::ChartRecord r : config_.loadCharts()) {
                     if (r.stale.empty() || (busy() && r.id == record_.id))
@@ -418,8 +440,10 @@ void JobController::onStaleTimer(wxTimerEvent&) {
         const bool freed = dropped || rescanLeft_;
         if (dropped)
             staleRemoved_ = true;
-        if (dropHeld_)
+        if (dropHeld_) {
+            optionsPoll_ = true;
             staleTimer_.StartOnce(cg::RescanThrottle::kOptionsPollMs);
+        }
         // 5.14+: a file still held can only go in the window of a list update: one more update per swap or
         // start
         const bool extra = staleLeft_ && !staleDropAllowed() && !extraUpdateDone_;

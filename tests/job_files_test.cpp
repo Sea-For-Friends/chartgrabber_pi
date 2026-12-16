@@ -873,6 +873,51 @@ TEST(RemoveStale, OnlyWhatIsStillWhatWasLeftAndNoRecordUsesGoes) {
     EXPECT_FALSE(none.removed) << "nothing is gone from the disk";
 }
 
+// boundStaleAttempts: each failed removal adds one to the path's count; the sixth failure gives the
+// entry up (erased from the list, path reported, file untouched); counts of paths not left are not carried.
+TEST(BoundStaleAttempts, CountsPerPathAndGivesUpAtTheBound) {
+    EXPECT_EQ(kStaleMaxAttempts, 6);
+    std::vector<StaleFile> left = {{"/c/new", 5, 10}, {"/c/old", 5, 10}, {"/c/last", 7, 3}};
+    const std::map<std::string, int> before = {{"/c/old", 2}, {"/c/last", 5}, {"/c/gone", 3}};
+    std::map<std::string, int> after;
+    std::vector<std::string> dropped;
+    boundStaleAttempts(left, before, after, 6, dropped);
+    EXPECT_EQ(left, (std::vector<StaleFile>{{"/c/new", 5, 10}, {"/c/old", 5, 10}}));
+    EXPECT_EQ(after, (std::map<std::string, int>{{"/c/new", 1}, {"/c/old", 3}}))
+        << "a path not left (gone) is forgotten; a dropped one is not counted";
+    EXPECT_EQ(dropped, (std::vector<std::string>{"/c/last"}));
+}
+
+TEST(BoundStaleAttempts, FiveFailuresKeepTheEntryTheSixthDropsIt) {
+    std::vector<StaleFile> entry = {{"/c/f", 1, 2}};
+    std::map<std::string, int> counts;
+    std::vector<std::string> dropped;
+    for (int sweep = 1; sweep <= 5; ++sweep) {
+        std::vector<StaleFile> left = entry;
+        std::map<std::string, int> after;
+        boundStaleAttempts(left, counts, after, kStaleMaxAttempts, dropped);
+        EXPECT_EQ(left, entry) << "sweep " << sweep;
+        counts = after;
+    }
+    EXPECT_TRUE(dropped.empty());
+    std::vector<StaleFile> left = entry;
+    std::map<std::string, int> after;
+    boundStaleAttempts(left, counts, after, kStaleMaxAttempts, dropped);
+    EXPECT_TRUE(left.empty());
+    EXPECT_TRUE(after.empty());
+    EXPECT_EQ(dropped, (std::vector<std::string>{"/c/f"}));
+}
+
+TEST(BoundStaleAttempts, NothingLeftChangesNothing) {
+    std::vector<StaleFile> left;
+    std::map<std::string, int> after;
+    std::vector<std::string> dropped;
+    boundStaleAttempts(left, {{"/c/x", 4}}, after, 6, dropped);
+    EXPECT_TRUE(left.empty());
+    EXPECT_TRUE(after.empty());
+    EXPECT_TRUE(dropped.empty());
+}
+
 // openCpnVersion. Hand-made input (OpenCPN cannot run in a unit test): the layout of wxJSONWriter
 // text as pluginmanager.cpp:2087-2091 fills it, indented, other keys before and after.
 TEST(OpenCpnVersion, ReadsBothIntegersOrNothing) {

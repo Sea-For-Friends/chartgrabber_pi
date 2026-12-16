@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -158,6 +159,15 @@ StaleSweep removeStale(const std::vector<StaleFile>& stale,
                        const std::function<bool(const std::string&)>& inUse,
                        const std::function<std::optional<StaleFile>(const std::string&)>& stat,
                        const std::function<bool(const std::string&)>& remove);
+
+// How many sweeps may fail to remove one stale file before it is given up.
+inline constexpr int kStaleMaxAttempts = 6;
+// Counts one failed removal for each entry of `left`: its count in `before` plus one is stored in
+// `after` (key: the path as given). An entry that reaches `maxAttempts` is erased from `left` and its path
+// is appended to `dropped`; the file stays on the disk.
+void boundStaleAttempts(std::vector<StaleFile>& left, const std::map<std::string, int>& before,
+                        std::map<std::string, int>& after, int maxAttempts,
+                        std::vector<std::string>& dropped);
 
 // OpenCPN's "OpenCPN Config" plugin message (5.10.2 pluginmanager.cpp:2084-2113, wxJSONWriter text):
 // the integers after "OpenCPN Version Major" and "OpenCPN Version Minor" (key in double quotes, optional

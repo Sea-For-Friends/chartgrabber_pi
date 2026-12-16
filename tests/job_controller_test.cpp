@@ -3099,6 +3099,122 @@ TEST_F(SwapTest, StartUpCleanupRemovesStaleFilesAndRescansOnceAfter120sUnlessAJo
     EXPECT_FALSE(jc().throttle_.pending()) << "the timer did not even ask for an update";
 }
 
+// ---- a stale file that stays held is given up after six failed sweeps; the file stays on the disk.
+TEST_F(SwapTest, P0336AStaleFileThatCannotBeRemovedIsGivenUpAfterSixSweepsAndNoUpdateFollows) {
+    auto held = weatherChart("20261215-100000", "H.mbtiles");
+    spit(planned("H (2).mbtiles"), "stale");
+    held.stale = staleOf({planned("H (2).mbtiles")});
+    store_->saveChart(held);
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    LogCollector log;
+    const std::string line =
+        "ChartGrabber: old chart file could not be removed and is left on the disk, delete it by hand: " +
+        planned("H (2).mbtiles");
+    jc().cleanupStaleAtStart(); // not counted
+    for (int sweep = 1; sweep <= 5; ++sweep) {
+        EXPECT_FALSE(jc().sweepStale(true));
+        EXPECT_EQ(stalePaths(chart(held.id)), stalePaths(held)) << "sweep " << sweep;
+        EXPECT_TRUE(jc().staleKnown_);
+    }
+    EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(), line), 0);
+    EXPECT_FALSE(jc().sweepStale(true)); // sweep 6
+    EXPECT_TRUE(fs::exists(planned("H (2).mbtiles"))) << "the file stays on the disk";
+    EXPECT_TRUE(chart(held.id).stale.empty());
+    EXPECT_EQ(chartIniText(held.id).find("Stale"), std::string::npos);
+    EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(), line), 1);
+    EXPECT_FALSE(jc().staleKnown_) << "no later sweep reads the chart records";
+    EXPECT_FALSE(jc().staleLeft_);
+    EXPECT_FALSE(jc().sweepStale(true));
+    EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(), line), 1) << "one line only";
+
+    // no extra chart-list update after the bound
+    ocpn_fake::updates.clear();
+    wxTimerEvent ev(jc().staleTimer_);
+    jc().onStaleTimer(ev);
+    EXPECT_TRUE(ocpn_fake::updates.empty());
+    jc().staleTimer_.Stop();
+}
+
+TEST_F(SwapTest, P0336AStaleFileReleasedBeforeTheBoundIsStillRemoved) {
+    auto held = weatherChart("20261215-100100", "H.mbtiles");
+    spit(planned("H (2).mbtiles"), "stale");
+    held.stale = staleOf({planned("H (2).mbtiles")});
+    store_->saveChart(held);
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    jc().cleanupStaleAtStart();
+    for (int sweep = 1; sweep <= 5; ++sweep)
+        EXPECT_FALSE(jc().sweepStale(true));
+    EXPECT_TRUE(fs::exists(planned("H (2).mbtiles")));
+    makeWritable(); // OpenCPN let go of it
+    EXPECT_TRUE(jc().sweepStale(true));
+    EXPECT_FALSE(fs::exists(planned("H (2).mbtiles")));
+    EXPECT_TRUE(chart(held.id).stale.empty());
+    EXPECT_FALSE(jc().staleKnown_);
+    jc().staleTimer_.Stop();
+}
+
+TEST_F(SwapTest, P0336SweepsThatDoNotFollowAnUpdateDoNotCountTowardTheBound) {
+    auto held = weatherChart("20261215-100200", "H.mbtiles");
+    spit(planned("H (2).mbtiles"), "stale");
+    held.stale = staleOf({planned("H (2).mbtiles")});
+    store_->saveChart(held);
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    jc().cleanupStaleAtStart();
+    for (int i = 0; i < 10; ++i)
+        EXPECT_FALSE(jc().sweepStale());
+    for (int sweep = 1; sweep <= 5; ++sweep)
+        EXPECT_FALSE(jc().sweepStale(true));
+    EXPECT_EQ(stalePaths(chart(held.id)), stalePaths(held)) << "five counted failures keep the entry";
+    EXPECT_FALSE(jc().sweepStale());
+    EXPECT_EQ(stalePaths(chart(held.id)), stalePaths(held)) << "an uncounted sweep keeps the count";
+    EXPECT_FALSE(jc().sweepStale(true));
+    EXPECT_TRUE(chart(held.id).stale.empty());
+    jc().staleTimer_.Stop();
+}
+
+TEST_F(SwapTest, P0336ShortRepollsWhileOpenCpnIsBusyDoNotUseUpTheBound) {
+    auto held = weatherChart("20261215-100300", "H.mbtiles");
+    spit(planned("H (2).mbtiles"), "stale");
+    held.stale = staleOf({planned("H (2).mbtiles")});
+    store_->saveChart(held);
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    staleDropAllowed() = true;
+    jc().cleanupStaleAtStart();
+    jc().calling_ = true; // OpenCPN is busy: the drop waits and the tick re-arms itself
+    wxTimerEvent ev(jc().staleTimer_);
+    for (int i = 0; i < 12; ++i) {
+        jc().staleTimer_.Stop();
+        jc().onStaleTimer(ev);
+        ASSERT_TRUE(jc().staleTimer_.IsRunning()) << "tick " << i;
+    }
+    EXPECT_EQ(jc().staleTimer_.GetInterval(), cg::RescanThrottle::kOptionsPollMs);
+    EXPECT_EQ(stalePaths(chart(held.id)), stalePaths(held)) << "the entry is kept";
+    EXPECT_TRUE(jc().staleKnown_);
+    jc().calling_ = false;
+    ocpn_fake::onRemove = [&] { makeWritable(); };
+    jc().onStaleTimer(ev);
+    EXPECT_FALSE(fs::exists(planned("H (2).mbtiles"))) << "dropped and removed once OpenCPN is idle";
+    EXPECT_TRUE(chart(held.id).stale.empty());
+    jc().staleTimer_.Stop();
+}
+
+TEST_F(SwapTest, P0336AnOrphanStaleFileThatCannotBeRemovedIsGivenUpAfterSixSweeps) {
+    spit(planned("Orphan.mbtiles"), "stale");
+    store_->setOrphanStale(staleOf({planned("Orphan.mbtiles")}));
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    jc().cleanupStaleAtStart();
+    for (int sweep = 1; sweep <= 5; ++sweep) {
+        EXPECT_FALSE(jc().sweepStale(true));
+        EXPECT_EQ(store_->orphanStale().size(), 1u) << "sweep " << sweep;
+    }
+    EXPECT_FALSE(jc().sweepStale(true));
+    EXPECT_TRUE(store_->orphanStale().empty());
+    EXPECT_TRUE(fs::exists(planned("Orphan.mbtiles")));
+    EXPECT_FALSE(jc().staleKnown_);
+    jc().staleTimer_.Stop();
+}
+
 // ---- a file OpenCPN 5.10-5.13 still lists after the rescan is dropped from its chart list, then
 // removed. The listed folder is spelled as OpenCPN lists it; the fake's onRemove releases the read-only
 // folder.
