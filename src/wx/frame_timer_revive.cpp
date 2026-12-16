@@ -70,7 +70,8 @@ void FrameTimerRevive::onCheck(wxTimerEvent&) {
 }
 
 // QueueEvent, never ProcessEvent: OpenCPN's handler runs later from the main loop, not in this call stack.
-// 6002 is FRAME_TIMER_1 (wxID_HIGHEST + 3) in OpenCPN 5.14 and 5.15; the version gate keeps it to those.
+// FRAME_TIMER_1 is wxID_HIGHEST + 3 in OpenCPN 5.14 and 5.15 (6002 with wx 3.2, 6003 from wx 3.3 on, the wx
+// both are built with); the version gate keeps it to those.
 bool FrameTimerRevive::post() {
     wxWindow* frame = wxTheApp ? wxTheApp->GetTopWindow() : nullptr;
     wxWindow* canvas = GetOCPNCanvasWindow();

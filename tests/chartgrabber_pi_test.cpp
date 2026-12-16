@@ -445,7 +445,9 @@ TEST_F(PluginToolTest, InitStartsTheLogFileWithTheSupportHeaderAndDeInitEndsIt) 
         lines[1],
         R"(OpenCPN \(config saved by\) Version 5\.10\.2 Build 2026-01-02, program /.+, plugin API 1\.18)"))
         << lines[1];
-    EXPECT_TRUE(matches(lines[2], R"(wxWidgets 3\.2\.\d+.* \(built with wxWidgets 3\.2\.\d+.*\))"))
+    // The run-time version drops a zero micro number ("wxWidgets 3.4" for 3.4.0); the built-with one keeps
+    // it.
+    EXPECT_TRUE(matches(lines[2], R"(wxWidgets 3\.\d+(\.\d+)*.* \(built with wxWidgets 3\.\d+\.\d+.*\))"))
         << lines[2];
 #ifdef __WXGTK__
     const std::string display = "x11"; // the Xvfb the window tests run on
