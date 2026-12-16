@@ -2,6 +2,13 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
+## 2026.12.3
+
+- New chart: while you pick the area, the plugin draws on the chart where the chosen source has data. Parts of the area outside that coverage are hatched, so you see before the download which part gets no chart. The coverage and the area outline are cut where the view wraps at the opposite side of the world, and the outline follows a rotated chart view.
+- Windows: a chart file that OpenCPN still holds open and that cannot be removed is given up after six failed attempts, and the plugin writes the path of the file to its log. Before, it tried again without end. Only the timed retries after a chart list update count toward this limit.
+- The plugin no longer probes network-share folders when it checks whether a chart folder is already in the OpenCPN chart list, so a slow or unreachable share cannot hold up that check. A folder that you write to through a link into a share is judged by its real path too, and gvfs mounts count as network shares.
+- Updating from 2026.12.2: Import the new file over the old one, or use Update in the Plugin Manager.
+
 ## 2026.12.2
 
 - Windows: Top up, Update by date and Build from saved tiles no longer fail while OpenCPN has the chart open. The new chart is written under another free file name in the same folder (for example `Solent (2).mbtiles`). The plugin removes the old file after OpenCPN has refreshed its chart list. A file that changed in the meantime is yours and stays.
