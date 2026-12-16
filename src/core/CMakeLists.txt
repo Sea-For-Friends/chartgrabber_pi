@@ -17,6 +17,7 @@ geo_math.cpp
     frame_timer_watch.cpp
     folder_facts.cpp
     folder_id.cpp
+    coverage_draw.cpp
 )
 
 if(CG_CORE_SOURCES)

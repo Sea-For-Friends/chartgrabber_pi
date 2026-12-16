@@ -249,4 +249,9 @@ std::string favouriteSourcesUrl(std::string_view pluginVersion) {
     return s;
 }
 
+const SourceCoverage* coverageOf(const SourceBounds& bounds, const std::string& guid) {
+    const auto it = bounds.find(upperAscii(guid));
+    return it == bounds.end() ? nullptr : &it->second;
+}
+
 } // namespace cg

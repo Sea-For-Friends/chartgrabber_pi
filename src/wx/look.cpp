@@ -45,6 +45,28 @@ wxColour Look::outline() const {
     }
 }
 
+wxColour Look::coverageEdge() const {
+    switch (scheme_) {
+    case PI_GLOBAL_COLOR_SCHEME_DUSK:
+        return wxColour(184, 184, 184);
+    case PI_GLOBAL_COLOR_SCHEME_NIGHT:
+        return wxColour(106, 106, 106);
+    default:
+        return wxColour(48, 48, 48);
+    }
+}
+
+wxColour Look::coverageHatch() const {
+    switch (scheme_) {
+    case PI_GLOBAL_COLOR_SCHEME_DUSK:
+        return wxColour(150, 150, 150);
+    case PI_GLOBAL_COLOR_SCHEME_NIGHT:
+        return wxColour(95, 95, 95);
+    default:
+        return wxColour(70, 70, 70);
+    }
+}
+
 static wxColour bodyColour(PI_ColorScheme scheme, const char* name, wxSystemColour fallback) {
     if (scheme == PI_GLOBAL_COLOR_SCHEME_DUSK || scheme == PI_GLOBAL_COLOR_SCHEME_NIGHT) {
         wxColour c;

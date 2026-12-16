@@ -58,6 +58,8 @@ using SourceBounds = std::map<std::string, SourceCoverage>; // key: GUID, ASCII 
 // "line N: <reason>". A row whose kind differs from the first row of its GUID is skipped; a second row for a
 // single or global source is skipped.
 SourceBounds boundsFrom(const ConfFile& f, std::vector<std::string>& problems);
+// The bounds of a source by its GUID in any letter case; null when it has none.
+const SourceCoverage* coverageOf(const SourceBounds& bounds, const std::string& guid);
 
 // The default Chart / Weather on top lists and the seamark layer; the same
 // format can be a user file later. Rows: <role><TAB><GUID>[<TAB>name, ignored]; roles chart, weather,

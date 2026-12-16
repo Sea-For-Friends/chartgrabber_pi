@@ -92,6 +92,11 @@ void AreaTool::setShownArea(std::optional<cg::BBox> box) {
     refreshAll();
 }
 
+void AreaTool::setCoverage(std::optional<cg::SourceCoverage> coverage) {
+    coverage_ = std::move(coverage);
+    refreshAll();
+}
+
 void AreaTool::abandon() {
     if (!drawing_)
         return;
@@ -213,12 +218,50 @@ AreaTool::Shapes AreaTool::shapes(PlugIn_ViewPort& vp) const {
     return s;
 }
 
+AreaTool::CoveragePx AreaTool::coveragePx(PlugIn_ViewPort& vp) const {
+    CoveragePx px;
+    if (!coverage_)
+        return px;
+    constexpr double kMaxLat = 85.0; // the projection has no finite pixel at the poles
+    px.hatch = coverage_->kind == cg::CoverageKind::Single && coverage_->boxes.size() == 1;
+    // The projection wraps each longitude into view centre +- 180 degrees, so a piece that contains the
+    // longitude opposite the centre would come out reversed: cut there too.
+    const double centre = std::remainder(vp.clon, 360.0);
+    const double anti = centre > 0 ? centre - 180 : centre + 180;
+    for (const cg::BBox& whole : coverage_->boxes) {
+        for (const cg::BBox& piece : cg::splitAtAntimeridian(whole)) {
+            for (const cg::BBox& b : cg::splitAtLongitude(piece, anti, kWrapGapDeg)) {
+                const double south = std::clamp(b.south, -kMaxLat, kMaxLat),
+                             north = std::clamp(b.north, -kMaxLat, kMaxLat);
+                std::array<wxPoint, 4> p;
+                GetCanvasPixLL(&vp, &p[0], south, b.west);
+                GetCanvasPixLL(&vp, &p[1], south, b.east);
+                GetCanvasPixLL(&vp, &p[2], north, b.east);
+                GetCanvasPixLL(&vp, &p[3], north, b.west);
+                px.edges.push_back(p);
+                // A rotated view turns the box into a slanted quad: leave out its bounding rectangle, so no
+                // part of the box is hatched.
+                const auto [minX, maxX] = std::minmax({p[0].x, p[1].x, p[2].x, p[3].x});
+                const auto [minY, maxY] = std::minmax({p[0].y, p[1].y, p[2].y, p[3].y});
+                px.holes.push_back({double(minX), double(minY), double(maxX), double(maxY)});
+            }
+        }
+    }
+    return px;
+}
+
 void AreaTool::drawDC(wxDC& dc, PlugIn_ViewPort& vp) const {
     const Shapes s = shapes(vp);
-    if (!s.box && !s.cross)
+    const CoveragePx cov = coveragePx(vp);
+    if (!s.box && !s.cross && cov.edges.empty())
         return;
-    dc.SetPen(wxPen(outline_(), kLineWidth));
     dc.SetBrush(*wxTRANSPARENT_BRUSH);
+    if (!cov.edges.empty()) { // no hatch in this mode: the edge line only
+        dc.SetPen(wxPen(coverageEdge ? coverageEdge() : wxColour(48, 48, 48), kLineWidth));
+        for (const auto& e : cov.edges)
+            dc.DrawPolygon(4, e.data());
+    }
+    dc.SetPen(wxPen(outline_(), kLineWidth));
     if (s.box)
         dc.DrawPolygon(4, s.box->data());
     if (s.cross) {
@@ -229,13 +272,37 @@ void AreaTool::drawDC(wxDC& dc, PlugIn_ViewPort& vp) const {
 
 void AreaTool::drawGL(PlugIn_ViewPort& vp) const {
     const Shapes s = shapes(vp);
-    if (!s.box && !s.cross)
+    const CoveragePx cov = coveragePx(vp);
+    if (!s.box && !s.cross && cov.edges.empty())
         return;
     const wxColour c = outline_();
     glPushAttrib(GL_CURRENT_BIT | GL_LINE_BIT | GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT);
     glDisable(GL_TEXTURE_2D);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (cov.hatch) { // one 1 px line set, about 45 % opaque
+        const wxColour h = coverageHatch ? coverageHatch() : wxColour(70, 70, 70);
+        glColor4ub(h.Red(), h.Green(), h.Blue(), kHatchAlpha);
+        glLineWidth(1);
+        glBegin(GL_LINES);
+        for (const cg::PixSegment& g :
+             cg::hatchOutside(vp.pix_width, vp.pix_height, cov.holes, kHatchSpacingPx)) {
+            glVertex2i(int(std::lround(g.x0)), int(std::lround(g.y0)));
+            glVertex2i(int(std::lround(g.x1)), int(std::lround(g.y1)));
+        }
+        glEnd();
+    }
+    if (!cov.edges.empty()) {
+        const wxColour e = coverageEdge ? coverageEdge() : wxColour(48, 48, 48);
+        glColor4ub(e.Red(), e.Green(), e.Blue(), 255);
+        glLineWidth(kLineWidth);
+        for (const auto& edge : cov.edges) {
+            glBegin(GL_LINE_LOOP);
+            for (const wxPoint& p : edge)
+                glVertex2i(p.x, p.y);
+            glEnd();
+        }
+    }
     glColor4ub(c.Red(), c.Green(), c.Blue(), 255);
     glLineWidth(kLineWidth);
     if (s.box) {

@@ -330,7 +330,13 @@ NewChartPanel::NewChartPanel(wxWindow* parent, ConfigStore& config, const Look& 
     estimateRow->AddSpacer(captionWidth_);
     estimateRow->Add(estimate_, 1, wxALIGN_CENTER_VERTICAL);
     column_->Add(estimateRow, 0, wxEXPAND | wxLEFT | wxRIGHT, 6); // the Name row has its own top margin
-    nextLevel_ = new wxStaticText(body_, wxID_ANY, wxString());   // what one more level would add
+    coverageNote_ = new wxStaticText(body_, wxID_ANY, wxString());
+    auto* coverageRow = new wxBoxSizer(wxHORIZONTAL);
+    coverageRow->AddSpacer(captionWidth_);
+    coverageRow->Add(coverageNote_, 1, wxALIGN_CENTER_VERTICAL | wxTOP, 4);
+    column_->Add(coverageRow, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
+    coverageNote_->Hide();
+    nextLevel_ = new wxStaticText(body_, wxID_ANY, wxString()); // what one more level would add
     auto* nextLevelRow = new wxBoxSizer(wxHORIZONTAL);
     nextLevelRow->AddSpacer(captionWidth_);
     nextLevelRow->Add(nextLevel_, 1, wxALIGN_CENTER_VERTICAL);
@@ -753,6 +759,8 @@ void NewChartPanel::refreshArea() {
 }
 
 void NewChartPanel::outlineArea(bool show) {
+    outlineShown_ = show;
+    updateCoverage();
     area_.setShownArea(show && kind_ == cg::AreaKind::Rectangle ? rectangle_ : std::nullopt);
 }
 
@@ -844,6 +852,36 @@ void NewChartPanel::loadBounds() {
     bounds_ = cg::boundsFrom(file, problems);
     for (const std::string& p : problems)
         cg::logLine("source bounds: " + cg::fromUtf8(path) + ": " + cg::fromUtf8(p));
+}
+
+void NewChartPanel::updateCoverage() {
+    std::optional<cg::SourceCoverage> coverage;
+    if (const cg::SourceRecord* base = selectedSource()) {
+        const cg::SourceCoverage* found = cg::coverageOf(bounds_, base->guid);
+        if (found && found->kind != cg::CoverageKind::Global && !found->boxes.empty())
+            coverage = *found;
+    }
+    wxString note;
+    if (coverage) {
+        switch (coverage->kind) {
+        case cg::CoverageKind::CoastalStrip:
+            note = _("Pictures cover the coast only here. Open water inside the line may come back blank.");
+            break;
+        case cg::CoverageKind::Multi:
+            note =
+                _("Charts exist only in the marked areas. Outside the lines there is nothing to download.");
+            break;
+        case cg::CoverageKind::Patchy:
+            note = _("This source has gaps. Parts inside the line may come back blank.");
+            break;
+        default: // one box: the hatch says it
+            break;
+        }
+    }
+    coverageNote_->SetLabelText(note);
+    coverageNote_->Wrap(FromDIP(kPageWidth) - captionWidth_ - kRowMargins);
+    showWindow(coverageNote_, !note.empty());
+    area_.setCoverage(outlineShown_ ? coverage : std::nullopt);
 }
 
 // favourite-sources.conf: every problem is logged; the warning shows the first one.
@@ -1042,6 +1080,7 @@ void NewChartPanel::fillSources() {
     }
     updateSeamarks();
     updateImagery();
+    updateCoverage();
     fillWeather();
     showRange(); // the source-limit note follows the base
     updateDefaultName();
@@ -1058,6 +1097,7 @@ void NewChartPanel::chartChosen() {
     if (const cg::SourceRecord* base = selectedSource(); base && seamarks_->IsEnabled())
         seamarks_->SetValue(isImagery(*base));
     updateImagery();
+    updateCoverage();
     showRange(); // the source-limit note follows the base
     updateDefaultName();
     fitDialog();

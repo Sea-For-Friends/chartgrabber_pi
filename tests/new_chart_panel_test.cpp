@@ -20,13 +20,16 @@
 
 #include <wx/app.h>
 #include <wx/apptrait.h>
+#include <wx/bitmap.h>
 #include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/choice.h>
 #include <wx/collpane.h>
+#include <wx/dcmemory.h>
 #include <wx/evtloop.h>
 #include <wx/fileconf.h>
 #include <wx/frame.h>
+#include <wx/image.h>
 #include <wx/settings.h>
 // clang-format off
 #include <wx/hyperlink.h> // before the generic header, which does not include its base class
@@ -2037,6 +2040,231 @@ TEST_F(PanelTest, MoreSourcesReadsTheDescriptionsFileBesideTheBundledFolderAndLo
         destroyDialog();
         fs::remove(conf);
     }
+}
+
+// ---- the coverage of the chosen source on the chart ----
+
+// What the area tool draws in the DC mode on a white 200 x 200 canvas (clat 50, clon 10, 10 pixels per
+// degree: lon 10 is x 100, lat 50 is y 100): the bitmap read back.
+wxImage coverageCanvas(AreaTool& area) {
+    wxBitmap bmp(200, 200, 24);
+    wxMemoryDC dc(bmp);
+    dc.SetBackground(*wxWHITE_BRUSH);
+    dc.Clear();
+    PlugIn_ViewPort vp{};
+    vp.clat = 50;
+    vp.clon = 10;
+    vp.view_scale_ppm = 10;
+    vp.pix_width = vp.pix_height = 200;
+    vp.bValid = true;
+    area.drawDC(dc, vp);
+    dc.SelectObject(wxNullBitmap);
+    return bmp.ConvertToImage();
+}
+bool anythingDrawn(AreaTool& area) {
+    const wxImage img = coverageCanvas(area);
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 200; ++x)
+            if (img.GetRed(x, y) != 255 || img.GetGreen(x, y) != 255 || img.GetBlue(x, y) != 255)
+                return true;
+    return false;
+}
+// A line pixel (the grey of the edge line) within one pixel of (x, y).
+bool edgeNear(const wxImage& img, int x, int y) {
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx)
+            if (img.GetRed(x + dx, y + dy) == 48 && img.GetGreen(x + dx, y + dy) == 48 &&
+                img.GetBlue(x + dx, y + dy) == 48)
+                return true;
+    return false;
+}
+
+const char* const kCoastNote =
+    "Pictures cover the coast only here. Open water inside the line may come back blank.";
+const char* const kMultiNote =
+    "Charts exist only in the marked areas. Outside the lines there is nothing to download.";
+const char* const kPatchyNote = "This source has gaps. Parts inside the line may come back blank.";
+
+// Esri one box; Mapnik a coastal strip; Bing two boxes; Google patchy; USGS global; Sentinel has no row.
+// lon w, lat s, lon e, lat n -> x = 100 + (lon - 10) * 10, y = 100 - (lat - 50) * 10.
+std::string boundsFile() {
+    return std::string("format\t1\n") + kEsri + "\tsingle\t8\t47\t14\t53\n" + kMapnik +
+           "\tcoastal-strip\t6\t44\t16\t56\n" + kBing + "\tmulti\t8\t49\t9\t50\n" + kBing +
+           "\tmulti\t12\t51\t13\t52\n" + kGoogle + "\tpatchy\t9\t48\t12\t52\n" + kUsgs + "\tglobal\n";
+}
+
+class CoverageTest : public PanelTest {
+protected:
+    void writeBounds(const std::string& text) {
+        std::ofstream(root_ / "data" / "source-bounds.conf", std::ios::binary | std::ios::trunc) << text;
+    }
+    void records() {
+        sources_->records({map(kEsri, kNameEsri), map(kMapnik, kNameMapnik), map(kBing, kNameBing),
+                           map(kGoogle, kNameGoogle), map(kUsgs, kNameUsgs), map(kSentinel, kNameSentinel)});
+    }
+    void pick(const char* name) {
+        const std::vector<std::string> names = entries();
+        const auto it = std::find(names.begin(), names.end(), name);
+        ASSERT_NE(it, names.end()) << name;
+        choose(chart(), int(it - names.begin()));
+        ASSERT_EQ(selected(), name);
+    }
+    bool anyNote() { return shows(kCoastNote) || shows(kMultiNote) || shows(kPatchyNote); }
+    // A shown text with nothing in it would still take its row and margin.
+    int shownEmptyTexts() {
+        int n = 0;
+        for (wxStaticText* s : all<wxStaticText>())
+            n += s->IsShown() && s->GetLabel().empty();
+        return n;
+    }
+};
+
+TEST_F(CoverageTest, EachKindDrawsTheEdgeLineOfItsBoxesAndShowsItsNoteAndASingleBoxShowsNone) {
+    writeBounds(boundsFile());
+    records();
+    makeDialog();
+    ASSERT_EQ(selected(), kNameEsri);
+    EXPECT_EQ(shownEmptyTexts(), 0);
+    struct Row {
+        const char* name;
+        const char* note; // null: none
+        std::vector<wxPoint> onLine, off;
+    };
+    // Left edge of every box at its middle; points off the lines: inside the boxes and between them.
+    const std::vector<Row> rows{{kNameEsri, nullptr, {{80, 100}}, {{110, 100}, {60, 100}}},
+                                {kNameMapnik, kCoastNote, {{60, 100}}, {{110, 100}, {80, 100}}},
+                                {kNameBing, kMultiNote, {{80, 105}, {120, 85}}, {{100, 95}, {60, 100}}},
+                                {kNameGoogle, kPatchyNote, {{90, 100}}, {{110, 100}, {80, 100}}}};
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        pick(row.name);
+        const wxImage img = coverageCanvas(*area_);
+        for (wxPoint p : row.onLine)
+            EXPECT_TRUE(edgeNear(img, p.x, p.y)) << p.x << "," << p.y;
+        for (wxPoint p : row.off)
+            EXPECT_FALSE(edgeNear(img, p.x, p.y)) << p.x << "," << p.y;
+        for (const char* note : {kCoastNote, kMultiNote, kPatchyNote})
+            EXPECT_EQ(shows(note), note == row.note);
+    }
+}
+
+TEST_F(CoverageTest, ASourceWithNoRowAGlobalSourceAndNoBoundsFileDrawAndSayNothing) {
+    records();
+    for (const char* file : {"missing", "no row for the source", "global",
+                             "not a bounds file at all\n\x01\x02 {", "format\t1\n"}) {
+        SCOPED_TRACE(file);
+        if (std::string(file) == "missing")
+            fs::remove(root_ / "data" / "source-bounds.conf");
+        else if (std::string(file) == "no row for the source")
+            writeBounds(std::string("format\t1\n") + kBing + "\tmulti\t8\t49\t9\t50\n");
+        else if (std::string(file) == "global")
+            writeBounds(std::string("format\t1\n") + kEsri + "\tglobal\n");
+        else
+            writeBounds(file);
+        makeDialog();
+        ASSERT_EQ(selected(), kNameEsri);
+        EXPECT_FALSE(anythingDrawn(*area_));
+        EXPECT_FALSE(anyNote());
+        destroyDialog();
+    }
+}
+
+TEST_F(CoverageTest, WithNoSourceChosenNothingIsDrawn) {
+    writeBounds(boundsFile());
+    removeFavourites();
+    records();
+    makeDialog();
+    ASSERT_EQ(entries(), std::vector<std::string>{kChooseInMore});
+    EXPECT_FALSE(anythingDrawn(*area_));
+    EXPECT_FALSE(anyNote());
+}
+
+TEST_F(CoverageTest, ASourceWithoutARowAfterOneWithBoxesClearsTheLineAndTheNoteAndTheDialogShrinksBack) {
+    writeBounds(boundsFile());
+    records();
+    makeDialog();
+    pick(kNameSentinel);
+    const wxSize plain = dialog_->GetSize();
+    EXPECT_FALSE(anythingDrawn(*area_));
+    pick(kNameGoogle);
+    EXPECT_TRUE(anythingDrawn(*area_));
+    EXPECT_TRUE(shows(kPatchyNote));
+    pick(kNameSentinel);
+    EXPECT_FALSE(anythingDrawn(*area_));
+    EXPECT_FALSE(shows(kPatchyNote));
+    EXPECT_EQ(dialog_->GetSize(), plain);
+    pick(kNameUsgs); // global
+    EXPECT_FALSE(anythingDrawn(*area_));
+    EXPECT_FALSE(anyNote());
+}
+
+TEST_F(CoverageTest, ANoteOnTopOfTheImageryLineStillFitsEightHundredByFourEighty) {
+    writeBounds(boundsFile());
+    records();
+    for (const bool touch : {false, true}) {
+        ocpn_fake::touch = touch;
+        makeDialog();
+        pick(kNameSentinel);
+        const int plainWidth = dialog_->GetSize().x;
+        for (const char* name : {kNameBing, kNameGoogle}) { // satellite sources: the imagery line shows too
+            SCOPED_TRACE(std::string(name) + (touch ? " touch" : " no touch"));
+            pick(name);
+            ASSERT_TRUE(shows(kImagery));
+            ASSERT_TRUE(anyNote());
+            EXPECT_LE(dialog_->GetSize().x, 800);
+            EXPECT_LE(dialog_->GetSize().y, 480);
+            EXPECT_EQ(dialog_->GetSize().x, plainWidth)
+                << "the note breaks into lines and does not widen the page";
+            const wxRect client(dialog_->ClientToScreen(wxPoint(0, 0)), dialog_->GetClientSize());
+            for (const char* note : {kCoastNote, kMultiNote, kPatchyNote})
+                if (wxStaticText* t = text(note)) {
+                    EXPECT_TRUE(client.Contains(t->GetScreenRect())) << "the note is cut off";
+                }
+        }
+        destroyDialog();
+    }
+}
+
+TEST_F(CoverageTest, TheGuidOfARecordIsMatchedWithoutRegardToCase) {
+    writeBounds(boundsFile());
+    sources_->records({map(kMapnikLower, kNameMapnik)}); // the file has it in upper case
+    saveLast([&](ConfigStore::LastChoice& c) { c.sourceGuid = kMapnikLower; });
+    makeDialog();
+    ASSERT_EQ(selected(), kNameMapnik);
+    EXPECT_TRUE(edgeNear(coverageCanvas(*area_), 60, 100));
+    EXPECT_TRUE(shows(kCoastNote));
+}
+
+TEST_F(CoverageTest, TheCoverageIsOnTheChartOnlyWhileThePickerIsOpen) {
+    writeBounds(boundsFile());
+    records();
+    makeDialog();
+    ASSERT_TRUE(edgeNear(coverageCanvas(*area_), 80, 100));
+    dialog_->showMyCharts(); // another page on top
+    EXPECT_FALSE(anythingDrawn(*area_));
+    dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
+    EXPECT_TRUE(edgeNear(coverageCanvas(*area_), 80, 100));
+    EXPECT_TRUE(dialog_->Close(true)); // the window closes: it is only hidden
+    EXPECT_FALSE(dialog_->IsShown());
+    EXPECT_FALSE(anythingDrawn(*area_));
+    dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
+    EXPECT_TRUE(edgeNear(coverageCanvas(*area_), 80, 100));
+    destroyDialog();
+    EXPECT_FALSE(anythingDrawn(*area_)) << "the coverage does not outlive the dialog";
+}
+
+TEST_F(CoverageTest, TheCoverageStaysOnTheChartWhileARectangleIsDrawnFromThePicker) {
+    writeBounds(boundsFile());
+    records();
+    makeDialog();
+    ASSERT_TRUE(edgeNear(coverageCanvas(*area_), 80, 100));
+    dialog_->drawArea(); // the dialog is hidden for the drawing
+    ASSERT_FALSE(dialog_->IsShown());
+    ASSERT_TRUE(area_->drawing());
+    EXPECT_TRUE(edgeNear(coverageCanvas(*area_), 80, 100));
+    area_->cancel(); // back to the picker
+    EXPECT_TRUE(dialog_->IsShown());
+    EXPECT_TRUE(edgeNear(coverageCanvas(*area_), 80, 100));
 }
 
 // source-bounds.conf beside the bundled sources folder is read once per run of the panel: a bad row is
@@ -5127,6 +5355,34 @@ TEST_F(DownloadTest, ClosingThePageWhileAVersionProbeRunsLeavesNoChildAndNoRun) 
     sources_->holdVersion(false);
     runUntil([] { return false; }, 300); // let a stray callback show itself
     EXPECT_EQ(sources_->estimateArgv().size(), 1u) << "no estimate run after the page is gone";
+}
+
+// ---- the coverage during the download ----
+
+TEST_F(DownloadTest,
+       TheCoverageNoteStandsBetweenTheSizeEstimateAndDownloadAndStartingTheDownloadClearsTheLine) {
+    std::ofstream(root_ / "data" / "source-bounds.conf", std::ios::binary | std::ios::trunc)
+        << "format\t1\n"
+        << kEsri << "\tpatchy\t8\t47\t14\t53\n";
+    setSettings([&](cg::Settings& s) { s.dataBudgetMb = 100000; });
+    store_->setDisclaimerShown();
+    sources_->holdRun(true);
+    sources_->estimateOut(estimate1950());
+    ready();
+    ASSERT_TRUE(shows(kPatchyNote));
+    EXPECT_TRUE(edgeNear(coverageCanvas(*area_), 80, 100));
+    const wxRect note = text(kPatchyNote)->GetScreenRect();
+    wxStaticText* estimate = nullptr;
+    for (wxStaticText* s : all<wxStaticText>())
+        if (s->IsShown() && u(flat(s)).rfind("About ", 0) == 0)
+            estimate = s;
+    ASSERT_NE(estimate, nullptr);
+    EXPECT_GE(note.GetTop(), estimate->GetScreenRect().GetBottom());
+    EXPECT_LE(note.GetBottom(), downloadButton()->GetScreenRect().GetTop());
+    Answerer answers({});
+    download();
+    ASSERT_FALSE(dialog_->IsShown()) << "the download started";
+    EXPECT_FALSE(anythingDrawn(*area_));
 }
 
 } // namespace

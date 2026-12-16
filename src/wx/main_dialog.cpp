@@ -197,6 +197,7 @@ MainDialog::~MainDialog() {
         area_.abandon(); // no done call: its owner is going away
     area_.onAreaError = nullptr;
     area_.setShownArea(std::nullopt);
+    area_.setCoverage(std::nullopt);
     pages_->DeleteAllPages(); // runs ~NewChartPanel
     newChart_ = nullptr;
     myChartsPage_ = nullptr;

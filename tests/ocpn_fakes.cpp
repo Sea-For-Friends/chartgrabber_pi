@@ -144,9 +144,20 @@ extern "C" int RemoveChartFromDBInPlace(wxString& path) {
 extern "C" void RequestRefresh(wxWindow* w) {
     ocpn_fake::refreshed.push_back(w);
 }
+// The projection of ViewPort::GetDoublePixFromLL (OpenCPN 5.10.2, gui/src/viewport.cpp), made linear: the
+// longitude is brought into view centre +- 180 degrees (a longitude exactly 180 away stays on the side the
+// phase rule leaves it), then the view rotation turns the offset about the canvas centre.
 extern "C" void GetCanvasPixLL(PlugIn_ViewPort* vp, wxPoint* pp, double lat, double lon) {
-    *pp = wxPoint(int(std::lround(100 + (lon - vp->clon) * vp->view_scale_ppm)),
-                  int(std::lround(100 - (lat - vp->clat) * vp->view_scale_ppm)));
+    double xlon = lon;
+    if (xlon * vp->clon < 0.)
+        xlon += xlon < 0. ? 360. : -360.;
+    if (std::fabs(xlon - vp->clon) > 180.)
+        xlon += xlon > vp->clon ? -360. : 360.;
+    const double east = (xlon - vp->clon) * vp->view_scale_ppm, north = (lat - vp->clat) * vp->view_scale_ppm;
+    const double a = vp->rotation;
+    const double dx = a != 0 ? east * std::cos(a) + north * std::sin(a) : east,
+                 dy = a != 0 ? north * std::cos(a) - east * std::sin(a) : north;
+    *pp = wxPoint(int(std::lround(100 + dx)), int(std::lround(100 - dy)));
 }
 extern "C" void GetCanvasLLPix(PlugIn_ViewPort* vp, wxPoint p, double* plat, double* plon) {
     *plat = vp->clat - (p.y - 100) / vp->view_scale_ppm;

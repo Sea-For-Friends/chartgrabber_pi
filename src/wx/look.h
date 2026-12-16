@@ -20,6 +20,10 @@ public:
     void apply(wxWindow* top) const; // day / RGB: reset colours of the window and descendants to
                                      // wxNullColour; dusk / night: DimeWindow only
     wxColour outline() const;        // day magenta 255,0,255; dusk 200,0,0; night 128,0,0 (RGB = day)
+    // Source-coverage drawing: the edge line of the source's box and the hatch outside it. Greys, never the
+    // outline's colour; dusk and night quieter.
+    wxColour coverageEdge() const;  // day 48,48,48; dusk 184,184,184; night 106,106,106 (RGB = day)
+    wxColour coverageHatch() const; // day 70,70,70; dusk 150,150,150; night 95,95,95 (RGB = day)
     // Opaque body of the strip / hint: day / RGB the system button face / text colours; dusk / night
     // OpenCPN's UIBCK / UITX1 (the day value when GetGlobalColor gives none).
     wxColour bodyBackground() const;
