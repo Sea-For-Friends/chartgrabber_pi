@@ -818,6 +818,20 @@ TEST_F(AreaToolTest, GlDrawsTheHatchOutsideASingleBoxThenItsEdgeLine) {
     EXPECT_EQ(calls.back(), "pop");
 }
 
+TEST_F(AreaToolTest, P0344TurningTheHatchOffKeepsTheEdgeLineAndTurningItOnBringsTheHatchBack) {
+    tool->setCoverage(coverage(cg::CoverageKind::Single, {kCentreBox}));
+    tool->setHatch(false);
+    auto calls = gl(smallVp());
+    EXPECT_EQ(std::find(calls.begin(), calls.end(), "lines"), calls.end());
+    EXPECT_EQ(std::find(calls.begin(), calls.end(), "color 70,70,70,115"), calls.end());
+    EXPECT_TRUE(contains(calls, kCentreEdge));
+    EXPECT_NE(svg(smallVp()).find("pen 48,48,48,2\n"), std::string::npos);
+    tool->setHatch(true);
+    calls = gl(smallVp());
+    EXPECT_NE(std::find(calls.begin(), calls.end(), "lines"), calls.end());
+    EXPECT_TRUE(contains(calls, kCentreEdge));
+}
+
 TEST_F(AreaToolTest, TheCoverageColoursComeFromTheCallbacksAndFallBackToTheDayGreys) {
     tool->setCoverage(coverage(cg::CoverageKind::Single, {kCentreBox}));
     auto calls = gl(smallVp());

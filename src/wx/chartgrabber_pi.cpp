@@ -112,6 +112,7 @@ int ChartGrabberPi::Init() {
                                                [l = look_.get()] { return l->touch(); });
         areaTool_->coverageEdge = [l = look_.get()] { return l->coverageEdge(); };
         areaTool_->coverageHatch = [l = look_.get()] { return l->coverageHatch(); };
+        areaTool_->setHatch(settings.hatchCoverage);
         if (config_) { // OpenCPN ended during a job last time: never auto-resumed
             for (cg::ChartRecord r : config_->loadCharts()) {
                 if (r.state != cg::ChartState::Running)
@@ -309,7 +310,11 @@ void ChartGrabberPi::openSettings() {
         auto* dlg = new SettingsDialog(GetOCPNCanvasWindow(), *config_, *look_,
                                        [this] { return jobs_ && jobs_->busy(); });
         dlg->onDone = [this](bool saved) { // an open main dialog reads its sources again
-            if (saved && dialog_)
+            if (!saved)
+                return;
+            if (areaTool_)
+                areaTool_->setHatch(config_->loadSettings().hatchCoverage);
+            if (dialog_)
                 dialog_->settingsSaved();
         };
         settings_ = dlg;

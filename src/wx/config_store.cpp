@@ -198,6 +198,7 @@ cg::Settings ConfigStore::loadSettings() const {
     s.stripOnChart = readFlag(config_, invalidLogged_, "StripOnChart", s.stripOnChart);
     s.debugLog = readFlag(config_, invalidLogged_, "DebugLog", s.debugLog);
     s.warnDetailLevels = readFlag(config_, invalidLogged_, "WarnDetailLevels", s.warnDetailLevels);
+    s.hatchCoverage = readFlag(config_, invalidLogged_, "HatchCoverage", s.hatchCoverage);
     return s;
 }
 
@@ -216,6 +217,7 @@ void ConfigStore::saveSettings(const cg::Settings& s) {
     writeFlag(config_, "StripOnChart", s.stripOnChart);
     writeFlag(config_, "DebugLog", s.debugLog);
     writeFlag(config_, "WarnDetailLevels", s.warnDetailLevels);
+    writeFlag(config_, "HatchCoverage", s.hatchCoverage);
     config_->Flush();
 }
 

@@ -173,6 +173,11 @@ SettingsDialog::SettingsDialog(wxWindow* parent, ConfigStore& config, const Look
                                  wxDefaultValidator, "warnDetailLevels");
     warnDetail_->SetValue(pending_.warnDetailLevels);
     newRow(pane, paneColumn, wxEmptyString)->Add(warnDetail_, 1, wxALIGN_CENTER_VERTICAL);
+    hatch_ = new wxCheckBox(pane, wxID_ANY,
+                            _("Hatch the chart outside the source's coverage (turn off on a slow computer)"),
+                            wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, "hatchCoverage");
+    hatch_->SetValue(pending_.hatchCoverage);
+    newRow(pane, paneColumn, wxEmptyString)->Add(hatch_, 1, wxALIGN_CENTER_VERTICAL);
     stripOnChart_ = new wxCheckBox(pane, wxID_ANY, _("Show download progress on the chart"),
                                    wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, "stripOnChart");
     stripOnChart_->SetValue(pending_.stripOnChart);
@@ -231,6 +236,7 @@ SettingsDialog::SettingsDialog(wxWindow* parent, ConfigStore& config, const Look
                 pending_.slowConnection = slow_->GetValue();
                 pending_.registerCharts = register_->GetValue();
                 pending_.warnDetailLevels = warnDetail_->GetValue();
+                pending_.hatchCoverage = hatch_->GetValue();
                 pending_.stripOnChart = stripOnChart_->GetValue();
                 if (const bool debug = debug_->GetValue(); debug != pending_.debugLog) {
                     pending_.debugLog = debug; // applied at once
