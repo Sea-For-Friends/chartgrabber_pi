@@ -198,16 +198,31 @@ bool AreaTool::onMouse(wxMouseEvent& event) {
     return event.LeftDClick();
 }
 
+std::vector<cg::BBox> AreaTool::viewPieces(const cg::BBox& whole, const PlugIn_ViewPort& vp) {
+    // The projection wraps each longitude into view centre +- 180 degrees, so a piece that contains the
+    // longitude opposite the centre would come out reversed: cut there too.
+    const double centre = std::remainder(vp.clon, 360.0);
+    const double anti = centre > 0 ? centre - 180 : centre + 180;
+    std::vector<cg::BBox> out;
+    for (const cg::BBox& piece : cg::splitAtAntimeridian(whole))
+        for (const cg::BBox& b : cg::splitAtLongitude(piece, anti, kWrapGapDeg))
+            out.push_back(b);
+    return out;
+}
+
 AreaTool::Shapes AreaTool::shapes(PlugIn_ViewPort& vp) const {
     Shapes s;
     const std::optional<cg::BBox> box = live_ ? live_ : (drawing_ ? std::nullopt : shown_);
     if (box) {
-        std::array<wxPoint, 4> p;
-        GetCanvasPixLL(&vp, &p[0], box->south, box->west);
-        GetCanvasPixLL(&vp, &p[1], box->south, box->east);
-        GetCanvasPixLL(&vp, &p[2], box->north, box->east);
-        GetCanvasPixLL(&vp, &p[3], box->north, box->west);
-        s.box = p;
+        // All four corners of every piece are projected, so a rotated view draws a slanted quad.
+        for (const cg::BBox& b : viewPieces(*box, vp)) {
+            std::array<wxPoint, 4> p;
+            GetCanvasPixLL(&vp, &p[0], b.south, b.west);
+            GetCanvasPixLL(&vp, &p[1], b.south, b.east);
+            GetCanvasPixLL(&vp, &p[2], b.north, b.east);
+            GetCanvasPixLL(&vp, &p[3], b.north, b.west);
+            s.box.push_back(p);
+        }
     }
     if (first_) {
         wxPoint c;
@@ -224,27 +239,21 @@ AreaTool::CoveragePx AreaTool::coveragePx(PlugIn_ViewPort& vp) const {
         return px;
     constexpr double kMaxLat = 85.0; // the projection has no finite pixel at the poles
     px.hatch = coverage_->kind == cg::CoverageKind::Single && coverage_->boxes.size() == 1;
-    // The projection wraps each longitude into view centre +- 180 degrees, so a piece that contains the
-    // longitude opposite the centre would come out reversed: cut there too.
-    const double centre = std::remainder(vp.clon, 360.0);
-    const double anti = centre > 0 ? centre - 180 : centre + 180;
     for (const cg::BBox& whole : coverage_->boxes) {
-        for (const cg::BBox& piece : cg::splitAtAntimeridian(whole)) {
-            for (const cg::BBox& b : cg::splitAtLongitude(piece, anti, kWrapGapDeg)) {
-                const double south = std::clamp(b.south, -kMaxLat, kMaxLat),
-                             north = std::clamp(b.north, -kMaxLat, kMaxLat);
-                std::array<wxPoint, 4> p;
-                GetCanvasPixLL(&vp, &p[0], south, b.west);
-                GetCanvasPixLL(&vp, &p[1], south, b.east);
-                GetCanvasPixLL(&vp, &p[2], north, b.east);
-                GetCanvasPixLL(&vp, &p[3], north, b.west);
-                px.edges.push_back(p);
-                // A rotated view turns the box into a slanted quad: leave out its bounding rectangle, so no
-                // part of the box is hatched.
-                const auto [minX, maxX] = std::minmax({p[0].x, p[1].x, p[2].x, p[3].x});
-                const auto [minY, maxY] = std::minmax({p[0].y, p[1].y, p[2].y, p[3].y});
-                px.holes.push_back({double(minX), double(minY), double(maxX), double(maxY)});
-            }
+        for (const cg::BBox& b : viewPieces(whole, vp)) {
+            const double south = std::clamp(b.south, -kMaxLat, kMaxLat),
+                         north = std::clamp(b.north, -kMaxLat, kMaxLat);
+            std::array<wxPoint, 4> p;
+            GetCanvasPixLL(&vp, &p[0], south, b.west);
+            GetCanvasPixLL(&vp, &p[1], south, b.east);
+            GetCanvasPixLL(&vp, &p[2], north, b.east);
+            GetCanvasPixLL(&vp, &p[3], north, b.west);
+            px.edges.push_back(p);
+            // A rotated view turns the box into a slanted quad: leave out its bounding rectangle, so no
+            // part of the box is hatched.
+            const auto [minX, maxX] = std::minmax({p[0].x, p[1].x, p[2].x, p[3].x});
+            const auto [minY, maxY] = std::minmax({p[0].y, p[1].y, p[2].y, p[3].y});
+            px.holes.push_back({double(minX), double(minY), double(maxX), double(maxY)});
         }
     }
     return px;
@@ -253,7 +262,7 @@ AreaTool::CoveragePx AreaTool::coveragePx(PlugIn_ViewPort& vp) const {
 void AreaTool::drawDC(wxDC& dc, PlugIn_ViewPort& vp) const {
     const Shapes s = shapes(vp);
     const CoveragePx cov = coveragePx(vp);
-    if (!s.box && !s.cross && cov.edges.empty())
+    if (s.box.empty() && !s.cross && cov.edges.empty())
         return;
     dc.SetBrush(*wxTRANSPARENT_BRUSH);
     if (!cov.edges.empty()) { // no hatch in this mode: the edge line only
@@ -262,8 +271,8 @@ void AreaTool::drawDC(wxDC& dc, PlugIn_ViewPort& vp) const {
             dc.DrawPolygon(4, e.data());
     }
     dc.SetPen(wxPen(outline_(), kLineWidth));
-    if (s.box)
-        dc.DrawPolygon(4, s.box->data());
+    for (const auto& q : s.box)
+        dc.DrawPolygon(4, q.data());
     if (s.cross) {
         dc.DrawLine((*s.cross)[0], (*s.cross)[1]);
         dc.DrawLine((*s.cross)[2], (*s.cross)[3]);
@@ -273,7 +282,7 @@ void AreaTool::drawDC(wxDC& dc, PlugIn_ViewPort& vp) const {
 void AreaTool::drawGL(PlugIn_ViewPort& vp) const {
     const Shapes s = shapes(vp);
     const CoveragePx cov = coveragePx(vp);
-    if (!s.box && !s.cross && cov.edges.empty())
+    if (s.box.empty() && !s.cross && cov.edges.empty())
         return;
     const wxColour c = outline_();
     glPushAttrib(GL_CURRENT_BIT | GL_LINE_BIT | GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT);
@@ -305,9 +314,9 @@ void AreaTool::drawGL(PlugIn_ViewPort& vp) const {
     }
     glColor4ub(c.Red(), c.Green(), c.Blue(), 255);
     glLineWidth(kLineWidth);
-    if (s.box) {
+    for (const auto& q : s.box) {
         glBegin(GL_LINE_LOOP);
-        for (const wxPoint& p : *s.box)
+        for (const wxPoint& p : q)
             glVertex2i(p.x, p.y);
         glEnd();
     }
