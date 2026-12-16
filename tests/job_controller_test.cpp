@@ -3107,22 +3107,24 @@ TEST_F(SwapTest, P0336AStaleFileThatCannotBeRemovedIsGivenUpAfterSixSweepsAndNoU
     store_->saveChart(held);
     fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
     LogCollector log;
-    const std::string line = "ChartGrabber: old chart file kept on disk: it could not be removed";
-    jc().cleanupStaleAtStart(); // sweep 1
-    for (int sweep = 2; sweep <= 5; ++sweep) {
-        EXPECT_FALSE(jc().sweepStale());
+    const std::string line =
+        "ChartGrabber: old chart file could not be removed and is left on the disk, delete it by hand: " +
+        planned("H (2).mbtiles");
+    jc().cleanupStaleAtStart(); // not counted
+    for (int sweep = 1; sweep <= 5; ++sweep) {
+        EXPECT_FALSE(jc().sweepStale(true));
         EXPECT_EQ(stalePaths(chart(held.id)), stalePaths(held)) << "sweep " << sweep;
         EXPECT_TRUE(jc().staleKnown_);
     }
     EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(), line), 0);
-    EXPECT_FALSE(jc().sweepStale()); // sweep 6
+    EXPECT_FALSE(jc().sweepStale(true)); // sweep 6
     EXPECT_TRUE(fs::exists(planned("H (2).mbtiles"))) << "the file stays on the disk";
     EXPECT_TRUE(chart(held.id).stale.empty());
     EXPECT_EQ(chartIniText(held.id).find("Stale"), std::string::npos);
     EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(), line), 1);
     EXPECT_FALSE(jc().staleKnown_) << "no later sweep reads the chart records";
     EXPECT_FALSE(jc().staleLeft_);
-    EXPECT_FALSE(jc().sweepStale());
+    EXPECT_FALSE(jc().sweepStale(true));
     EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(), line), 1) << "one line only";
 
     // no extra chart-list update after the bound
@@ -3140,14 +3142,33 @@ TEST_F(SwapTest, P0336AStaleFileReleasedBeforeTheBoundIsStillRemoved) {
     store_->saveChart(held);
     fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
     jc().cleanupStaleAtStart();
-    for (int sweep = 2; sweep <= 5; ++sweep)
-        EXPECT_FALSE(jc().sweepStale());
+    for (int sweep = 1; sweep <= 5; ++sweep)
+        EXPECT_FALSE(jc().sweepStale(true));
     EXPECT_TRUE(fs::exists(planned("H (2).mbtiles")));
     makeWritable(); // OpenCPN let go of it
-    EXPECT_TRUE(jc().sweepStale());
+    EXPECT_TRUE(jc().sweepStale(true));
     EXPECT_FALSE(fs::exists(planned("H (2).mbtiles")));
     EXPECT_TRUE(chart(held.id).stale.empty());
     EXPECT_FALSE(jc().staleKnown_);
+    jc().staleTimer_.Stop();
+}
+
+TEST_F(SwapTest, P0336SweepsThatDoNotFollowAnUpdateDoNotCountTowardTheBound) {
+    auto held = weatherChart("20261215-100200", "H.mbtiles");
+    spit(planned("H (2).mbtiles"), "stale");
+    held.stale = staleOf({planned("H (2).mbtiles")});
+    store_->saveChart(held);
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    jc().cleanupStaleAtStart();
+    for (int i = 0; i < 10; ++i)
+        EXPECT_FALSE(jc().sweepStale());
+    for (int sweep = 1; sweep <= 5; ++sweep)
+        EXPECT_FALSE(jc().sweepStale(true));
+    EXPECT_EQ(stalePaths(chart(held.id)), stalePaths(held)) << "five counted failures keep the entry";
+    EXPECT_FALSE(jc().sweepStale());
+    EXPECT_EQ(stalePaths(chart(held.id)), stalePaths(held)) << "an uncounted sweep keeps the count";
+    EXPECT_FALSE(jc().sweepStale(true));
+    EXPECT_TRUE(chart(held.id).stale.empty());
     jc().staleTimer_.Stop();
 }
 
@@ -3156,11 +3177,11 @@ TEST_F(SwapTest, P0336AnOrphanStaleFileThatCannotBeRemovedIsGivenUpAfterSixSweep
     store_->setOrphanStale(staleOf({planned("Orphan.mbtiles")}));
     fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
     jc().cleanupStaleAtStart();
-    for (int sweep = 2; sweep <= 5; ++sweep) {
-        EXPECT_FALSE(jc().sweepStale());
+    for (int sweep = 1; sweep <= 5; ++sweep) {
+        EXPECT_FALSE(jc().sweepStale(true));
         EXPECT_EQ(store_->orphanStale().size(), 1u) << "sweep " << sweep;
     }
-    EXPECT_FALSE(jc().sweepStale());
+    EXPECT_FALSE(jc().sweepStale(true));
     EXPECT_TRUE(store_->orphanStale().empty());
     EXPECT_TRUE(fs::exists(planned("Orphan.mbtiles")));
     EXPECT_FALSE(jc().staleKnown_);

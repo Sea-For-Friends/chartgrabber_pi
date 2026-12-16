@@ -103,7 +103,7 @@ private:
     void onRescanTimer(wxTimerEvent&);
     void doRescan();
     std::vector<cg::StaleFile> dropStale(std::vector<cg::StaleFile> stale);
-    bool sweepStale();
+    bool sweepStale(bool countFailures = false);
     bool isPending(const std::string& path) const;
     void swapOutputs(const std::string& iniPath, bool overwrite);
     void abandonSwap();

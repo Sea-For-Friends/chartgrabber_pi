@@ -197,7 +197,7 @@ std::vector<cg::StaleFile> JobController::dropStale(std::vector<cg::StaleFile> s
 // Removes what the stale lists name: never a path a record's files holds, never a file that is not what
 // it was when it was left. True when a file is gone from the disk now. The running job's own pending names
 // are left alone. Only when a stale file is known (a swap, or a record at plugin start).
-bool JobController::sweepStale() {
+bool JobController::sweepStale(bool countFailures) {
     if (!staleKnown_)
         return false;
     std::vector<cg::ChartRecord> charts = config_.loadCharts();
@@ -212,6 +212,17 @@ bool JobController::sweepStale() {
     staleLeft_ = false;
     std::map<std::string, int> fails; // the counts of this sweep; paths no longer left are forgotten
     std::vector<std::string> given;   // paths given up: the file stays, the entry goes
+    // Only a sweep after a chart list update and the timed retry count toward the bound; the others keep the
+    // counts as they are.
+    auto bound = [&](std::vector<cg::StaleFile>& left) {
+        if (countFailures) {
+            cg::boundStaleAttempts(left, staleFails_, fails, cg::kStaleMaxAttempts, given);
+            return;
+        }
+        for (const cg::StaleFile& f : left)
+            if (const auto at = staleFails_.find(f.path); at != staleFails_.end())
+                fails[f.path] = at->second;
+    };
     for (cg::ChartRecord& r : charts) {
         if (r.stale.empty())
             continue;
@@ -221,7 +232,7 @@ bool JobController::sweepStale() {
             (mine && isPending(e.path) ? keep : todo).push_back(e);
         cg::StaleSweep sw = sweepList(todo, used);
         removed = removed || sw.removed;
-        cg::boundStaleAttempts(sw.left, staleFails_, fails, cg::kStaleMaxAttempts, given);
+        bound(sw.left);
         if (sw.left != todo) {
             keep.insert(keep.end(), sw.left.begin(), sw.left.end());
             r.stale = std::move(keep);
@@ -240,14 +251,16 @@ bool JobController::sweepStale() {
     if (!orphans.empty()) {
         cg::StaleSweep sw = sweepList(orphans, used);
         removed = removed || sw.removed;
-        cg::boundStaleAttempts(sw.left, staleFails_, fails, cg::kStaleMaxAttempts, given);
+        bound(sw.left);
         if (sw.left != orphans)
             config_.setOrphanStale(sw.left);
         staleLeft_ = staleLeft_ || !sw.left.empty();
     }
     staleFails_ = std::move(fails);
-    if (!given.empty())
-        cg::logLine("old chart file kept on disk: it could not be removed");
+    for (const std::string& path : given)
+        cg::logLine(wxString::Format(
+            "old chart file could not be removed and is left on the disk, delete it by hand: %s",
+            cg::fromUtf8(path)));
     staleKnown_ = staleLeft_ || pendingLeft;
     return removed;
 }
@@ -388,7 +401,7 @@ void JobController::doRescan() {
     calling_ = false;
     // after: on 5.14+ the files are closed and the new list is not finished yet; one more update drops the
     // missing ones
-    if (sweepStale())
+    if (sweepStale(true))
         requestRescan();
 }
 
@@ -400,7 +413,7 @@ void JobController::onStaleTimer(wxTimerEvent&) {
         bool dropped =
             false; // this tick removed a file: OpenCPN's list must be rescanned even after a job rescan
         if (staleKnown_) {
-            dropped = sweepStale();
+            dropped = sweepStale(true);
             if (staleDropAllowed() && staleLeft_) { // 5.10 / 5.12: what is left is dropped from the list
                 for (cg::ChartRecord r : config_.loadCharts()) {
                     if (r.stale.empty() || (busy() && r.id == record_.id))
