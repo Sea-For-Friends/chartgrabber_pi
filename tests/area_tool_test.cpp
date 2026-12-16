@@ -946,6 +946,49 @@ TEST_F(AreaToolTest, InARotatedViewTheHatchLeavesOutTheWholeSlantedBox) {
     EXPECT_GT(segments, 20);
 }
 
+// ---- the area outline where the view wraps ----
+
+TEST_F(AreaToolTest, TheOutlineOfABoxAcrossTheLongitudeOppositeTheViewCentreIsTwoQuadsNotAReversedOne) {
+    // Centre lon 100 / lat 40, 10 px per degree: the opposite longitude is -80. lon -125..-80 is the right
+    // side (x 1450..1900), lon -80..-66 the left side (x -1700..-1560); lat 25..49 is y 250..10.
+    const PlugIn_ViewPort vp = makeVp(40, 100);
+    tool->setShownArea(cg::BBox{-125, 25, -66, 49});
+    const std::string s = svg(vp);
+    EXPECT_NE(s.find("poly 1450,250 1900,250 1900,10 1450,10\n"), std::string::npos) << s;
+    EXPECT_NE(s.find("poly -1700,250 -1560,250 -1560,10 -1700,10\n"), std::string::npos) << s;
+    const auto calls = gl(vp);
+    EXPECT_TRUE(contains(calls, {"loop", "v 1450,250", "v 1900,250", "v 1900,10", "v 1450,10", "end"}));
+    EXPECT_TRUE(contains(calls, {"loop", "v -1700,250", "v -1560,250", "v -1560,10", "v -1700,10", "end"}));
+    EXPECT_EQ(std::count(calls.begin(), calls.end(), "loop"), 2);
+}
+
+TEST_F(AreaToolTest, TheOutlineIsCutAtTheOppositeLongitudeOfAWesternViewCentreToo) {
+    // Centre lon -100 / lat 40: the opposite longitude is 80. lon 60..80 is x 1700..1900 (the piece ends
+    // 1e-7 degrees short of 80), lon 80..100 is x -1700..-1500; lat 25..49 is y 250..10.
+    const PlugIn_ViewPort vp = makeVp(40, -100);
+    tool->setShownArea(cg::BBox{60, 25, 100, 49});
+    const std::string s = svg(vp);
+    EXPECT_NE(s.find("poly 1700,250 1900,250 1900,10 1700,10\n"), std::string::npos) << s;
+    EXPECT_NE(s.find("poly -1700,250 -1500,250 -1500,10 -1700,10\n"), std::string::npos) << s;
+}
+
+TEST_F(AreaToolTest, TheOutlineInARotatedViewFollowsAllFourCorners) {
+    // Box lon 8..12 / lat 48..52 is the 40 px square around the canvas centre; turned by 45 degrees its
+    // corners are (72,100) (100,128) (128,100) (100,72), not a rectangle.
+    PlugIn_ViewPort vp = makeVp(50, 10);
+    vp.rotation = M_PI / 4;
+    tool->setShownArea(cg::BBox{8, 48, 12, 52});
+    EXPECT_NE(svg(vp).find("poly 72,100 100,128 128,100 100,72\n"), std::string::npos);
+    EXPECT_TRUE(contains(gl(vp), {"loop", "v 72,100", "v 100,128", "v 128,100", "v 100,72", "end"}));
+}
+
+TEST_F(AreaToolTest, AnOrdinaryBoxNearTheViewCentreIsOneQuadInDcAndGl) {
+    tool->setShownArea(cg::BBox{10, 50, 15, 54});
+    EXPECT_EQ(svg(makeVp(50, 10)), "brush transparent\npen 128,0,0,2\npoly 100,100 150,100 150,60 100,60\n");
+    const auto calls = gl(makeVp(50, 10));
+    EXPECT_EQ(std::count(calls.begin(), calls.end(), "loop"), 1);
+}
+
 TEST_F(AreaToolTest, ALatitudeBeyond85IsDrawnAt85BecauseThePoleHasNoPixel) {
     // lat +-85 at 10 pixels per degree from lat 50: y = 100 - 350 = -250 and 100 + 1350 = 1450.
     tool->setCoverage(coverage(cg::CoverageKind::Multi, {{9, -89, 11, 89}}));

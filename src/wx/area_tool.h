@@ -79,10 +79,13 @@ private:
     cg::LatLon latLonAt(const wxPoint& p) const; // canvas pressCanvas_, its remembered viewport
     // Outline polygon and cross of one canvas, in pixels of that canvas's viewport.
     struct Shapes {
-        std::optional<std::array<wxPoint, 4>> box;
+        std::vector<std::array<wxPoint, 4>> box;     // the outline cut where the view wraps: one or two quads
         std::optional<std::array<wxPoint, 4>> cross; // two segments: p0-p1, p2-p3
     };
     Shapes shapes(PlugIn_ViewPort& vp) const;
+    // A box cut at the 180th meridian and at the longitude opposite the view centre, where the projection
+    // wraps.
+    static std::vector<cg::BBox> viewPieces(const cg::BBox& whole, const PlugIn_ViewPort& vp);
     // Coverage in pixels of one canvas: the edge polygon of every box (split at the 180th meridian), and
     // the rectangles to leave out of the hatch (single-box sources only).
     struct CoveragePx {
