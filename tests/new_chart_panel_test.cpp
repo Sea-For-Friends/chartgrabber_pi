@@ -161,7 +161,7 @@ std::string u(const wxString& s) {
 
 template <class T> std::vector<T*> shownWindows() { // the windows of this type that are shown now
     std::vector<T*> out;
-    for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+    for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
         if (auto* w = dynamic_cast<T*>(n->GetData()); w && w->IsShown())
             out.push_back(w);
     return out;
@@ -415,7 +415,7 @@ protected:
 
     void waitSourcesDialogGone() {
         ASSERT_TRUE(runUntil([&] {
-            for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+            for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
                 if (dynamic_cast<SourcesDialog*>(n->GetData()))
                     return false;
             return true;
@@ -807,7 +807,7 @@ TEST_F(PanelTest, ATooOldOrUnknownProgramShowsTheTooOldTextWithPreferences) {
 struct DialogCloser {
     explicit DialogCloser(int id, std::function<void()> before = {}) : timer(&handler) {
         handler.Bind(wxEVT_TIMER, [this, id, before](wxTimerEvent&) {
-            for (auto* node = wxTopLevelWindows.GetFirst(); node; node = node->GetNext()) {
+            for (auto node = wxTopLevelWindows.GetFirst(); node; node = node->GetNext()) {
                 auto* dlg = dynamic_cast<SettingsDialog*>(node->GetData());
                 if (!dlg || !dlg->IsShown())
                     continue;
@@ -1662,7 +1662,7 @@ struct MoreSourcesDriver {
     }
     // One look at the windows (the timer's tick): answers the first shown window that is still waiting.
     void poll() {
-        for (auto* node = wxTopLevelWindows.GetFirst(); node; node = node->GetNext()) {
+        for (auto node = wxTopLevelWindows.GetFirst(); node; node = node->GetNext()) {
             auto* dlg = dynamic_cast<SourcesDialog*>(node->GetData());
             // An answered window (onDone is spent) is not the one awaited: wx shows a modeless dialog that
             // was hidden within its deferred-show window again a few hundred ms later.
@@ -2519,7 +2519,7 @@ private:
         });
     }
     void poll() {
-        for (auto* node = wxTopLevelWindows.GetFirst(); node; node = node->GetNext()) {
+        for (auto node = wxTopLevelWindows.GetFirst(); node; node = node->GetNext()) {
             auto* rich = dynamic_cast<Question*>(node->GetData());
             if (!rich || !rich->IsShown())
                 continue;
@@ -2593,7 +2593,7 @@ protected:
         EXPECT_TRUE(runUntil([] { return !anyQuestion(); })) << "a question stayed open";
     }
     static bool anyQuestion() {
-        for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+        for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
             if (dynamic_cast<Question*>(n->GetData()))
                 return true;
         return false;
@@ -3385,7 +3385,7 @@ TEST_F(DownloadTest, WhileAQuestionIsOpenThePageIsDisabledAndASecondPressOpensNo
     waitEstimate();
     auto questions = [] {
         std::vector<Question*> out;
-        for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+        for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
             if (auto* q = dynamic_cast<Question*>(n->GetData()))
                 out.push_back(q);
         return out;
@@ -3438,7 +3438,7 @@ TEST_F(DownloadTest, ADownloadPressAfterANoBeforeTheQuestionIsDestroyedAsksAgain
     typeInto(nameField(), "T");
     waitEstimate();
     auto firstQuestion = [] {
-        for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+        for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
             if (auto* q = dynamic_cast<Question*>(n->GetData()))
                 return wxWeakRef<Question>(q);
         return wxWeakRef<Question>();
@@ -3451,7 +3451,7 @@ TEST_F(DownloadTest, ADownloadPressAfterANoBeforeTheQuestionIsDestroyedAsksAgain
     ASSERT_FALSE(first->IsShown());
     click(downloadButton());
     int shown = 0;
-    for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+    for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
         if (auto* q = dynamic_cast<Question*>(n->GetData()))
             shown += q->IsShown() ? 1 : 0;
     EXPECT_EQ(shown, 1) << "the second press asked a new question";
@@ -3471,7 +3471,7 @@ TEST_F(DownloadTest, DeletingThePanelDeletesTheOpenQuestionAtOnce) {
     waitEstimate();
     click(downloadButton());
     wxWeakRef<Question> q;
-    for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+    for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
         if (auto* c = dynamic_cast<Question*>(n->GetData()))
             q = c;
     ASSERT_TRUE(q);

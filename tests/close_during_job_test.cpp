@@ -122,19 +122,19 @@ bool lastStateBusy() {
 ProgressStrip* findStrip(wxWindow* w) {
     if (auto* s = dynamic_cast<ProgressStrip*>(w))
         return s;
-    for (auto* n = w->GetChildren().GetFirst(); n; n = n->GetNext())
+    for (auto n = w->GetChildren().GetFirst(); n; n = n->GetNext())
         if (auto* s = findStrip(n->GetData()))
             return s;
     return nullptr;
 }
 ProgressStrip* stripOf(wxWindow* canvas) {
-    for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+    for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
         if (auto* s = findStrip(n->GetData()))
             return s;
     return findStrip(canvas);
 }
 MainDialog* mainDialog() {
-    for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+    for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
         if (auto* m = dynamic_cast<MainDialog*>(n->GetData()))
             return m;
     return nullptr;

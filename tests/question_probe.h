@@ -20,7 +20,7 @@ namespace qprobe {
 // Every Question that is shown now (an answered one is hidden and waits for the idle delete).
 inline std::vector<Question*> shown() {
     std::vector<Question*> out;
-    for (auto* n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
+    for (auto n = wxTopLevelWindows.GetFirst(); n; n = n->GetNext())
         if (auto* q = dynamic_cast<Question*>(n->GetData()); q && q->IsShown())
             out.push_back(q);
     return out;
