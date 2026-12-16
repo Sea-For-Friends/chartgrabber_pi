@@ -125,6 +125,7 @@ private:
     wxCheckBox* slow_ = nullptr;
     wxCheckBox* register_ = nullptr;
     wxCheckBox* warnDetail_ = nullptr;
+    wxCheckBox* hatch_ = nullptr;
     wxCheckBox* stripOnChart_ = nullptr;
     wxStaticText* stripNote_ = nullptr;
     wxTextCtrl* logField_ = nullptr;

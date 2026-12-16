@@ -104,6 +104,14 @@ void AreaTool::abandon() {
     finish(std::nullopt);
 }
 
+void AreaTool::setHatch(bool on) {
+    if (hatch_ == on)
+        return;
+    hatch_ = on;
+    if (coverage_)
+        refreshAll();
+}
+
 void AreaTool::refreshAll() const {
     for (int i = 0; i < GetCanvasCount(); ++i)
         if (wxWindow* w = GetCanvasByIndex(i))
@@ -238,7 +246,7 @@ AreaTool::CoveragePx AreaTool::coveragePx(PlugIn_ViewPort& vp) const {
     if (!coverage_)
         return px;
     constexpr double kMaxLat = 85.0; // the projection has no finite pixel at the poles
-    px.hatch = coverage_->kind == cg::CoverageKind::Single && coverage_->boxes.size() == 1;
+    px.hatch = hatch_ && coverage_->kind == cg::CoverageKind::Single && coverage_->boxes.size() == 1;
     for (const cg::BBox& whole : coverage_->boxes) {
         for (const cg::BBox& b : viewPieces(whole, vp)) {
             const double south = std::clamp(b.south, -kMaxLat, kMaxLat),

@@ -166,6 +166,7 @@ TEST_F(Store, DefaultsWhenNothingStored) {
     EXPECT_FALSE(s.stripOnChart) << "StripOnChart missing: its own window";
     EXPECT_FALSE(s.debugLog) << "DebugLog missing: normal log detail";
     EXPECT_TRUE(s.warnDetailLevels) << "WarnDetailLevels missing: the warning is on";
+    EXPECT_TRUE(s.hatchCoverage) << "HatchCoverage missing (older version): the hatch is on";
     EXPECT_FALSE(store_->disclaimerShown());
     const auto c = store_->loadLastChoice();
     EXPECT_TRUE(c.seamarks);
@@ -186,6 +187,7 @@ TEST_F(Store, SaveWritesSpecKeysToDiskUnderGroupAndLoadsBack) {
     s.registerCharts = false;
     s.stripOnChart = true;
     s.debugLog = true;
+    s.hatchCoverage = false;
     store_->saveSettings(s);
 
     // Flush() after save: the file already holds the keys, with the config still open.
@@ -198,6 +200,7 @@ TEST_F(Store, SaveWritesSpecKeysToDiskUnderGroupAndLoadsBack) {
     EXPECT_NE(file.find("RegisterCharts=0"), std::string::npos) << file;
     EXPECT_NE(file.find("StripOnChart=1"), std::string::npos) << file;
     EXPECT_NE(file.find("DebugLog=1"), std::string::npos) << file;
+    EXPECT_NE(file.find("HatchCoverage=0"), std::string::npos) << file;
     // The number is text with a dot, never a comma.
     wxString corridor;
     config_->Read("/PlugIns/ChartGrabber/CorridorNm", &corridor);
@@ -217,6 +220,7 @@ TEST_F(Store, SaveWritesSpecKeysToDiskUnderGroupAndLoadsBack) {
     EXPECT_TRUE(r.slowConnection);
     EXPECT_EQ(r.dataBudgetMb, 321);
     EXPECT_FALSE(r.registerCharts);
+    EXPECT_FALSE(r.hatchCoverage);
 }
 
 TEST_F(Store, KeysLiveInTheGroupAndThePathIsRestored) {

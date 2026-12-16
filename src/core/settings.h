@@ -34,6 +34,7 @@ struct Settings {
     bool stripOnChart = false;    // key StripOnChart: the progress strip is a child of the chart canvas
     bool debugLog = false;        // key DebugLog: debug lines in the plugin's log file
     bool warnDetailLevels = true; // key WarnDetailLevels: the extreme-level warning
+    bool hatchCoverage = true;    // key HatchCoverage: hatch the chart outside a source's coverage
 };
 
 } // namespace cg

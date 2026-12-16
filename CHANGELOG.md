@@ -2,6 +2,10 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
+## Unreleased
+
+- A new Settings option, under Advanced, turns off the hatch outside the chosen source's coverage while you pick an area, for a slow computer. The coverage edge line stays. The hatch is on by default.
+
 ## 2026.12.3
 
 - New chart: while you pick the area, the plugin draws on the chart where the chosen source has data. Parts of the area outside that coverage are hatched, so you see before the download which part gets no chart. The coverage and the area outline are cut where the view wraps at the opposite side of the world, and the outline follows a rotated chart view.

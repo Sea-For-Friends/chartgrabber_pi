@@ -96,6 +96,8 @@ Chart Grabber does not run on OpenCPN for Android. Make the charts on a PC or a 
 5. Press **Download**. A strip shows progress.
 6. At "Chart added", press **Show**. If the chart is not visible, click it in the chart bar at the bottom. MBTiles charts need OpenGL (Options > Display > Advanced).
 
+While you pick the area, the plugin hatches the part of the chart outside the chosen source's coverage and draws the coverage edge; on a slow computer, untick **Hatch the chart outside the source's coverage** under Settings, Advanced to draw the edge only.
+
 ![The New chart page](images/new-chart.png)
 
 ![The downloaded chart in OpenCPN with OpenSeaMap buoys and lights on top](images/chart-seamarks.png)
@@ -331,6 +333,7 @@ OpenCPN, Options, Plugins, Chart Grabber, **Preferences**.
 | Chart Grabber CLI (Advanced) | the one inside the plugin | The program, if you want another one |
 | Add new charts to OpenCPN's chart list | on | Registers new charts |
 | Warn before very large or very small detail choices | on | Asks before extreme detail |
+| Hatch the chart outside the source's coverage (Advanced) | on | Hatches the chart outside the source's coverage while you pick an area; off draws the coverage edge only (for a slow computer) |
 | Show download progress on the chart | off | Off: progress in its own small window |
 | Log file, **Open** | | For problem reports |
 | Debug: write more detail to the log file | off | For problem reports; also records each pause of OpenCPN's screen of a quarter second or more |

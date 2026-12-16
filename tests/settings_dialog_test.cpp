@@ -310,6 +310,7 @@ TEST_F(SettingsPage, CancelAndEscapeStoreNothing) {
             find<wxCheckBox>("slow")->SetValue(true);
             find<wxCheckBox>("register")->SetValue(true);
             find<wxCheckBox>("warnDetailLevels")->SetValue(false);
+            find<wxCheckBox>("hatchCoverage")->SetValue(false);
             find<wxCheckBox>("stripOnChart")->SetValue(true);
             find<wxSpinCtrl>("limit")->SetValue(999);
             if (escape) {
@@ -333,6 +334,7 @@ TEST_F(SettingsPage, CancelAndEscapeStoreNothing) {
         EXPECT_FALSE(now.registerCharts);
         EXPECT_FALSE(now.stripOnChart);
         EXPECT_TRUE(now.warnDetailLevels);
+        EXPECT_TRUE(now.hatchCoverage);
     }
 }
 
@@ -350,6 +352,23 @@ TEST_F(SettingsPage, TheDetailWarningCheckBoxIsOnByDefaultAndOkStoresIt) {
     EXPECT_FALSE(store_->loadSettings().warnDetailLevels);
     open();
     EXPECT_FALSE(find<wxCheckBox>("warnDetailLevels")->GetValue()) << "the stored value is shown";
+    EXPECT_EQ(closeWith(wxID_CANCEL), wxID_CANCEL);
+}
+
+// the hatch check box is ticked by default, carries its label, and OK stores the tick.
+TEST_F(SettingsPage, P0344TheHatchCheckBoxIsOnByDefaultAndOkStoresIt) {
+    open();
+    wxCheckBox* box = find<wxCheckBox>("hatchCoverage");
+    EXPECT_EQ(box->GetLabel(), "Hatch the chart outside the source's coverage (turn off on a slow computer)");
+    EXPECT_TRUE(box->GetValue());
+    EXPECT_EQ(closeWith(wxID_OK), wxID_OK);
+    EXPECT_TRUE(store_->loadSettings().hatchCoverage);
+    open();
+    find<wxCheckBox>("hatchCoverage")->SetValue(false);
+    EXPECT_EQ(closeWith(wxID_OK), wxID_OK);
+    EXPECT_FALSE(store_->loadSettings().hatchCoverage);
+    open();
+    EXPECT_FALSE(find<wxCheckBox>("hatchCoverage")->GetValue()) << "the stored value is shown";
     EXPECT_EQ(closeWith(wxID_CANCEL), wxID_CANCEL);
 }
 
@@ -979,9 +998,9 @@ TEST_F(SettingsLayout, TheRowsAreInTheSailorsOrderAndTheStatusLabelsAreEmpty) {
     open();
     expand();
     const std::vector<std::string> order = {
-        "sourcesField", "slow",       "limit",    "clear",    "advanced",
-        "chartsField",  "cacheField", "cliField", "register", "warnDetailLevels",
-        "stripOnChart", "stripNote",  "logFile",  "debugLog"};
+        "sourcesField",  "slow",         "limit",     "clear",    "advanced",
+        "chartsField",   "cacheField",   "cliField",  "register", "warnDetailLevels",
+        "hatchCoverage", "stripOnChart", "stripNote", "logFile",  "debugLog"};
     for (std::size_t i = 1; i < order.size(); ++i)
         EXPECT_LT(y(order[i - 1]), y(order[i])) << order[i - 1] << " before " << order[i];
     EXPECT_LT(y("sourcesField"), y("sourcesStatus"));

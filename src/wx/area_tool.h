@@ -51,6 +51,8 @@ public:
     // The coverage of the chosen source, drawn with the outline: the edge line of every box, and in OpenGL
     // the hatch outside the box of a single-box source. nullopt: nothing.
     void setCoverage(std::optional<cg::SourceCoverage> coverage);
+    // The hatch outside the coverage on or off (the edge line stays); the next repaint shows it.
+    void setHatch(bool on);
     void drawDC(wxDC& dc, PlugIn_ViewPort& vp) const;
     void drawGL(PlugIn_ViewPort& vp) const;
 
@@ -104,6 +106,7 @@ private:
     std::optional<cg::BBox> live_;    // outline while dragging
     std::optional<cg::LatLon> first_; // first tap corner (cross)
     bool drawing_ = false;
+    bool hatch_ = true;    // setHatch
     bool pressed_ = false; // left button down in drawing mode
     int pressCanvas_ = 0;
     wxPoint pressPx_;
