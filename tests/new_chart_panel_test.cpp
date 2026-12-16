@@ -2253,6 +2253,20 @@ TEST_F(CoverageTest, TheCoverageIsOnTheChartOnlyWhileThePickerIsOpen) {
     EXPECT_FALSE(anythingDrawn(*area_)) << "the coverage does not outlive the dialog";
 }
 
+TEST_F(CoverageTest, TheCoverageStaysOnTheChartWhileARectangleIsDrawnFromThePicker) {
+    writeBounds(boundsFile());
+    records();
+    makeDialog();
+    ASSERT_TRUE(edgeNear(coverageCanvas(*area_), 80, 100));
+    dialog_->drawArea(); // the dialog is hidden for the drawing
+    ASSERT_FALSE(dialog_->IsShown());
+    ASSERT_TRUE(area_->drawing());
+    EXPECT_TRUE(edgeNear(coverageCanvas(*area_), 80, 100));
+    area_->cancel(); // back to the picker
+    EXPECT_TRUE(dialog_->IsShown());
+    EXPECT_TRUE(edgeNear(coverageCanvas(*area_), 80, 100));
+}
+
 // source-bounds.conf beside the bundled sources folder is read once per run of the panel: a bad row is
 // logged with its line, a missing file is silent, and neither changes the chart choice.
 TEST_F(PanelTest, TheBoundsFileIsReadOnceAndItsBadRowsAreLoggedWhileAMissingFileIsSilent) {

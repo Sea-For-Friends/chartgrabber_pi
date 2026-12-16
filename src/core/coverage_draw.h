@@ -13,6 +13,12 @@ namespace cg {
 // box is returned as it is.
 std::vector<BBox> splitAtAntimeridian(const BBox& box);
 
+// A box that does not cross the 180th meridian, cut where the map projection wraps: at `lon`, the longitude
+// opposite the view centre. The projection puts a longitude exactly there on one fixed side of the view, so
+// each piece stays `gap` degrees away from `lon` and lands on its own side; a box that only touches `lon`
+// with an edge is moved off it the same way. A box that does not reach `lon` is returned as it is.
+std::vector<BBox> splitAtLongitude(const BBox& box, double lon, double gap);
+
 struct PixRect {
     double x0 = 0, y0 = 0, x1 = 0, y1 = 0; // x0 <= x1, y0 <= y1; screen pixels, y down
 };

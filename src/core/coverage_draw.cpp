@@ -13,6 +13,18 @@ std::vector<BBox> splitAtAntimeridian(const BBox& box) {
     return {{box.west, box.south, 180.0, box.north}, {-180.0, box.south, box.east, box.north}};
 }
 
+std::vector<BBox> splitAtLongitude(const BBox& box, double lon, double gap) {
+    if (box.west < lon && lon < box.east)
+        return {{box.west, box.south, std::max(box.west, lon - gap), box.north},
+                {std::min(box.east, lon + gap), box.south, box.east, box.north}};
+    BBox b = box;
+    if (box.west == lon)
+        b.west = std::min(box.east, lon + gap);
+    else if (box.east == lon)
+        b.east = std::max(box.west, lon - gap);
+    return {b};
+}
+
 std::vector<PixSegment> hatchOutside(int width, int height, const std::vector<PixRect>& holes,
                                      double spacing) {
     std::vector<PixSegment> out;

@@ -224,18 +224,27 @@ AreaTool::CoveragePx AreaTool::coveragePx(PlugIn_ViewPort& vp) const {
         return px;
     constexpr double kMaxLat = 85.0; // the projection has no finite pixel at the poles
     px.hatch = coverage_->kind == cg::CoverageKind::Single && coverage_->boxes.size() == 1;
+    // The projection wraps each longitude into view centre +- 180 degrees, so a piece that contains the
+    // longitude opposite the centre would come out reversed: cut there too.
+    const double centre = std::remainder(vp.clon, 360.0);
+    const double anti = centre > 0 ? centre - 180 : centre + 180;
     for (const cg::BBox& whole : coverage_->boxes) {
-        for (const cg::BBox& b : cg::splitAtAntimeridian(whole)) {
-            const double south = std::clamp(b.south, -kMaxLat, kMaxLat),
-                         north = std::clamp(b.north, -kMaxLat, kMaxLat);
-            std::array<wxPoint, 4> p;
-            GetCanvasPixLL(&vp, &p[0], south, b.west);
-            GetCanvasPixLL(&vp, &p[1], south, b.east);
-            GetCanvasPixLL(&vp, &p[2], north, b.east);
-            GetCanvasPixLL(&vp, &p[3], north, b.west);
-            px.edges.push_back(p);
-            px.holes.push_back({double(std::min(p[0].x, p[2].x)), double(std::min(p[0].y, p[2].y)),
-                                double(std::max(p[0].x, p[2].x)), double(std::max(p[0].y, p[2].y))});
+        for (const cg::BBox& piece : cg::splitAtAntimeridian(whole)) {
+            for (const cg::BBox& b : cg::splitAtLongitude(piece, anti, kWrapGapDeg)) {
+                const double south = std::clamp(b.south, -kMaxLat, kMaxLat),
+                             north = std::clamp(b.north, -kMaxLat, kMaxLat);
+                std::array<wxPoint, 4> p;
+                GetCanvasPixLL(&vp, &p[0], south, b.west);
+                GetCanvasPixLL(&vp, &p[1], south, b.east);
+                GetCanvasPixLL(&vp, &p[2], north, b.east);
+                GetCanvasPixLL(&vp, &p[3], north, b.west);
+                px.edges.push_back(p);
+                // A rotated view turns the box into a slanted quad: leave out its bounding rectangle, so no
+                // part of the box is hatched.
+                const auto [minX, maxX] = std::minmax({p[0].x, p[1].x, p[2].x, p[3].x});
+                const auto [minY, maxY] = std::minmax({p[0].y, p[1].y, p[2].y, p[3].y});
+                px.holes.push_back({double(minX), double(minY), double(maxX), double(maxY)});
+            }
         }
     }
     return px;

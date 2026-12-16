@@ -53,6 +53,29 @@ TEST(CoverageDraw, ABoxWithWestAboveEastBecomesTwoBoxesAtThe180thMeridian) {
     expectBox(parts[1], -180, -12, -165.5, 7);
 }
 
+TEST(CoverageDraw, ABoxAcrossTheWrapLongitudeIsCutThereAndEachPieceKeepsAGapFromIt) {
+    const auto parts = splitAtLongitude({-125, 25, -66, 49}, -80, 0.5);
+    ASSERT_EQ(parts.size(), 2u);
+    expectBox(parts[0], -125, 25, -80.5, 49);
+    expectBox(parts[1], -79.5, 25, -66, 49);
+}
+
+TEST(CoverageDraw, ABoxThatOnlyTouchesTheWrapLongitudeIsMovedOffItAndOthersStayAsTheyAre) {
+    auto parts = splitAtLongitude({-125, 25, -80, 49}, -80, 0.5);
+    ASSERT_EQ(parts.size(), 1u);
+    expectBox(parts[0], -125, 25, -80.5, 49);
+    parts = splitAtLongitude({-80, 25, -66, 49}, -80, 0.5);
+    ASSERT_EQ(parts.size(), 1u);
+    expectBox(parts[0], -79.5, 25, -66, 49);
+    parts = splitAtLongitude({-70, 25, -66, 49}, -80, 0.5);
+    ASSERT_EQ(parts.size(), 1u);
+    expectBox(parts[0], -70, 25, -66, 49);
+    parts = splitAtLongitude({-80.2, 25, -79.9, 49}, -80, 0.5); // narrower than the gap: never inverted
+    ASSERT_EQ(parts.size(), 2u);
+    expectBox(parts[0], -80.2, 25, -80.2, 49);
+    expectBox(parts[1], -79.9, 25, -79.9, 49);
+}
+
 TEST(CoverageDraw, HatchLinesRiseToTheRightTenPixelsApartAndStopAtTheRectangle) {
     // 20 x 19 pixels, no holes: lines x + y = 10, 20, 30 (the next, 40, is beyond 20 + 19).
     const auto segs = hatchOutside(20, 19, {}, kSpacing);

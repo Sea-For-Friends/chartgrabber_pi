@@ -857,12 +857,9 @@ void NewChartPanel::loadBounds() {
 void NewChartPanel::updateCoverage() {
     std::optional<cg::SourceCoverage> coverage;
     if (const cg::SourceRecord* base = selectedSource()) {
-        std::string key = base->guid;
-        for (char& c : key)
-            c = char(std::toupper(static_cast<unsigned char>(c)));
-        const auto it = bounds_.find(key);
-        if (it != bounds_.end() && it->second.kind != cg::CoverageKind::Global && !it->second.boxes.empty())
-            coverage = it->second;
+        const cg::SourceCoverage* found = cg::coverageOf(bounds_, base->guid);
+        if (found && found->kind != cg::CoverageKind::Global && !found->boxes.empty())
+            coverage = *found;
     }
     wxString note;
     if (coverage) {

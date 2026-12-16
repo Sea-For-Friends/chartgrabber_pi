@@ -70,6 +70,8 @@ private:
     static constexpr int kCrossArm = 8;  // half length of the first-corner cross, px
     static constexpr int kLineWidth = 2; // px
     static constexpr double kHatchSpacingPx = 10;
+    static constexpr double kWrapGapDeg =
+        1e-7; // clearance of a piece from the longitude where the view wraps
     static constexpr unsigned char kHatchAlpha = 115; // 45 %
 
     void finish(std::optional<cg::BBox> box);

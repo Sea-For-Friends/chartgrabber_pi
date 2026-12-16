@@ -869,15 +869,15 @@ TEST_F(AreaToolTest, TheCoverageEdgeIsDrawnBeforeTheAreaOutlineAndInItsOwnColour
 }
 
 TEST_F(AreaToolTest, ABoxAcrossThe180thMeridianIsDrawnAsTwoBoxesAndTheHatchSkipsBoth) {
-    // Canvas centre lon 180 / lat 15: lon 170..180 is x 0..100; lon -180..-170 is x -3500..-3400 on the
-    // linear fake; lat 10..20 is y 150..50.
+    // Canvas centre lon 180 / lat 15: lon 170..180 is x 0..100; lon -180..-170 is the same 10 degrees east
+    // of the centre, x 100..200; lat 10..20 is y 150..50.
     const PlugIn_ViewPort vp = makeVp(15, 180);
     tool->setCoverage(coverage(cg::CoverageKind::Single, {{170, 10, -170, 20}}));
     const auto calls = gl(vp);
     EXPECT_TRUE(contains(calls, {"loop", "v 0,150", "v 100,150", "v 100,50", "v 0,50", "end"}));
-    EXPECT_TRUE(contains(calls, {"loop", "v -3500,150", "v -3400,150", "v -3400,50", "v -3500,50", "end"}));
+    EXPECT_TRUE(contains(calls, {"loop", "v 100,150", "v 200,150", "v 200,50", "v 100,50", "end"}));
     EXPECT_EQ(std::count(calls.begin(), calls.end(), "loop"), 2);
-    // None of the hatch vertices lies inside the box (x 0..100, y 50..150), and the open canvas around it has
+    // None of the hatch vertices lies inside the box (x 0..200, y 50..150), and the open canvas around it has
     // some.
     int hatchVertices = 0;
     const auto lines = std::find(calls.begin(), calls.end(), "lines");
@@ -885,13 +885,65 @@ TEST_F(AreaToolTest, ABoxAcrossThe180thMeridianIsDrawnAsTwoBoxesAndTheHatchSkips
     for (auto it = lines + 1; it != calls.end() && *it != "end"; ++it) {
         int x = 0, y = 0;
         ASSERT_EQ(std::sscanf(it->c_str(), "v %d,%d", &x, &y), 2) << *it;
-        EXPECT_FALSE(x > 0 && x < 100 && y > 50 && y < 150) << *it;
+        EXPECT_FALSE(x > 0 && x < 200 && y > 50 && y < 150) << *it;
         ++hatchVertices;
     }
     EXPECT_GT(hatchVertices, 20);
     const std::string s = svg(vp);
     EXPECT_NE(s.find("poly 0,150 100,150 100,50 0,50\n"), std::string::npos) << s;
-    EXPECT_NE(s.find("poly -3500,150 -3400,150 -3400,50 -3500,50\n"), std::string::npos) << s;
+    EXPECT_NE(s.find("poly 100,150 200,150 200,50 100,50\n"), std::string::npos) << s;
+}
+
+// The projection wraps a longitude into the view centre +- 180 degrees, so a box that contains the longitude
+// opposite the centre would project reversed; the piece edges are in pixels of the wrapping fake.
+TEST_F(AreaToolTest,
+       ABoxAcrossTheLongitudeOppositeTheViewCentreIsDrawnAsTwoBoxesAndTheHatchStaysOnTheScreen) {
+    // Centre lon 100 / lat 40, 10 px per degree: the opposite longitude is -80. lon -125..-80 is the right
+    // side (x 1450..1900), lon -80..-66 the left side (x -1700..-1560); lat 25..49 is y 250..10.
+    const PlugIn_ViewPort vp = makeVp(40, 100);
+    tool->setCoverage(coverage(cg::CoverageKind::Single, {{-125, 25, -66, 49}}));
+    const auto calls = gl(vp);
+    EXPECT_TRUE(contains(calls, {"loop", "v 1450,250", "v 1900,250", "v 1900,10", "v 1450,10", "end"}));
+    EXPECT_TRUE(contains(calls, {"loop", "v -1700,250", "v -1560,250", "v -1560,10", "v -1700,10", "end"}));
+    EXPECT_EQ(std::count(calls.begin(), calls.end(), "loop"), 2);
+    const auto lines = std::find(calls.begin(), calls.end(), "lines");
+    ASSERT_NE(lines, calls.end());
+    EXPECT_EQ(*(lines + 1), "v 0,14") << "the whole canvas is hatched: the box is not on it";
+    EXPECT_NE(svg(vp).find("poly -1700,250 -1560,250 -1560,10 -1700,10\n"), std::string::npos);
+}
+
+TEST_F(AreaToolTest, ABoxAcross180AndTheOppositeLongitudeIsDrawnAsThreePieces) {
+    // Centre lon 5 / lat 15: the opposite longitude is -175. lon 170..180 is x 1750..1850, -180..-175 is
+    // x 1850..1900, -175..-170 is x -1700..-1650; lat 10..20 is y 150..50.
+    tool->setCoverage(coverage(cg::CoverageKind::Multi, {{170, 10, -170, 20}}));
+    const auto calls = gl(makeVp(15, 5));
+    EXPECT_TRUE(contains(calls, {"loop", "v 1750,150", "v 1850,150", "v 1850,50", "v 1750,50", "end"}));
+    EXPECT_TRUE(contains(calls, {"loop", "v 1850,150", "v 1900,150", "v 1900,50", "v 1850,50", "end"}));
+    EXPECT_TRUE(contains(calls, {"loop", "v -1700,150", "v -1650,150", "v -1650,50", "v -1700,50", "end"}));
+    EXPECT_EQ(std::count(calls.begin(), calls.end(), "loop"), 3);
+}
+
+TEST_F(AreaToolTest, InARotatedViewTheHatchLeavesOutTheWholeSlantedBox) {
+    // Box lon 8..12 / lat 48..52 is the 40 px square around the canvas centre (100,100); turned by 45 degrees
+    // its corners are (72,100) (100,128) (128,100) (100,72).
+    PlugIn_ViewPort vp = makeVp(50, 10);
+    vp.rotation = M_PI / 4;
+    tool->setCoverage(coverage(cg::CoverageKind::Single, {{8, 48, 12, 52}}));
+    const auto calls = gl(vp);
+    EXPECT_TRUE(contains(calls, {"loop", "v 72,100", "v 100,128", "v 128,100", "v 100,72", "end"}));
+    const auto lines = std::find(calls.begin(), calls.end(), "lines");
+    ASSERT_NE(lines, calls.end());
+    int segments = 0;
+    for (auto it = lines + 1; it != calls.end() && *it != "end"; it += 2, ++segments) {
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        ASSERT_EQ(std::sscanf(it->c_str(), "v %d,%d", &x0, &y0), 2);
+        ASSERT_EQ(std::sscanf((it + 1)->c_str(), "v %d,%d", &x1, &y1), 2);
+        for (int k = 1; k < 20; ++k) { // points along the segment, none inside the bounding square 72..128
+            const double x = x0 + (x1 - x0) * k / 20.0, y = y0 + (y1 - y0) * k / 20.0;
+            EXPECT_FALSE(x > 73 && x < 127 && y > 73 && y < 127) << *it << " " << *(it + 1);
+        }
+    }
+    EXPECT_GT(segments, 20);
 }
 
 TEST_F(AreaToolTest, ALatitudeBeyond85IsDrawnAt85BecauseThePoleHasNoPixel) {
