@@ -564,6 +564,10 @@ JobController::~JobController() {
         cg::logLine("weather chart not started");
     if (inBatch_ && !batch_.empty())
         cg::logLine(wxString::Format("%d weather charts not started", static_cast<int>(batch_.size())));
+    if (!queue_.empty()) { // no record is written: a new chart stays Interrupted as the page saved it
+        cg::logLine(wxString::Format("%d charts not started", static_cast<int>(queue_.size())));
+        queue_.takeAll();
+    }
     tick_.Stop();
     staleTimer_.Stop();
     rescanTimer_.Stop();
@@ -576,6 +580,7 @@ JobController::~JobController() {
     onChartsChanged = nullptr;
     onBusyChanged = nullptr;
     onPreferences = nullptr;
+    onQueueChanged = nullptr;
     if (phase_ ==
         Phase::Checking) { // a new chart stays Running on disk; the next start recovers it as Interrupted
         probe_.cancel();
@@ -662,7 +667,18 @@ wxString JobController::chartNameOf(const std::string& guid) const {
     return cg::fromUtf8(record_.name);
 }
 
+wxString JobController::runHeader() const {
+    wxString t;
+    for (const wxString& l : runLines_)
+        t << l << "\n";
+    return t + runSuccess_;
+}
+
 wxString JobController::detailsText() const {
+    return runHeader() + detailsBody();
+}
+
+wxString JobController::detailsBody() const {
     if (argv_.empty() && messages_.empty())
         return lead_;
     wxString t;
@@ -678,30 +694,228 @@ wxString JobController::detailsText() const {
 }
 
 // A result ends the job: a follow-up still queued is dropped (finishJob moved it out when it starts it).
-void JobController::showResult(const wxString& headline, Buttons buttons) {
+// With charts waiting nothing is shown: the ended chart is noted and the next one starts. Else the result
+// is shown; a run of several charts ends in one summary unless the queue was dropped.
+bool JobController::showResult(const wxString& headline, Buttons buttons, EndKind end) {
     if (next_) {
         cg::logLine("weather chart not started");
         next_.reset();
     }
+    noteEnded(headline, end);
+    if (!queue_.empty() && !closing_) {
+        // the first-success lines would be lost with the lead of the next job
+        if (firstSuccessJob_ || keptFirstSuccess_)
+            runSuccess_ = firstSuccessHint() + "\n" + imageryWarningText() + "\n";
+        firstSuccessJob_ = keptFirstSuccess_ = stopNext_ = runDropped_ = false;
+        keptHeadline_.clear();
+        queueBytes_ += finishedBytes_;
+        startEntry(*queue_.pop(), true); // the depth of this recursion is at most kMaxQueued + 1
+        notifyQueue();
+        return false;
+    }
     wxString shown = headline;
-    const bool openDetails = keptFirstSuccess_;
     if (!keptHeadline_.empty()) // the follow-up's result: the first job's headline above it
         shown = keptHeadline_ + "\n" + headline;
+    if (runLines_.size() <= 1) // one chart: today's result without a run
+        runLines_.clear();
+    if (runTotal_ >= 2 && !runDropped_) {
+        shown = queueRunText(runAddedNames_, runFailedNames_, runMissing_);
+        buttons.clear();
+        if (!runBoxes_.empty()) {
+            cg::BBox all = runBoxes_.front();
+            for (const cg::BBox& b : runBoxes_) {
+                all.west = std::min(all.west, b.west);
+                all.south = std::min(all.south, b.south);
+                all.east = std::max(all.east, b.east);
+                all.north = std::max(all.north, b.north);
+            }
+            buttons.push_back({showButtonText(), [this, all] { showOnChart(all, area_); }});
+        }
+        buttons.push_back({closeButtonText(), [this] { strip().Hide(); }});
+    }
+    const bool openDetails = keptFirstSuccess_ || !runSuccess_.empty();
     keptHeadline_.clear();
-    keptFirstSuccess_ = false;
     strip().showResult(shown, detailsText(), std::move(buttons));
     if (openDetails)
         strip().openDetails(true);
+    clearRun();
+    return true;
 }
 
-void JobController::queueAfter(cg::ChartRecord next) {
-    if (!busy() || closing_) {
-        cg::logLine("no job to follow");
+// The ended chart goes into the run: its Details line and, unless the sailor chose it or another run had
+// it, the counts of the summary. A weather follow-up counts with its base as one chart.
+void JobController::noteEnded(const wxString& headline, EndKind end) {
+    const wxString first = headline.BeforeFirst('\n');
+    if (end == EndKind::Batch) { // the counts line of "Update all weather charts"
+        runLines_.push_back(first);
         return;
     }
+    std::string name = record_.name;
+    bool added = end == EndKind::Added;
+    bool missing = added && record_.missing > 0;
+    cg::BBox box = record_.bbox;
+    if (base_) {
+        name = base_->name;
+        if (base_->added) {
+            added = true;
+            box = base_->box;
+        }
+        missing = missing || base_->missing;
+        base_.reset();
+    }
+    const wxString shown = cg::fromUtf8(name);
+    if (added) {
+        runLines_.push_back(queueAddedLine(shown));
+        ++runTotal_;
+        runAddedNames_.push_back(shown);
+        runBoxes_.push_back(box);
+        runMissing_ = runMissing_ || missing;
+        return;
+    }
+    runLines_.push_back(queueFailedLine(shown, first));
+    if (end == EndKind::Failed) {
+        ++runTotal_;
+        runFailedNames_.push_back(shown);
+    }
+}
+
+void JobController::clearRun() {
+    runLines_.clear();
+    runAddedNames_.clear();
+    runFailedNames_.clear();
+    runBoxes_.clear();
+    runTotal_ = 0;
+    runMissing_ = runDropped_ = stopNext_ = firstSuccessJob_ = false;
+    queueBytes_ = 0;
+    runSuccess_.clear();
+    base_.reset();
+}
+
+std::vector<cg::ChartRecord> JobController::activeRecords() const {
+    std::vector<cg::ChartRecord> active{record_};
     if (next_)
-        cg::logLine("weather chart replaced by a newer one");
-    next_ = std::move(next);
+        active.push_back(*next_);
+    return active;
+}
+
+// Drops every waiting chart (the sailor's Stop, the data limit, a failure every next chart would hit); the
+// ending chart then shows its own result.
+void JobController::dropQueue() {
+    runDropped_ = true;
+    if (queue_.empty())
+        return;
+    for (const cg::QueueEntry& e : queue_.takeAll())
+        cg::logLine("chart not started: " + cg::fromUtf8(e.record.name));
+    notifyQueue();
+}
+
+void JobController::notifyQueue() {
+    if (onQueueChanged)
+        onQueueChanged();
+}
+
+cg::QueueRefusal JobController::queueRefusal(const cg::QueueEntry& candidate) const {
+    return busy() ? queue_.refusal(candidate, activeRecords()) : cg::QueueRefusal::None;
+}
+
+JobController::Submit JobController::submit(cg::QueueEntry entry) {
+    Submit result = Submit::Started;
+    cg::guarded("job submit", [&] {
+        if (closing_) {
+            result = Submit::Closing;
+        } else if (queueRefusal(entry) != cg::QueueRefusal::None) {
+            result = Submit::Refused;
+        } else if (busy()) {
+            const bool saved = entry.newChart;
+            queue_.push(std::move(entry), activeRecords());
+            result = Submit::Queued;
+            if (saved && onChartsChanged)
+                onChartsChanged(); // the page saved the new chart: its row appears
+            notifyQueue();
+        } else {
+            startEntry(std::move(entry), false);
+        }
+    });
+    return result;
+}
+
+// Starts one entry; its follow-up is kept as the next job. The records it replaces go once it runs.
+void JobController::startEntry(cg::QueueEntry entry, bool fromQueue) {
+    next_ = std::move(entry.followUp);
+    queuedStart_ = fromQueue;
+    const std::string id = entry.record.id;
+    start(std::move(entry.record), entry.kind, entry.overwrite);
+    queuedStart_ = false;
+    if (!busy() || record_.id != id) // it failed at once (the result shows it, a later chart may run)
+        return;
+    estimate_ = entry.estimate;
+    for (const std::string& old : entry.replaces)
+        config_.deleteChartDir(old);
+}
+
+bool JobController::removeQueued(const std::string& id) {
+    bool removed = false;
+    cg::guarded("queue remove", [&] {
+        const std::optional<cg::QueueEntry> e = queue_.remove(id);
+        if (!e)
+            return;
+        removed = true;
+        if (e->newChart) { // it never existed for the sailor: no tiles are lost
+            config_.deleteChartDir(e->record.id);
+            if (e->followUp)
+                config_.deleteChartDir(e->followUp->id);
+            if (onChartsChanged)
+                onChartsChanged();
+        }
+        notifyQueue();
+    });
+    return removed;
+}
+
+void JobController::stopAndStartNext() {
+    cg::guarded("job stop next", [&] {
+        if (closing_)
+            return;
+        stopNext_ = phase_ == Phase::Checking || phase_ == Phase::Running || phase_ == Phase::RetryWait;
+        stopNow();
+    });
+}
+
+bool JobController::isQueued(const std::string& id) const {
+    return queue_.contains(id) || (next_ && next_->id == id);
+}
+
+std::vector<JobController::QueueRow> JobController::queueRows() const {
+    std::vector<QueueRow> rows;
+    if (queue_.empty() || !busy())
+        return rows;
+    const auto named = [](const cg::ChartRecord& r, bool weather) {
+        const wxString n = cg::fromUtf8(r.name);
+        return weather ? wxString::Format(_("%s + weather"), n) : n;
+    };
+    QueueRow run;
+    run.id = record_.id;
+    run.running = true;
+    if (inBatch_) {
+        run.name = updateAllWeatherButtonText();
+        run.removable = false;
+    } else {
+        run.name = named(record_, next_.has_value());
+        run.source = cg::fromUtf8(record_.sourceName);
+    }
+    if (estimate_)
+        run.bytes = estimate_->bytesToDownload;
+    rows.push_back(std::move(run));
+    for (const cg::QueueEntry& e : queue_.entries()) {
+        QueueRow w;
+        w.id = e.record.id;
+        w.name = named(e.record, e.followUp.has_value());
+        w.source = cg::fromUtf8(e.record.sourceName);
+        if (e.estimate)
+            w.bytes = e.estimate->bytesToDownload;
+        rows.push_back(std::move(w));
+    }
+    return rows;
 }
 
 void JobController::addMessage(std::string line) {
@@ -724,6 +938,9 @@ void JobController::start(cg::ChartRecord record, cg::RunKind kind, bool overwri
             cg::logLine("job already running");
             return;
         }
+        const bool fromQueue = std::exchange(queuedStart_, false);
+        stopNext_ = firstSuccessJob_ = false;
+        estimate_.reset();
         record_ = std::move(record);
         lead_ = std::move(keptDetails_); // the first job's lines of a weather follow-up, else empty
         keptDetails_.clear();
@@ -766,17 +983,18 @@ void JobController::start(cg::ChartRecord record, cg::RunKind kind, bool overwri
             saveRecord();
             if (batchNext(BatchEnd::Failed, false))
                 return;
-            showResult(jobFileMissingText(), closeOnly);
+            showResult(jobFileMissingText(), closeOnly, EndKind::Failed);
             return;
         }
         // A chart that is already on the list (Resume, Update, Top up) goes back to its folder; a new chart's
-        // folder is checked by the New chart page (its only caller), where it may differ from Settings.
-        if (!newChart_ && !record_.files.empty()) {
+        // folder is checked by the New chart page when it is pressed, and again here when it waited in the
+        // queue (a removed stick). The folder may differ from Settings.
+        if ((!newChart_ || fromQueue) && !record_.files.empty()) {
             const wxString folder = wxFileName(cg::fromUtf8(record_.files.front())).GetPath();
             const wxString refusal =
                 chartFolderRefusal(folder, cg::sameDir(cg::toUtf8(folder), config_.chartDir(cg::Settings{})));
             if (!refusal.empty()) {
-                startFailed({}, refusal);
+                startFailed({}, refusal, true); // a refusal ends only this chart
                 return;
             }
         }
@@ -861,7 +1079,9 @@ bool JobController::beginRun() {
 }
 
 // StartFailed: a new chart becomes Interrupted, any other keeps the state it had.
-void JobController::startFailed(const std::string& why, const wxString& headline) {
+void JobController::startFailed(const std::string& why, const wxString& headline, bool keepQueue) {
+    if (!keepQueue)
+        dropQueue(); // the program would be missing or unusable for every waiting chart
     tick_.Stop();
     abandonSwap();
     record_.state = newChart_ ? cg::ChartState::Interrupted : restoreState_;
@@ -963,12 +1183,13 @@ void JobController::onStderr(const cg::StderrLine& l) {
         if (strip_)
             strip_->setDetails(detailsText());
         // the sum over the finished runs and the current one against the budget.
-        std::int64_t total = finishedBytes_;
+        std::int64_t total = queueBytes_ + finishedBytes_;
         for (const auto& [guid, bytes] : runBytes_)
             total += bytes;
         if (running && settings_.slowConnection && !budgetStopped_ &&
             total > static_cast<std::int64_t>(settings_.dataBudgetMb) * 1'000'000) {
             budgetStopped_ = true;
+            dropQueue();
             requestTerminate();
         }
     } else if (const auto* e = std::get_if<cg::ExportProgress>(&l)) {
@@ -990,6 +1211,14 @@ void JobController::stop() {
     cg::guarded("job stop", [&] {
         if (closing_)
             return;
+        if (phase_ != Phase::Idle)
+            dropQueue(); // the sailor stops downloading: nothing waiting starts; a later press is kept
+        stopNow();
+    });
+}
+
+void JobController::stopNow() {
+    cg::guarded("job stop", [&] {
         switch (phase_) {
         case Phase::Checking:
             // Idle before the cancel: nothing may run this case twice (a second click, the probe's own
@@ -1000,7 +1229,13 @@ void JobController::stop() {
                 record_.state = cg::ChartState::Interrupted;
                 saveRecord();
             }
-            batchNext(BatchEnd::NotStarted, true);
+            if (!batchNext(BatchEnd::NotStarted, true)) {
+                if (stopNext_) // no result is shown otherwise, as before
+                    showResult(outcomeHeadline(cg::Outcome::Interrupted, {}, {}, {}),
+                               buttonsFor(cg::Outcome::Interrupted), EndKind::Skipped);
+                else
+                    clearRun();
+            }
             break;
         case Phase::Running:
             userStopped_ = true;
@@ -1017,7 +1252,7 @@ void JobController::stop() {
             if (batchNext(BatchEnd::Failed, true))
                 break;
             showResult(outcomeHeadline(cg::Outcome::Interrupted, {}, {}, {}),
-                       buttonsFor(cg::Outcome::Interrupted));
+                       buttonsFor(cg::Outcome::Interrupted), stopNext_ ? EndKind::Skipped : EndKind::Failed);
             break;
         case Phase::Idle:
             break;
@@ -1098,6 +1333,9 @@ JobController::Buttons JobController::buttonsFor(cg::Outcome o) {
 // The result of a job whose child ended: record update, registration, hints, strip.
 void JobController::finishJob(cg::Outcome outcome) {
     tick_.Stop();
+    if (!userStopped_ && (outcome == cg::Outcome::Stalled || outcome == cg::Outcome::StorageError ||
+                          outcome == cg::Outcome::Killed))
+        dropQueue(); // the link, the disk or the child: every next chart would hit it
     cg::FillTotals fill;
     for (const std::string& guid : {record_.sourceGuid, record_.overlayGuid}) {
         if (guid.empty())
@@ -1203,6 +1441,7 @@ void JobController::finishJob(cg::Outcome outcome) {
     }
     saveRecord();
     setPhase(Phase::Idle);
+    firstSuccessJob_ = firstSuccess;
     if (batchNext(locked                         ? BatchEnd::Busy
                   : outcome != cg::Outcome::Done ? BatchEnd::Failed
                   : samePicture                  ? BatchEnd::Unchanged
@@ -1215,13 +1454,20 @@ void JobController::finishJob(cg::Outcome outcome) {
         keptHeadline_ = headline;
         keptDetails_ = detailsText();
         keptFirstSuccess_ = firstSuccess;
+        if (!queue_.empty() || !runLines_.empty()) {
+            queueBytes_ += finishedBytes_;
+            base_ = EndedBase{record_.name, outcome == cg::Outcome::Done,
+                              outcome == cg::Outcome::Done && record_.missing > 0, record_.bbox};
+        }
         cg::ChartRecord next = std::move(*next_);
         next_.reset();
         start(std::move(next), cg::RunKind::Download, true);
         return;
     }
-    showResult(headline, buttonsFor(outcome));
-    if (firstSuccess)
+    const EndKind end = outcome == cg::Outcome::Done ? EndKind::Added
+                        : locked || stopNext_        ? EndKind::Skipped
+                                                     : EndKind::Failed;
+    if (showResult(headline, buttonsFor(outcome), end) && firstSuccess)
         strip().openDetails(true);
 }
 
@@ -1321,7 +1567,8 @@ void JobController::finishBatch(const wxString& reason, const Buttons& buttons) 
     const wxString counts =
         updateAllResultText(nUpdated_, nUnchanged_, nFailed_, nBusy_, notUpdated, failedNames_);
     showResult(reason.empty() ? counts : reason + "\n" + counts,
-               buttons.empty() ? Buttons{{closeButtonText(), [this] { strip().Hide(); }}} : buttons);
+               buttons.empty() ? Buttons{{closeButtonText(), [this] { strip().Hide(); }}} : buttons,
+               EndKind::Batch);
 }
 
 void showOnChart(const cg::BBox& box, const AreaTool& area) {

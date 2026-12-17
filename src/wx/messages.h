@@ -166,5 +166,11 @@ wxString runLockedText();
 // names the charts.
 wxString updateAllResultText(int updated, int unchanged, int failed, int busy, int notUpdated,
                              const std::vector<wxString>& failedNames);
+// A queue run: the Details line of an ended chart ("Name: chart added.", "Name: failed - <first line of its
+// result>") and the one result of a run of several charts. The result lists the added charts when all were
+// added, else the failed ones; a second line when an added chart has missing tiles.
+wxString queueAddedLine(const wxString& name);
+wxString queueFailedLine(const wxString& name, const wxString& reason);
+wxString queueRunText(const std::vector<wxString>& added, const std::vector<wxString>& failed, bool missing);
 // A weather picture's age: "" (seconds < 0), "1 min old", "59 min old", "1 h old", "47 h old", "2 days old".
 wxString snapshotAgeText(std::int64_t seconds);

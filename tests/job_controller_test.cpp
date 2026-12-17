@@ -450,6 +450,13 @@ protected:
     void start(const cg::ChartRecord& r, cg::RunKind kind = cg::RunKind::Download, bool overwrite = true) {
         jc().start(r, kind, overwrite);
     }
+    // A download with the weather chart that runs right after it.
+    void startWithFollowUp(const cg::ChartRecord& r, const cg::ChartRecord& next) {
+        cg::QueueEntry e;
+        e.record = r;
+        e.followUp = next;
+        jc().submit(std::move(e));
+    }
     bool waitIdle(int timeoutMs = 15000) {
         return runUntil([&] { return !jc().busy(); }, timeoutMs);
     }
@@ -2409,8 +2416,7 @@ TEST_F(WeatherTest, AChartDoneStartsTheFollowUpAndTheResultsJoin) {
     store_->setFirstSuccessShown();
     auto first = firstChart("20261016-200000");
     auto next = queuedWeather("20261016-200001");
-    start(first);
-    jc().queueAfter(next);
+    startWithFollowUp(first, next);
     ASSERT_TRUE(waitIdle());
     EXPECT_EQ(runs(first.id), 1);
     ASSERT_EQ(runs(next.id), 1);
@@ -2466,8 +2472,7 @@ TEST_F(WeatherTest, AJobEndedByTheSailorOrByForceStartsNoFollowUp) {
         auto first = makeRecord(std::string("20261016-20100") + std::to_string(i));
         scenario(first.id, 1, row.out, row.err, row.code, row.mode);
         const auto next = queuedWeather(std::string("20261016-20110") + std::to_string(i++));
-        start(first);
-        jc().queueAfter(next);
+        startWithFollowUp(first, next);
         if (std::string(row.name) == "stop") {
             ASSERT_TRUE(waitTextStarts(kSource + ": checking")); // the child has its trap by now
             jc().stop();
@@ -2482,8 +2487,7 @@ TEST_F(WeatherTest, AJobEndedByTheSailorOrByForceStartsNoFollowUp) {
     auto first = makeRecord("20261016-201500");
     scenario(first.id, 1, "", "", 0, "wait");
     const auto next = queuedWeather("20261016-201501");
-    start(first);
-    jc().queueAfter(next);
+    startWithFollowUp(first, next);
     ASSERT_TRUE(waitTextStarts(kSource));
     jc_.reset();
     EXPECT_EQ(runs(next.id), 0);
@@ -2498,8 +2502,7 @@ TEST_F(WeatherTest, ARefusedOrStalledFirstJobStillStartsTheFollowUp) {
     auto refused = makeRecord("20261016-202000");
     scenario(refused.id, 1, "", "error: the area holds no tile at the chosen zooms\n", 3);
     auto next = queuedWeather("20261016-202001");
-    start(refused);
-    jc().queueAfter(next);
+    startWithFollowUp(refused, next);
     ASSERT_TRUE(waitIdle());
     EXPECT_EQ(stripText(), "The area has no tiles at the chosen detail. Chart added: North Sea - Weather.");
     EXPECT_EQ(buttons(), (std::vector<std::string>{"Show", "Close"}));
@@ -2511,8 +2514,7 @@ TEST_F(WeatherTest, ARefusedOrStalledFirstJobStillStartsTheFollowUp) {
     for (int n = 1; n <= 4; ++n)
         scenario(stalled.id, n, "", kStall, 4);
     auto next2 = queuedWeather("20261016-202101");
-    start(stalled);
-    jc().queueAfter(next2);
+    startWithFollowUp(stalled, next2);
     jc_->tick_.Stop();
     for (int attempt = 1; attempt <= 3; ++attempt) {
         ASSERT_TRUE(
@@ -2538,8 +2540,7 @@ TEST_F(WeatherTest, AFollowUpThatCannotStartShowsTheJoinedHeadline) {
     auto noIni = weatherRecord("20261016-203001");
     std::error_code ec;
     fs::remove(jobDir(noIni.id) / "job.ini", ec);
-    start(first);
-    jc().queueAfter(noIni);
+    startWithFollowUp(first, noIni);
     ASSERT_TRUE(waitIdle());
     EXPECT_EQ(stripText(),
               firstHeadline() +
@@ -2550,8 +2551,7 @@ TEST_F(WeatherTest, AFollowUpThatCannotStartShowsTheJoinedHeadline) {
 
     auto first2 = firstChart("20261016-203100");
     auto next2 = queuedWeather("20261016-203101");
-    start(first2);
-    jc().queueAfter(next2);
+    startWithFollowUp(first2, next2);
     setSettings(
         [&](cg::Settings& s) { s.cliPath = (root_ / "nowhere" / "cli").string(); }); // read fresh by start()
     ASSERT_TRUE(waitIdle());
@@ -2561,35 +2561,12 @@ TEST_F(WeatherTest, AFollowUpThatCannotStartShowsTheJoinedHeadline) {
     EXPECT_EQ(runs(next2.id), 0);
 }
 
-// Proof 5: queueAfter while idle is ignored; a second call replaces the first.
-TEST_F(WeatherTest, QueueAfterNeedsABusyJobAndTheLastCallWins) {
-    store_->setFirstSuccessShown();
-    const auto a = queuedWeather("20261016-204001");
-    const auto b = queuedWeather("20261016-204002");
-    jc().queueAfter(a); // idle: dropped
-    auto first = firstChart("20261016-204000");
-    start(first);
-    ASSERT_TRUE(waitIdle());
-    EXPECT_EQ(runs(a.id), 0);
-    EXPECT_EQ(stripText(), firstHeadline());
-
-    auto second = firstChart("20261016-204003");
-    start(second);
-    jc().queueAfter(a);
-    jc().queueAfter(b);
-    ASSERT_TRUE(waitIdle());
-    EXPECT_EQ(runs(a.id), 0);
-    EXPECT_EQ(runs(b.id), 1);
-    EXPECT_EQ(chart(a.id).state, cg::ChartState::Interrupted);
-}
-
 // Proof 6: the very first success: the joined result opens Details and the hint is there once.
 TEST_F(WeatherTest, TheFirstSuccessHintOfTheFirstJobOpensTheJoinedDetailsOnce) {
     auto first = firstChart("20261016-205000");
     auto next = queuedWeather("20261016-205001");
     ASSERT_FALSE(store_->firstSuccessShown());
-    start(first);
-    jc().queueAfter(next);
+    startWithFollowUp(first, next);
     ASSERT_TRUE(waitIdle());
     ASSERT_NE(strip(), nullptr);
     std::vector<wxTextCtrl*> texts;
@@ -2610,8 +2587,7 @@ TEST_F(WeatherTest, ARefusedFirstEverChartKeepsItsErrorLineAboveTheHint) {
     scenario(refused.id, 1, "", "error: the area holds no tile at the chosen zooms\n", 3);
     auto next = queuedWeather("20261016-205101");
     ASSERT_FALSE(store_->firstSuccessShown());
-    start(refused);
-    jc().queueAfter(next);
+    startWithFollowUp(refused, next);
     ASSERT_TRUE(waitIdle());
     std::vector<wxTextCtrl*> texts;
     collect(strip(), texts);

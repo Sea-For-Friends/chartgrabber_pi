@@ -817,6 +817,29 @@ wxString updateAllResultText(int updated, int unchanged, int failed, int busy, i
     return text + ".";
 }
 
+wxString queueAddedLine(const wxString& name) {
+    return wxString::Format(_("%s: chart added."), name);
+}
+
+wxString queueFailedLine(const wxString& name, const wxString& reason) {
+    return wxString::Format(_("%s: failed - %s"), name, reason);
+}
+
+wxString queueRunText(const std::vector<wxString>& added, const std::vector<wxString>& failed, bool missing) {
+    const int nAdded = static_cast<int>(added.size());
+    wxString text;
+    if (failed.empty())
+        text = outcomeHeadline(cg::Outcome::Done, {}, added, {});
+    else if (nAdded == 0)
+        text = wxString::Format(_("No chart added. Failed: %s. See Details."), joinNames(failed));
+    else
+        text = wxString::Format(_("%d of %d charts added. Failed: %s. See Details."), nAdded,
+                                nAdded + static_cast<int>(failed.size()), joinNames(failed));
+    if (missing)
+        text += "\n" + _("Some charts have missing tiles. Top up later from My charts.");
+    return text;
+}
+
 wxString snapshotAgeText(std::int64_t seconds) {
     if (seconds < 0)
         return {}; // a clock behind the picture
