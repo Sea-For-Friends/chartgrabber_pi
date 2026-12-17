@@ -796,7 +796,7 @@ TEST_F(ChartsTest, P0308DeleteKeepsAStaleFileThatChangedSinceItWasLeft) {
 // Restores the system seam and the remover when the test ends, also when an ASSERT returns early.
 struct SeamGuard {
     cg::Os os = swapOs();
-    decltype(fileRemover()) remover = fileRemover();
+    std::remove_reference_t<decltype(fileRemover())> remover = fileRemover(); // a copy, not the reference
     ~SeamGuard() {
         swapOs() = os;
         fileRemover() = remover;
