@@ -53,7 +53,7 @@ TEST(MessagesRows, FrozenRowText) {
     const std::vector<Row> rows = {
         {cg::ChartState::Interrupted, 630, 0, 0, "Stopped at 63 %"},
         {cg::ChartState::Interrupted, 1000, 0, 0, "Stopped at 99 %"},
-        {cg::ChartState::Interrupted, 0, 0, 0, "Stopped"},
+        {cg::ChartState::Interrupted, 0, 0, 0, "Not started"},
         {cg::ChartState::Failed, 280, 0, 0, "Failed at 28 %"},
         {cg::ChartState::Failed, 0, 0, 0, "Failed"},
         {cg::ChartState::Missing, 5, 14200, 312, "312 of 14 200 tiles missing"},
@@ -90,7 +90,22 @@ TEST(MessagesRows, LiveRowText) {
     EXPECT_EQ(live(S::Stopping, 700, 633, 720, 0), "Stopping at 63 %");
     EXPECT_EQ(u(stoppingButtonText()), "Stopping...");
     EXPECT_EQ(u(oneJobAtATimeText()),
-              "Chart Grabber downloads one chart at a time. The other actions return when it ends.");
+              "Chart Grabber downloads one chart at a time; others wait in the queue. These actions return "
+              "when the downloads end.");
+}
+
+TEST(MessagesRows, P0348QueueTexts) {
+    EXPECT_EQ(u(addToQueueText()), "Add to queue");
+    EXPECT_EQ(u(addToQueueTipText()), "Starts by itself when the download before it ends.");
+    EXPECT_EQ(u(waitingInQueueText()), "Waiting in queue");
+    EXPECT_EQ(u(notStartedText()), "Not started");
+    EXPECT_EQ(u(queueRefusalText(cg::QueueRefusal::Running)), "This chart is downloading now.");
+    EXPECT_EQ(u(queueRefusalText(cg::QueueRefusal::InQueue)), "This chart is already in the queue.");
+    EXPECT_EQ(u(queueRefusalText(cg::QueueRefusal::NameTaken)),
+              "A chart with this name is in the queue. Choose another name.");
+    EXPECT_EQ(u(queueRefusalText(cg::QueueRefusal::Full)),
+              "The queue holds 20 charts. Add this one when one has started.");
+    EXPECT_EQ(u(queueRefusalText(cg::QueueRefusal::None)), "");
 }
 
 TEST(MessagesRows, WeatherTexts) {
@@ -519,6 +534,21 @@ TEST(MessagesPreflight, TextsOfSection75) {
     EXPECT_EQ(u(preflightText(cg::Preflight::Ok, in, "/c", "/k")), "");
 }
 
+TEST(MessagesPreflight, P0348TheQueueWordingOnlyForTheDiskTexts) {
+    cg::PreflightInput in;
+    in.totals.bytesOnDisk = 100000000;
+    in.totals.bytesToDownload = 50000000;
+    in.freeChartBytes = 300000000;
+    in.freeCacheBytes = 9400000;
+    EXPECT_EQ(u(preflightText(cg::Preflight::ChartDiskFull, in, "/ch art", "/k", true)),
+              "Needs about 737 MB together with the charts in the queue, only 300 MB free on /ch art");
+    EXPECT_EQ(u(preflightText(cg::Preflight::CacheDiskFull, in, "/c", "/cache", true)),
+              "Needs about 587 MB together with the charts in the queue, only 9.4 MB free on /cache");
+    EXPECT_EQ(u(preflightText(cg::Preflight::TooLarge, in, "/c", "/k", true)),
+              "Area too large for this detail - choose a smaller area or less detail");
+    EXPECT_EQ(u(preflightText(cg::Preflight::Ok, in, "/c", "/k", true)), "");
+}
+
 TEST(MessagesDownload, TextsOfSection75AndSettings) {
     EXPECT_EQ(u(estimatingText()), "Working out the size...");
     EXPECT_EQ(u(enterNameText()), "Enter a chart name");
@@ -595,7 +625,7 @@ TEST(MessagesUiText, EveryValueIsTheLiteralOfSpecSection42) {
         {UiText::ChooseDetail, "Choose the detail"},
         {UiText::HarbourTooLarge, "Too many tiles for this area - draw a smaller area for harbour detail"},
     };
-    EXPECT_EQ(rows.size(), 12u);
+    EXPECT_EQ(rows.size(), 11u);
     for (const auto& [id, text] : rows)
         EXPECT_EQ(u(uiText(id)), text); // equal to an ASCII literal, so ASCII itself
 }
@@ -786,7 +816,7 @@ TEST(MessagesSweep, NoTextOfMessagesHSaysMapOrTileProgramAndAllAreAscii) {
     constexpr int kPreflights = static_cast<int>(cg::Preflight::OverBudget) + 1;
     constexpr int kChartStates = static_cast<int>(cg::ChartState::Failed) + 1;
     constexpr int kBands = static_cast<int>(cg::Band::Harbour) + 1;
-    EXPECT_EQ(kUiTexts, 12);
+    EXPECT_EQ(kUiTexts, 11);
     EXPECT_EQ(kOutcomes, 11);
     EXPECT_EQ(kAreaErrors, 4);
     EXPECT_EQ(kCliStatuses, 7);
@@ -817,6 +847,7 @@ TEST(MessagesSweep, NoTextOfMessagesHSaysMapOrTileProgramAndAllAreAscii) {
         for (bool same : {false, true}) {
             in.sameFileSystem = same;
             add(preflightText(static_cast<cg::Preflight>(i), in, "/c", "/k"));
+            add(preflightText(static_cast<cg::Preflight>(i), in, "/c", "/k", true));
         }
     for (int i = 0; i < kCliStatuses; ++i)
         for (const char* version : {"", "2026.10.0"})
@@ -915,6 +946,14 @@ TEST(MessagesSweep, NoTextOfMessagesHSaysMapOrTileProgramAndAllAreAscii) {
           deleteChartQuestion("Solent"),
           stoppingButtonText(),
           oneJobAtATimeText(),
+          addToQueueText(),
+          addToQueueTipText(),
+          waitingInQueueText(),
+          notStartedText(),
+          queueRefusalText(cg::QueueRefusal::Running),
+          queueRefusalText(cg::QueueRefusal::InQueue),
+          queueRefusalText(cg::QueueRefusal::NameTaken),
+          queueRefusalText(cg::QueueRefusal::Full),
           myChartsButtonText(3),
           creditText("x"),
           updateWeatherMenuText(),

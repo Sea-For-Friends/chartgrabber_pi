@@ -368,6 +368,10 @@ protected:
             if (dialog_)
                 dialog_->busyChanged(busy);
         };
+        jobs_->onQueueChanged = [this] {
+            if (dialog_)
+                dialog_->queueChanged();
+        };
         dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
         if (wait)
             waitLoaded();
@@ -2464,7 +2468,6 @@ TEST_F(PanelTest, AChosenBaseThatBecomesRefusedAfterReloadLeavesTheChoiceAndTheN
 // =====================================================================================================
 
 const char* const kTooLarge = "Area too large for this detail - choose a smaller area or less detail"; // 7.5
-const char* const kRunning = "A download is running";                                                  // 7.5
 const char* const kDisclaimer = "Not official charts. Do not use for navigation alone. Respect the terms of "
                                 "use of each chart source.";                     // 7.5 step 2
 const char* const kReplace = "A chart with this name exists. Replace it?";       // 7.5 step 3
@@ -3515,20 +3518,234 @@ TEST_F(DownloadTest, AnUnusableChartFolderShowsCannotWriteAndStartsNothing) {
     EXPECT_FALSE(jobs_->busy());
 }
 
-TEST_F(DownloadTest, WhileAJobRunsTheButtonSaysSoAndDownloadComesBackWhenItEnds) {
+const char* const kRunningNow = "This chart is downloading now.";
+const char* const kAlreadyQueued = "This chart is already in the queue.";
+const char* const kNameInQueue = "A chart with this name is in the queue. Choose another name.";
+const char* const kQueueFull = "The queue holds 20 charts. Add this one when one has started.";
+const char* const kQueueTip = "Starts by itself when the download before it ends.";
+
+// The page while a chart downloads: a first chart "First" runs (held), the page keeps its inputs.
+class PageQueueTest : public DownloadTest {
+protected:
+    wxButton* queueButton() { return labelled<wxButton>("Add to queue"); }
+    void startFirst() {
+        store_->setDisclaimerShown();
+        sources_->holdRun(true);
+        sources_->estimateOut(estimate1950());
+        ready();
+        typeInto(nameField(), "First");
+        Answerer answers({});
+        download();
+        ASSERT_TRUE(jobs_->busy());
+    }
+    // Another chart: one more detail band changes the zooms, so it is not the running chart.
+    void otherZooms() {
+        tick(band(2));
+        waitEstimate();
+    }
+    // A waiting chart that was queued without the page.
+    static cg::QueueEntry waiting(const std::string& id, double west, std::optional<cg::EstimateTotals> est) {
+        cg::QueueEntry e;
+        e.record.id = id;
+        e.record.name = "Waiting " + id;
+        e.record.sourceGuid = kGoogle;
+        e.record.bbox = {west, 40.0, west + 1.0, 41.0};
+        e.record.zooms = {5, 6};
+        e.record.files = {"/nowhere/" + id + ".mbtiles"};
+        e.record.state = cg::ChartState::Running;
+        e.estimate = est;
+        return e;
+    }
+    static cg::EstimateTotals totals(std::int64_t tiles, std::int64_t toDownload, std::int64_t onDisk) {
+        cg::EstimateTotals t;
+        t.tiles = tiles;
+        t.bytesToDownload = toDownload;
+        t.bytesOnDisk = onDisk;
+        return t;
+    }
+    // The chart ini of the job directory whose chart has this name, else an empty file.
+    IniFile chartIniOf(const std::string& name) {
+        for (const fs::path& dir : jobDirs()) {
+            const IniFile ini = readIni(dir / "chart.ini");
+            if (ini.get("Name") == name)
+                return ini;
+        }
+        return IniFile{};
+    }
+};
+
+TEST_F(PageQueueTest, P0348TheButtonReadsAddToQueueWithItsTipWhileAJobRunsAndDownloadComesBackWhenItEnds) {
     store_->setDisclaimerShown();
     sources_->holdRun(true);
     ready();
+    EXPECT_TRUE(downloadButton()->IsShown());
+    EXPECT_TRUE(downloadButton()->GetToolTipText().empty()) << "idle: the plain Download button";
     Answerer answers({});
     download();
     ASSERT_TRUE(jobs_->busy());
-    EXPECT_TRUE(shows(kRunning)); // the dialog is hidden; nothing else re-checks the page
-    EXPECT_FALSE(downloadButton()->IsShown());
-    EXPECT_FALSE(downloadButton()->IsEnabled()) << "also disabled while the job runs";
+    ASSERT_NE(queueButton(), nullptr);
+    EXPECT_TRUE(queueButton()->IsShown());
+    EXPECT_EQ(u(queueButton()->GetToolTipText()), kQueueTip);
+    EXPECT_EQ(downloadButton(), nullptr);
+    EXPECT_FALSE(shows("A download is running"));
     stopJob();
-    EXPECT_FALSE(shows(kRunning));
-    ASSERT_TRUE(downloadButton()->IsShown());
+    ASSERT_NE(downloadButton(), nullptr);
+    EXPECT_TRUE(downloadButton()->IsShown());
     EXPECT_TRUE(downloadButton()->IsEnabled()) << "the same inputs: Download is on again";
+    EXPECT_TRUE(downloadButton()->GetToolTipText().empty());
+}
+
+TEST_F(PageQueueTest, P0348AnotherChartIsAddedToTheQueueSavedInterruptedAndTheDialogHides) {
+    startFirst();
+    dialog_->Show();
+    typeInto(nameField(), "Second d'x");
+    otherZooms();
+    EXPECT_EQ(status(), "");
+    ASSERT_TRUE(queueButton()->IsEnabled());
+    ASSERT_EQ(jobDirs().size(), 1u);
+    Answerer answers({});
+    click(queueButton());
+    EXPECT_TRUE(runUntil([] { return !anyQuestion(); }));
+    EXPECT_TRUE(answers.shown.empty()) << "no question";
+    EXPECT_FALSE(dialog_->IsShown());
+    EXPECT_EQ(jobDirs().size(), 2u);
+    const auto rows = jobs_->queueRows();
+    ASSERT_EQ(rows.size(), 2u);
+    EXPECT_TRUE(rows[0].running);
+    EXPECT_EQ(u(rows[0].name), "First");
+    EXPECT_FALSE(rows[1].running);
+    EXPECT_EQ(u(rows[1].name), "Second dx");
+    const IniFile saved = chartIniOf("Second dx");
+    EXPECT_EQ(saved.get("State"), "interrupted");
+    EXPECT_EQ(saved.get("Zooms").empty(), false);
+    EXPECT_EQ(chartIniOf("First").get("State"), "running");
+}
+
+TEST_F(PageQueueTest, P0348TheRunningChartAndANameInTheQueueKeepTheButtonOffWithTheirTexts) {
+    startFirst();
+    EXPECT_TRUE(shows(kRunningNow)) << shownTexts();
+    EXPECT_FALSE(queueButton()->IsEnabled());
+    otherZooms(); // another chart under the name of the running one
+    EXPECT_TRUE(shows(kNameInQueue)) << shownTexts();
+    EXPECT_FALSE(queueButton()->IsEnabled());
+    Answerer answers({});
+    click(queueButton());
+    EXPECT_TRUE(runUntil([] { return !anyQuestion(); }));
+    EXPECT_TRUE(answers.shown.empty()) << "no replace question";
+    EXPECT_EQ(jobDirs().size(), 1u);
+    typeInto(nameField(), "Other");
+    EXPECT_EQ(status(), "");
+    EXPECT_TRUE(queueButton()->IsEnabled());
+    typeInto(nameField(), "First");
+    EXPECT_TRUE(shows(kNameInQueue)) << "typing the name back brings the refusal back";
+}
+
+TEST_F(PageQueueTest, P0348AChartAlreadyInTheQueueIsRefusedAtOnceAndIsAllowedAgainWhenItLeaves) {
+    startFirst();
+    dialog_->Show();
+    typeInto(nameField(), "Second");
+    otherZooms();
+    ASSERT_TRUE(queueButton()->IsEnabled());
+    {
+        Answerer answers({});
+        click(queueButton());
+        EXPECT_TRUE(runUntil([] { return !anyQuestion(); }));
+    }
+    ASSERT_EQ(jobs_->queueRows().size(), 2u);
+    EXPECT_TRUE(shows(kAlreadyQueued)) << "the queue changed: the page checks again\n" << shownTexts();
+    EXPECT_FALSE(queueButton()->IsEnabled());
+    ASSERT_TRUE(jobs_->removeQueued(jobs_->queueRows()[1].id));
+    EXPECT_FALSE(shows(kAlreadyQueued)) << "the chart left the queue";
+    EXPECT_TRUE(queueButton()->IsEnabled());
+    EXPECT_TRUE(jobs_->queueRows().empty()) << "nothing waits";
+}
+
+TEST_F(PageQueueTest, P0348AFullQueueSaysSoAndASlotThatFreesTurnsTheButtonOnAgain) {
+    startFirst();
+    typeInto(nameField(), "Twenty-first");
+    otherZooms();
+    ASSERT_TRUE(queueButton()->IsEnabled());
+    for (int i = 0; i < 20; ++i)
+        ASSERT_EQ(jobs_->submit(waiting("w" + std::to_string(i), 10.0 + 2 * i, std::nullopt)),
+                  JobController::Submit::Queued);
+    EXPECT_TRUE(shows(kQueueFull)) << shownTexts();
+    EXPECT_FALSE(queueButton()->IsEnabled());
+    ASSERT_TRUE(jobs_->removeQueued("w3"));
+    EXPECT_FALSE(shows(kQueueFull));
+    EXPECT_TRUE(queueButton()->IsEnabled());
+}
+
+TEST_F(PageQueueTest, P0348TheDiskCheckCountsTheWaitingChartsAndSaysTogetherOnlyWhenThisChartAloneFits) {
+    fs::create_directories(root_ / "charts d'x");
+    setSettings([&](cg::Settings& s) { s.chartDir = (root_ / "charts d'x").string(); });
+    startFirst();
+    const std::string folder = escaped((root_ / "charts d'x").string());
+    const std::string free = "[0-9]+(\\.[0-9])? [A-Z]+";
+    typeInto(nameField(), "Second");
+    otherZooms();
+    ASSERT_EQ(status(), "");
+    // a waiting chart of 5e15 bytes: this chart (38 MB, 70 MB on disk) fits alone, not together
+    // 2 x (70 001 000) + 5e15 + 38 000 000 + 512 MiB = 5 000 000 714 872 912 bytes
+    ASSERT_EQ(jobs_->submit(waiting("w1", 10.0, totals(10, 5000000000000000LL, 1000))),
+              JobController::Submit::Queued);
+    EXPECT_TRUE(showsMatching("Needs about 5000000\\.7 GB together with the charts in the queue, only " +
+                              free + " free on " + folder))
+        << shownTexts();
+    EXPECT_FALSE(queueButton()->IsEnabled());
+    ASSERT_TRUE(jobs_->removeQueued("w1"));
+    EXPECT_EQ(status(), "");
+    EXPECT_TRUE(queueButton()->IsEnabled()) << "nothing waits: this chart alone fits";
+    // this chart alone does not fit: today's text, with a small chart waiting
+    sources_->estimateOut(estimateOf(10, 5000000000000000LL, 1000));
+    typeInto(nameField(), "Third");
+    tick(band(3));
+    waitEstimate();
+    ASSERT_EQ(jobs_->submit(waiting("w2", 20.0, totals(10, 1000, 1000))), JobController::Submit::Queued);
+    EXPECT_TRUE(showsMatching("Needs about 5000000\\.5 GB, only " + free + " free on " + folder))
+        << shownTexts();
+    EXPECT_FALSE(queueButton()->IsEnabled());
+}
+
+// The limits of one chart (200 000 tiles, 2 GB on disk) apply to this chart together with the waiting ones.
+TEST_F(PageQueueTest, P0348TheTileAndDiskLimitsCountTheWaitingChartsToo) {
+    startFirst();
+    typeInto(nameField(), "Second");
+    otherZooms();
+    ASSERT_TRUE(queueButton()->IsEnabled());
+    // this chart: 1 950 tiles, 70 MB on disk
+    ASSERT_EQ(jobs_->submit(waiting("w1", 10.0, totals(10, 1000, 1000))), JobController::Submit::Queued);
+    EXPECT_FALSE(shows(kTooLarge)) << "a small chart waits: still fine";
+    EXPECT_TRUE(queueButton()->IsEnabled());
+    ASSERT_TRUE(jobs_->removeQueued("w1"));
+    ASSERT_EQ(jobs_->submit(waiting("w2", 12.0, totals(199000, 1000, 1000))), JobController::Submit::Queued);
+    EXPECT_TRUE(shows(kTooLarge)) << "199 000 + 1 950 tiles are over 200 000";
+    EXPECT_FALSE(queueButton()->IsEnabled());
+    ASSERT_TRUE(jobs_->removeQueued("w2"));
+    ASSERT_EQ(jobs_->submit(waiting("w3", 14.0, totals(10, 1000, 1990000000))),
+              JobController::Submit::Queued);
+    EXPECT_TRUE(shows(kTooLarge)) << "1.99 GB + 70 MB on disk are over 2 GB";
+    EXPECT_FALSE(queueButton()->IsEnabled());
+}
+
+TEST_F(PageQueueTest, P0348TheDataLimitCountsTheWaitingChartsToo) {
+    startFirst(); // the limit is off until now
+    setSettings([&](cg::Settings& s) {
+        s.slowConnection = true;
+        s.dataBudgetMb = 50;
+    });
+    typeInto(nameField(), "Second");
+    otherZooms();
+    ASSERT_TRUE(queueButton()->IsEnabled()) << "38 MB are under 50 MB alone";
+    ASSERT_EQ(jobs_->submit(waiting("w1", 10.0, totals(10, 62000000, 1000))), JobController::Submit::Queued);
+    ASSERT_EQ(jobs_->submit(waiting("w2", 20.0, std::nullopt)), JobController::Submit::Queued)
+        << "an unknown size counts 0";
+    ASSERT_TRUE(queueButton()->IsEnabled()) << "OverBudget asks, it does not disable";
+    Answerer answers({{false}});
+    click(queueButton());
+    EXPECT_TRUE(runUntil([] { return !anyQuestion(); }));
+    ASSERT_EQ(answers.shown.size(), 1u);
+    EXPECT_EQ(answers.shown[0], "This download is about 100 MB. Your limit is 50 MB. Download anyway?");
+    EXPECT_EQ(jobDirs().size(), 1u) << "No: nothing was added";
 }
 
 // ---- Advanced: threads and chart folder ----

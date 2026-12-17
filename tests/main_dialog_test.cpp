@@ -59,7 +59,6 @@ const char* const kNoViewport = "Move the chart once, then try again.";
 const char* const kEnterName = "Enter a chart name";
 const char* const kEstimating = "Working out the size..."; // the estimate comes before the name
 const char* const kNoRoutes = "No routes. Create a route first.";
-const char* const kRunning = "A download is running";
 const char* const kHint = "Drag a rectangle on the chart, or tap two corners. Right-click or Cancel to stop.";
 
 const char* const kGuidZulu = "aaaaaaaa-1111-4111-8111-000000000001";
@@ -853,17 +852,19 @@ TEST_F(DialogTest, TheFirstFailingInputReasonIsShownAndDownloadStaysDisabled) {
     EXPECT_FALSE(download()->IsEnabled());
 }
 
-TEST_F(DialogTest, BusyReplacesDownloadByTheRunningTextAndBack) {
+TEST_F(DialogTest, BusyChangesTheButtonToAddToQueueAndBack) {
     makeDialog();
     dialog_->showNewChart(cg::AreaKind::View, std::nullopt);
     EXPECT_TRUE(download()->IsShown());
-    EXPECT_FALSE(shows(kRunning));
+    EXPECT_FALSE(shows("A download is running"));
     dialog_->busyChanged(true);
-    EXPECT_FALSE(download()->IsShown());
-    EXPECT_TRUE(shows(kRunning));
+    EXPECT_EQ(labelled<wxButton>("Download"), nullptr);
+    ASSERT_NE(labelled<wxButton>("Add to queue"), nullptr);
+    EXPECT_TRUE(labelled<wxButton>("Add to queue")->IsShown());
+    EXPECT_FALSE(shows("A download is running")) << "the busy text is gone from the page";
     dialog_->busyChanged(false);
     EXPECT_TRUE(download()->IsShown());
-    EXPECT_FALSE(shows(kRunning));
+    EXPECT_EQ(labelled<wxButton>("Add to queue"), nullptr);
 }
 
 // ---- Close, Escape, close box, pages ----
