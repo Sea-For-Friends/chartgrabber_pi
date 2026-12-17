@@ -5337,4 +5337,911 @@ TEST_F(ReplaceTest, OnPosixAJobOverAnExistingFileRunsExactlyAsBefore) {
     EXPECT_FALSE(jc().staleTimer_.IsRunning());
 }
 
+// ------------------------------------------------------------------------------------------ download queue
+
+// The charts of these tests are made by qchart(k): each has its own id, name, file and area, so no two of
+// them are the same chart. A hook in the stand-in notes the start of every run in `order` and flags (file
+// `overlap`) a run that starts while another stand-in process still lives: the queue runs one child at a
+// time. The hold variant keeps the child alive until the test creates the file go.<id>.
+class QueueTest : public BatchTest {
+protected:
+    void SetUp() override {
+        BatchTest::SetUp();
+        if (IsSkipped())
+            return;
+        jc().onQueueChanged = [this] { rowsSeen_.push_back(jc().queueRows().size()); };
+    }
+    void TearDown() override {
+        if (!IsSkipped()) {
+            EXPECT_FALSE(fs::exists(root_ / "overlap"))
+                << "two children ran at once: " << slurp(root_ / "overlap");
+        }
+        BatchTest::TearDown();
+    }
+
+    cg::ChartRecord qchart(int k) {
+        char id[32];
+        std::snprintf(id, sizeof id, "20261217-%03d", k);
+        cg::ChartRecord r = makeRecord(id);
+        r.name = kName + " " + std::to_string(k);
+        r.overlayGuid.clear();
+        r.bbox = {k - 1.5, 50.25, k + 2.125, 51.0};
+        r.files = {planned(r.name + ".mbtiles")};
+        return r;
+    }
+    // The run prints one written file and its fill (missing tiles of `missing`), and `err` on stderr.
+    void doneRun(const cg::ChartRecord& r, int missing = 0, const std::string& err = "") {
+        scenario(r.id, 1, fill(kBase, 8, 100, missing) + written(kBase, r.files[0], 100, 1000), err, 0);
+    }
+    std::string goFile(const cg::ChartRecord& r) const { return (root_ / ("go." + r.id)).string(); }
+    void go(const cg::ChartRecord& r) { spit(goFile(r), "go\n"); }
+    void hook(const cg::ChartRecord& r, bool hold = false) {
+        const std::string root = root_.string();
+        std::string t = "for f in '" + root + "'/active.*; do\n" +
+                        "  [ -e \"$f\" ] && kill -0 \"$(cat \"$f\")\" 2>/dev/null && echo \"$f\" >> '" +
+                        root + "/overlap'\n" + "done\n" + "echo $$ > '" + root + "/active." + r.id + "'\n" +
+                        "echo " + r.id + " >> '" + root + "/order'\n";
+        t += hold ? "while [ ! -f '" + goFile(r) + "' ]; do sleep 0.05; done\n" : std::string("sleep 0.3\n");
+        spit(jobDir(r.id) / "hook.1", t);
+    }
+    bool waitStarted(const cg::ChartRecord& r) {
+        return runUntil([&] {
+            const std::vector<std::string> o = order();
+            return std::find(o.begin(), o.end(), r.id) != o.end();
+        });
+    }
+    // A new chart as the New chart page hands it over: on disk it is Interrupted, in memory Running; the
+    // follow-up is saved Interrupted too.
+    cg::QueueEntry newEntry(const cg::ChartRecord& r, std::optional<cg::ChartRecord> follow = std::nullopt) {
+        cg::ChartRecord saved = r;
+        saved.state = cg::ChartState::Interrupted;
+        store_->saveChart(saved);
+        cg::QueueEntry e;
+        e.record = r;
+        e.newChart = true;
+        if (follow) {
+            cg::ChartRecord f = *follow;
+            f.state = cg::ChartState::Interrupted;
+            store_->saveChart(f);
+            f.state = cg::ChartState::Running;
+            e.followUp = f;
+        }
+        return e;
+    }
+    JobController::Submit press(const cg::ChartRecord& r,
+                                std::optional<cg::ChartRecord> follow = std::nullopt) {
+        return jc().submit(newEntry(r, std::move(follow)));
+    }
+    // An existing chart (Resume): saved as it is, not written again until it starts.
+    cg::QueueEntry resumeEntry(cg::ChartRecord r) {
+        r.state = cg::ChartState::Interrupted;
+        store_->saveChart(r);
+        cg::QueueEntry e;
+        e.record = r;
+        return e;
+    }
+    // %A %B %C %D stand for the names of the charts.
+    static std::string named(std::string s, const std::vector<cg::ChartRecord>& ch) {
+        for (std::size_t i = 0; i < ch.size(); ++i) {
+            const std::string key = std::string("%") + static_cast<char>('A' + i);
+            for (std::size_t p; (p = s.find(key)) != std::string::npos;)
+                s.replace(p, 2, ch[i].name);
+        }
+        return s;
+    }
+    void defaultSettings() {
+        setSettings([&](cg::Settings& s) {
+            s = cg::Settings{};
+            s.cliPath = cli_;
+            s.stripOnChart = true;
+        });
+    }
+
+    std::vector<std::size_t> rowsSeen_; // queueRows().size() at every onQueueChanged
+};
+
+// A chart pressed while one runs waits and starts after it and its weather follow-up; no two children ever
+// run (the hook flags an overlap, checked in TearDown); the rows list the running chart first.
+TEST_F(QueueTest, P0345AChartPressedWhileOneRunsStartsAfterItAndItsFollowUpAndOneAtATime) {
+    // the areas are not in order of pressing: Show must take the extremes, not the first or the last
+    const auto a = qchart(4), w = qchart(2), b = qchart(3), c = qchart(1);
+    for (const auto* r : {&a, &w, &b, &c}) {
+        doneRun(*r);
+        hook(*r);
+    }
+    cg::QueueEntry ea = newEntry(a, w);
+    ea.estimate = cg::EstimateTotals{20, 7'000'000, 0, false};
+    EXPECT_EQ(jc().submit(std::move(ea)), JobController::Submit::Started);
+    ASSERT_TRUE(waitStarted(a)); // a runs for 0.3 s: b and c arrive while it lives
+    cg::QueueEntry eb = newEntry(b);
+    eb.estimate = cg::EstimateTotals{10, 5'000'000, 0, false};
+    EXPECT_EQ(jc().submit(std::move(eb)), JobController::Submit::Queued);
+    EXPECT_EQ(press(c), JobController::Submit::Queued);
+    EXPECT_TRUE(jc().busy());
+    EXPECT_EQ(runs(b.id), 0);
+
+    const auto rows = jc().queueRows();
+    ASSERT_EQ(rows.size(), 3u);
+    EXPECT_EQ(rows[0].id, a.id);
+    EXPECT_EQ(u(rows[0].name), a.name + " + weather");
+    EXPECT_EQ(u(rows[0].source), kSource);
+    EXPECT_TRUE(rows[0].running);
+    EXPECT_TRUE(rows[0].removable);
+    EXPECT_EQ(rows[0].bytes, std::optional<std::int64_t>(7'000'000));
+    EXPECT_EQ(rows[1].id, b.id);
+    EXPECT_EQ(u(rows[1].name), b.name);
+    EXPECT_FALSE(rows[1].running);
+    EXPECT_EQ(rows[1].bytes, std::optional<std::int64_t>(5'000'000));
+    EXPECT_EQ(rows[2].id, c.id);
+    EXPECT_FALSE(rows[2].bytes.has_value());
+    EXPECT_TRUE(jc().isQueued(b.id));
+    EXPECT_TRUE(jc().isQueued(w.id)) << "the pending follow-up of the running chart counts";
+    EXPECT_FALSE(jc().isQueued(a.id));
+    EXPECT_FALSE(jc().isQueued("nothing"));
+
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(order(), (std::vector<std::string>{a.id, w.id, b.id, c.id}));
+    EXPECT_TRUE(jc().queueRows().empty());
+    EXPECT_EQ(rowsSeen_, (std::vector<std::size_t>{2, 3, 2, 0})) << "pressed, pressed, started, started";
+    // the follow-up counts with its chart: three charts, named by the chart
+    EXPECT_EQ(stripText(), "3 charts added: " + a.name + ", " + b.name + ", " + c.name + ".");
+    EXPECT_EQ(buttons(), (std::vector<std::string>{"Show", "Close"}));
+    EXPECT_EQ(detailsText().rfind(
+                  a.name + ": chart added.\n" + b.name + ": chart added.\n" + c.name + ": chart added.\n", 0),
+              0u)
+        << detailsText();
+    for (const auto* r : {&a, &w, &b, &c})
+        EXPECT_EQ(chart(r->id).state, cg::ChartState::Complete) << r->id;
+    // Show: the box around the added charts (the follow-up has none of its own)
+    ocpn_fake::jump = {};
+    ASSERT_TRUE(click("Show"));
+    ASSERT_EQ(ocpn_fake::jump.calls, 1);
+    EXPECT_DOUBLE_EQ(ocpn_fake::jump.lat, 50.625);
+    EXPECT_DOUBLE_EQ(ocpn_fake::jump.lon, 2.8125); // west -0.5 (the last chart), east 6.125 (the first)
+}
+
+// A chart pressed while "Update all weather charts" runs starts after the batch; the batch's counts line is
+// the first line of the run in Details and the batch is not counted as a chart.
+TEST_F(QueueTest, P0345AChartPressedDuringUpdateAllWeatherChartsStartsAfterTheBatch) {
+    std::vector<cg::ChartRecord> v;
+    for (int k = 1; k <= 2; ++k) {
+        v.push_back(wchart(k));
+        scenario(v.back().id, 1, records(v.back().files[0], kNew, ""), "", 0);
+        hook(v.back());
+    }
+    const auto b = qchart(5);
+    doneRun(b);
+    hook(b);
+    batch(v);
+    ASSERT_TRUE(waitStarted(v[0]));
+    EXPECT_EQ(press(b), JobController::Submit::Queued);
+    const auto rows = jc().queueRows();
+    ASSERT_EQ(rows.size(), 2u);
+    EXPECT_EQ(u(rows[0].name), "Update all weather charts");
+    EXPECT_TRUE(rows[0].running);
+    EXPECT_FALSE(rows[0].removable) << "the batch has its own Stop";
+    EXPECT_EQ(rows[1].id, b.id);
+    EXPECT_EQ(runs(b.id), 0);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(order(), (std::vector<std::string>{v[0].id, v[1].id, b.id}));
+    EXPECT_EQ(stripText(), "Chart added: " + b.name + ".");
+    EXPECT_EQ(detailsText().rfind("Weather charts: 2 updated.\n" + b.name + ": chart added.\n", 0), 0u)
+        << detailsText();
+}
+
+struct SummaryRow {
+    const char* name;
+    std::string outA, errA;
+    int codeA;
+    std::string outB, errB;
+    int codeB;
+    std::string headline;
+    std::vector<std::string> buttons;
+    std::string details;
+    std::optional<double> showLon; // where Show jumps (the added charts' box)
+};
+
+// A run of several charts ends in one summary and one Details line per chart; Show only when something was
+// added, and it jumps to the added charts.
+TEST_F(QueueTest, P0345ARunOfSeveralChartsEndsInOneSummaryWithOneDetailsLinePerChart) {
+    const std::string refusedErr = "error: the area holds no tile at the chosen zooms\n";
+    const std::string refusedLine = "The area has no tiles at the chosen detail.";
+    const std::string okOut = "ok";
+    const std::vector<SummaryRow> rows = {
+        {"all added",
+         okOut,
+         "",
+         0,
+         okOut,
+         "",
+         0,
+         "2 charts added: %A, %B.",
+         {"Show", "Close"},
+         "%A: chart added.\n%B: chart added.\n",
+         1.8125},
+        {"some failed",
+         okOut,
+         "",
+         0,
+         "",
+         refusedErr,
+         3,
+         "1 of 2 charts added. Failed: %B. See Details.",
+         {"Show", "Close"},
+         "%A: chart added.\n%B: failed - " + refusedLine + "\n",
+         11.3125},
+        {"none added",
+         "",
+         "error: 12 tiles failed\n",
+         4,
+         "",
+         refusedErr,
+         3,
+         "No chart added. Failed: %A, %B. See Details.",
+         {"Close"},
+         "%A: failed - The download did not complete; your progress is saved.\n%B: failed - " + refusedLine +
+             "\n",
+         std::nullopt},
+    };
+    int idx = 0;
+    for (const SummaryRow& row : rows) {
+        SCOPED_TRACE(row.name);
+        std::vector<cg::ChartRecord> ch = {qchart(10 * idx + 1), qchart(10 * idx + 2)};
+        ++idx;
+        const std::string* outs[2] = {&row.outA, &row.outB};
+        const std::string* errs[2] = {&row.errA, &row.errB};
+        const int codes[2] = {row.codeA, row.codeB};
+        for (int i = 0; i < 2; ++i) {
+            if (*outs[i] == "ok")
+                doneRun(ch[i]);
+            else
+                scenario(ch[i].id, 1, "", *errs[i], codes[i]);
+        }
+        ASSERT_EQ(press(ch[0]), JobController::Submit::Started);
+        ASSERT_EQ(press(ch[1]), JobController::Submit::Queued);
+        ASSERT_TRUE(waitIdle());
+        EXPECT_EQ(stripText(), named(row.headline, ch));
+        EXPECT_EQ(buttons(), row.buttons);
+        EXPECT_EQ(detailsText().rfind(named(row.details, ch), 0), 0u) << detailsText();
+        if (row.showLon) {
+            ocpn_fake::jump = {};
+            ASSERT_TRUE(click("Show"));
+            ASSERT_EQ(ocpn_fake::jump.calls, 1);
+            EXPECT_DOUBLE_EQ(ocpn_fake::jump.lat, 50.625);
+            EXPECT_DOUBLE_EQ(ocpn_fake::jump.lon, *row.showLon);
+        }
+    }
+}
+
+// A chart pressed with nothing running shows today's result, with no line of a run in Details.
+TEST_F(QueueTest, P0345AChartPressedWithNothingRunningShowsTodaysResult) {
+    const auto a = qchart(1);
+    doneRun(a);
+    EXPECT_EQ(press(a), JobController::Submit::Started);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(stripText(), "Chart added: " + a.name + ".");
+    EXPECT_EQ(buttons(), (std::vector<std::string>{"Show", "Close"}));
+    EXPECT_EQ(detailsText().find("chart added."), std::string::npos) << detailsText();
+}
+
+// A chart another run of the same job holds (exit 3 lock) gets its Details line but is neither counted nor
+// named as failed.
+TEST_F(QueueTest, P0345AChartSkippedByTheLockIsNeitherCountedNorNamedAsFailed) {
+    const auto a = qchart(1), b = qchart(2), c = qchart(3);
+    scenario(a.id, 1, "", "error: another run of this job is in progress (lock /x/session.lock)", 3);
+    doneRun(b);
+    doneRun(c);
+    ASSERT_EQ(press(a), JobController::Submit::Started);
+    ASSERT_EQ(press(b), JobController::Submit::Queued);
+    ASSERT_EQ(press(c), JobController::Submit::Queued);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(stripText(), "2 charts added: " + b.name + ", " + c.name + ".");
+    EXPECT_EQ(detailsText().rfind(a.name +
+                                      ": failed - Skipped: another download of this chart is running.\n" +
+                                      b.name + ": chart added.\n" + c.name + ": chart added.\n",
+                                  0),
+              0u)
+        << detailsText();
+}
+
+// The first-success lines of a chart that ended in the middle of the run reach the result that is shown,
+// once, below the run lines; Details opens by itself.
+TEST_F(QueueTest, P0345TheFirstSuccessLinesSurviveAMidRunFirstSuccess) {
+    config_->DeleteEntry(
+        "/PlugIns/ChartGrabber/FirstSuccessShown"); // the stale-file tests' base marks it shown
+    ASSERT_FALSE(store_->firstSuccessShown());
+    const auto a = qchart(1), b = qchart(2);
+    doneRun(a);
+    doneRun(b);
+    ASSERT_EQ(press(a), JobController::Submit::Started);
+    ASSERT_EQ(press(b), JobController::Submit::Queued);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(stripText(), "2 charts added: " + a.name + ", " + b.name + ".");
+    const std::string d = detailsText();
+    const std::string hint =
+        "If the chart is not visible, click it in the chart bar at the bottom. MBTiles charts need OpenGL "
+        "(Options > Display > Advanced).\n";
+    const std::string warning =
+        "Satellite images can be 40-170 m off the chart: background only, not for navigation near dangers.\n";
+    EXPECT_EQ(d.rfind(a.name + ": chart added.\n" + b.name + ": chart added.\n" + hint + warning, 0), 0u)
+        << d;
+    EXPECT_EQ(d.find(hint, d.find(hint) + 1), std::string::npos) << "the hint appears once";
+    EXPECT_TRUE(store_->firstSuccessShown());
+    std::vector<wxTextCtrl*> texts;
+    collect(strip(), texts);
+    ASSERT_EQ(texts.size(), 1u);
+    EXPECT_TRUE(texts.front()->IsShown()) << "Details opens by itself on the first success";
+}
+
+struct ContinueRow {
+    const char* name;
+    std::string out, err;
+    int code;
+    std::string headline;
+};
+
+// Every end of a chart that is not a drop case lets the next chart start.
+TEST_F(QueueTest, P0345EveryEndThatIsNotADropCaseStartsTheNextChart) {
+    const std::string failed = "1 of 2 charts added. Failed: %A. See Details.";
+    const std::vector<ContinueRow> rows = {
+        {"done with missing tiles", fill(kBase, 8, 100, 5), "", 0,
+         "2 charts added: %A, %B. Some charts have missing tiles. Top up later from My charts."},
+        {"download incomplete", "", "error: 12 tiles failed\n", 4, failed},
+        {"refused", "", "error: the area holds no tile at the chosen zooms\n", 3, failed},
+        {"export failed", "", "error: disk full\n", 5, failed},
+        {"usage error", "", "error: --format: expected text or tsv\n", 2, failed},
+        {"internal error", "", "", 1, failed},
+        {"interrupted without a press", "", "", 130, failed},
+        {"locked by another run", "", "error: another run of this job is in progress (lock /x/session.lock)",
+         3, "Chart added: %B."},
+    };
+    int idx = 0;
+    for (const ContinueRow& row : rows) {
+        SCOPED_TRACE(row.name);
+        std::vector<cg::ChartRecord> ch = {qchart(10 * idx + 1), qchart(10 * idx + 2)};
+        ++idx;
+        std::string out = row.out;
+        if (row.code == 0)
+            out += written(kBase, ch[0].files[0], 100, 1000);
+        scenario(ch[0].id, 1, out, row.err, row.code);
+        doneRun(ch[1]);
+        ASSERT_EQ(press(ch[0]), JobController::Submit::Started);
+        ASSERT_EQ(press(ch[1]), JobController::Submit::Queued);
+        ASSERT_TRUE(waitIdle());
+        EXPECT_EQ(runs(ch[0].id), 1);
+        EXPECT_EQ(runs(ch[1].id), 1);
+        EXPECT_EQ(chart(ch[1].id).state, cg::ChartState::Complete);
+        EXPECT_EQ(stripText(), named(row.headline, ch));
+    }
+}
+
+struct DropRow {
+    const char* name;
+    std::function<void(std::vector<cg::ChartRecord>&)> arrange, trigger;
+    std::optional<std::string> headline; // nullopt: no result is shown
+    std::string detailsHead;
+    std::vector<int> ran, dropped; // indexes into the four charts
+    std::function<void()> after;
+};
+
+// Each case that ends the queue drops every waiting chart and starts none of them; a dropped new chart is an
+// Interrupted row on disk, each dropped chart is logged, and the ending chart shows its own result.
+TEST_F(QueueTest, P0345EachDropCaseDropsEveryWaitingChartAndStartsNone) {
+    const std::string stopped = "Stopped. Resume any time from My charts.";
+    const std::string notFound =
+        "Chart Grabber CLI was not found. Install the chart-grabber-cli package, or choose the program under "
+        "Advanced in Preferences.";
+    const std::string tooOld = "Chart Grabber CLI is too old. Install the current chart-grabber-cli package.";
+    const std::string noAnswer =
+        "Chart Grabber CLI did not answer within 10 seconds. Try again. If it happens "
+        "again, send the log file with a problem report.";
+    std::optional<EnvGuard> pathGuard;
+    const std::string slowFolder = "slow queue", muteFolder = "mute queue";
+    const std::vector<DropRow> rows = {
+        {"Stop while running",
+         [&](auto& ch) {
+             scenario(ch[0].id, 1, "", "", 0, "wait");
+             hook(ch[0]);
+         },
+         [&](auto& ch) {
+             ASSERT_TRUE(waitStarted(ch[0]));
+             jc().stop();
+         },
+         stopped,
+         "",
+         {0},
+         {1, 2},
+         nullptr},
+        {"Stop in the retry wait",
+         [&](auto& ch) {
+             for (int n = 1; n <= 4; ++n)
+                 scenario(ch[0].id, n, "", kStall, 4);
+         },
+         [&](auto&) {
+             ASSERT_TRUE(waitText("No connection. Retry in 60 s (1 of 3)")) << stripText();
+             jc().stop();
+         },
+         stopped,
+         "",
+         {0},
+         {1, 2},
+         nullptr},
+        {"Stop while the version is checked",
+         [&](auto&) {
+             const std::string slow = slowStandIn(slowFolder);
+             setSettings([&](cg::Settings& s) { s.cliPath = slow; });
+         },
+         [&](auto&) {
+             const int pid = slowPid(slowFolder);
+             ASSERT_GT(pid, 0);
+             jc().stop();
+             EXPECT_TRUE(waitGone(pid));
+         },
+         std::nullopt,
+         "",
+         {},
+         {1, 2},
+         nullptr},
+        {"the second Stop press forces the stop",
+         [&](auto& ch) {
+             scenario(ch[0].id, 1, "", "", 0, "ignore");
+             hook(ch[0]);
+         },
+         [&](auto& ch) {
+             ASSERT_TRUE(waitStarted(ch[0]));
+             jc_->runner_->setStopGraceMs(800);
+             jc().stop();
+             EXPECT_EQ(press(ch[3]), JobController::Submit::Queued) << "a press after Stop is kept";
+             jc().stop();
+         },
+         "Stopped by force. Resume continues from the last save (up to 5 minutes lost).",
+         "",
+         {0},
+         {1, 2, 3},
+         nullptr},
+        {"the data limit counted over the run",
+         [&](auto& ch) {
+             setSettings([](cg::Settings& s) {
+                 s.slowConnection = true;
+                 s.dataBudgetMb = 1;
+             });
+             scenario(ch[0].id, 1, fill(kBase, 8, 100, 0) + written(kBase, ch[0].files[0], 100, 1000),
+                      progressDownload(kBase, 13, 1, 10, 600000, 1), 0);
+             hook(ch[0], true);
+             scenario(ch[1].id, 1, "", progressDownload(kBase, 13, 1, 10, 600001, 1), 0, "wait");
+             hook(ch[1]);
+         },
+         [&](auto& ch) {
+             ASSERT_TRUE(waitStarted(ch[0]));
+             go(ch[0]);
+         },
+         "Stopped at your data limit (1 MB). Resume to continue.",
+         "%A: chart added.\n%B: failed - Stopped at your data limit (1 MB). Resume to continue.\n",
+         {0, 1},
+         {2},
+         nullptr},
+        {"a stall after the retries",
+         [&](auto& ch) {
+             for (int n = 1; n <= 4; ++n)
+                 scenario(ch[0].id, n, "", kStall, 4);
+         },
+         [&](auto& ch) {
+             for (int attempt = 1; attempt <= 3; ++attempt) {
+                 ASSERT_TRUE(waitText("No connection. Retry in 60 s (" + std::to_string(attempt) + " of 3)"))
+                     << stripText();
+                 jc_->tick_.Stop();
+                 tick(60);
+                 ASSERT_TRUE(runUntil([&] { return runs(ch[0].id) == attempt + 1; }));
+             }
+         },
+         "No connection. Download paused; your progress is saved.",
+         "",
+         {0},
+         {1, 2},
+         nullptr},
+        {"a full disk",
+         [&](auto& ch) { scenario(ch[0].id, 1, "", "error: cannot store tiles: no space left\n", 4); },
+         [&](auto&) {},
+         "Cannot save tiles: the disk is full or cannot be written.",
+         "",
+         {0},
+         {1, 2},
+         nullptr},
+        {"a child that dies without a Stop",
+         [&](auto& ch) { scenario(ch[0].id, 1, "", "", 0, "selfkill"); },
+         [&](auto&) {},
+         "Stopped by force. Resume continues from the last save (up to 5 minutes lost).",
+         "",
+         {0},
+         {1, 2},
+         nullptr},
+        {"no CLI at the next start",
+         [&](auto& ch) {
+             doneRun(ch[0]);
+             hook(ch[0], true);
+         },
+         [&](auto& ch) {
+             ASSERT_TRUE(waitStarted(ch[0]));
+             setSettings([&](cg::Settings& s) { s.cliPath = (root_ / "nowhere" / "cli").string(); });
+             go(ch[0]);
+         },
+         notFound,
+         "%A: chart added.\n%B: failed - " + notFound + "\n",
+         {0},
+         {2},
+         nullptr},
+        {"a program that is too old at the next start",
+         [&](auto& ch) {
+             doneRun(ch[0]);
+             hook(ch[0], true);
+         },
+         [&](auto& ch) {
+             ASSERT_TRUE(waitStarted(ch[0]));
+             const std::string old = standIn("old queue", "chart-grabber-cli 2026.10.3 (test)");
+             setSettings([&](cg::Settings& s) { s.cliPath = old; });
+             go(ch[0]);
+         },
+         tooOld,
+         "%A: chart added.\n%B: failed - " + tooOld + "\n",
+         {0},
+         {2},
+         nullptr},
+        {"a program that does not answer at the next start",
+         [&](auto& ch) {
+             doneRun(ch[0]);
+             hook(ch[0], true);
+         },
+         [&](auto& ch) {
+             ASSERT_TRUE(waitStarted(ch[0]));
+             const std::string mute = slowStandIn(muteFolder);
+             jc().probe_.setTimeoutMs(2000);
+             setSettings([&](cg::Settings& s) { s.cliPath = mute; });
+             go(ch[0]);
+         },
+         noAnswer,
+         "%A: chart added.\n%B: failed - " + noAnswer + "\n",
+         {0},
+         {2},
+         [&] { EXPECT_TRUE(waitGone(slowPid(muteFolder))) << "the hung program was killed"; }},
+        {"a child that cannot be started at the next start",
+         [&](auto& ch) {
+             doneRun(ch[0]);
+             hook(ch[0], true);
+         },
+         [&](auto& ch) {
+             ASSERT_TRUE(waitStarted(ch[0]));
+             pathGuard.emplace("PATH");
+             setenv("PATH", "", 1); // the child runs through env: without a PATH it cannot start
+             go(ch[0]);
+         },
+         notFound,
+         "%A: chart added.\n%B: failed - " + notFound + "\n",
+         {0},
+         {2},
+         [&] { pathGuard.reset(); }},
+    };
+    int idx = 0;
+    for (const DropRow& row : rows) {
+        SCOPED_TRACE(row.name);
+        std::vector<cg::ChartRecord> ch;
+        for (int i = 1; i <= 4; ++i)
+            ch.push_back(qchart(4 * idx + i));
+        ++idx;
+        rowsSeen_.clear();
+        LogCollector log;
+        defaultSettings();
+        row.arrange(ch);
+        ASSERT_EQ(press(ch[0]), JobController::Submit::Started);
+        ASSERT_EQ(press(ch[1]), JobController::Submit::Queued);
+        ASSERT_EQ(press(ch[2]), JobController::Submit::Queued);
+        row.trigger(ch);
+        ASSERT_TRUE(waitIdle(20000));
+        if (row.after)
+            row.after();
+        EXPECT_TRUE(jc().queueRows().empty());
+        ASSERT_FALSE(rowsSeen_.empty());
+        EXPECT_EQ(rowsSeen_.back(), 0u) << "the list was told that nothing waits any more";
+        for (int i = 0; i < 4; ++i) {
+            if (std::count(row.ran.begin(), row.ran.end(), i))
+                EXPECT_GE(runs(ch[i].id), 1) << i;
+            else
+                EXPECT_EQ(runs(ch[i].id), 0) << "chart " << i << " must not start";
+        }
+        for (int i : row.dropped) {
+            EXPECT_NE(std::find(log.messages.begin(), log.messages.end(),
+                                "ChartGrabber: chart not started: " + ch[i].name),
+                      log.messages.end())
+                << i;
+            EXPECT_EQ(chart(ch[i].id).state, cg::ChartState::Interrupted)
+                << "a dropped new chart stays on disk";
+            EXPECT_FALSE(jc().isQueued(ch[i].id));
+        }
+        if (row.headline) {
+            EXPECT_EQ(stripText(), *row.headline);
+        }
+        EXPECT_EQ(detailsText().rfind(named(row.detailsHead, ch), 0), 0u) << detailsText();
+    }
+}
+
+// A chart pressed after the Stop press is kept and starts once the stop has ended; the charts that waited at
+// the press do not.
+TEST_F(QueueTest, P0345AChartPressedAfterTheStopPressStillStarts) {
+    const auto a = qchart(1), b = qchart(2), c = qchart(3);
+    scenario(a.id, 1, "", "", 0, "wait");
+    hook(a);
+    doneRun(b);
+    doneRun(c);
+    ASSERT_EQ(press(a), JobController::Submit::Started);
+    ASSERT_EQ(press(b), JobController::Submit::Queued);
+    ASSERT_TRUE(waitStarted(a));
+    jc().stop();
+    EXPECT_TRUE(jc().queueRows().empty());
+    EXPECT_EQ(press(c), JobController::Submit::Queued) << "the child has not ended yet";
+    EXPECT_TRUE(jc().isQueued(c.id));
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(runs(b.id), 0);
+    EXPECT_EQ(runs(c.id), 1);
+    EXPECT_EQ(chart(a.id).state, cg::ChartState::Interrupted);
+    EXPECT_EQ(chart(b.id).state, cg::ChartState::Interrupted);
+    EXPECT_EQ(chart(c.id).state, cg::ChartState::Complete);
+}
+
+// "Stop and start next": the running chart ends Interrupted, its follow-up is dropped, the waiting charts
+// stay and the next one starts; the chart gets a Details line but is not counted. Idle, it does nothing.
+TEST_F(QueueTest, P0345StopAndStartNextInterruptsTheChartDropsItsFollowUpAndStartsTheNext) {
+    const auto d = qchart(1), w = qchart(2), e = qchart(3), f = qchart(4);
+    scenario(d.id, 1, "", "", 0, "wait");
+    hook(d);
+    doneRun(w);
+    doneRun(e);
+    doneRun(f);
+    ASSERT_EQ(press(d, w), JobController::Submit::Started);
+    ASSERT_EQ(press(e), JobController::Submit::Queued);
+    ASSERT_EQ(press(f), JobController::Submit::Queued);
+    ASSERT_TRUE(waitStarted(d));
+    jc().stopAndStartNext();
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(runs(w.id), 0) << "the follow-up of a stopped chart is dropped";
+    EXPECT_EQ(chart(w.id).state, cg::ChartState::Interrupted);
+    EXPECT_EQ(chart(d.id).state, cg::ChartState::Interrupted);
+    EXPECT_EQ(runs(e.id), 1);
+    EXPECT_EQ(runs(f.id), 1);
+    EXPECT_EQ(order(), (std::vector<std::string>{d.id}));
+    EXPECT_EQ(stripText(), "2 charts added: " + e.name + ", " + f.name + ".");
+    EXPECT_EQ(detailsText().rfind(d.name + ": failed - Stopped. Resume any time from My charts.\n" + e.name +
+                                      ": chart added.\n" + f.name + ": chart added.\n",
+                                  0),
+              0u)
+        << detailsText();
+    const std::size_t calls = busyCalls_.size();
+    jc().stopAndStartNext();
+    EXPECT_FALSE(jc().busy());
+    EXPECT_EQ(busyCalls_.size(), calls);
+}
+
+// The same in the version check: nothing ran yet, the chart is Interrupted and the next one starts.
+TEST_F(QueueTest, P0345StopAndStartNextDuringTheVersionCheckStartsTheNextChart) {
+    const std::string slow = slowStandIn("slow next");
+    setSettings([&](cg::Settings& s) { s.cliPath = slow; });
+    const auto a = qchart(1), b = qchart(2);
+    doneRun(b);
+    ASSERT_EQ(press(a), JobController::Submit::Started);
+    ASSERT_EQ(press(b), JobController::Submit::Queued);
+    const int pid = slowPid("slow next");
+    ASSERT_GT(pid, 0);
+    jc().stopAndStartNext();
+    EXPECT_TRUE(jc().busy()) << "the next chart is being checked";
+    EXPECT_EQ(chart(a.id).state, cg::ChartState::Interrupted);
+    release("slow next");
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(runs(a.id), 0);
+    EXPECT_EQ(runs(b.id), 1);
+    EXPECT_EQ(stripText(), "Chart added: " + b.name + ".");
+    EXPECT_EQ(detailsText().rfind(a.name + ": failed - Stopped. Resume any time from My charts.\n" + b.name +
+                                      ": chart added.\n",
+                                  0),
+              0u)
+        << detailsText();
+}
+
+// A new chart waits Interrupted on disk and is Running only once it starts.
+TEST_F(QueueTest, P0345ANewChartIsInterruptedOnDiskUntilItStarts) {
+    const auto a = qchart(1), b = qchart(2);
+    doneRun(a);
+    hook(a, true);
+    doneRun(b);
+    hook(b, true);
+    ASSERT_EQ(press(a), JobController::Submit::Started);
+    ASSERT_TRUE(waitStarted(a));
+    ASSERT_EQ(press(b), JobController::Submit::Queued);
+    EXPECT_EQ(chart(b.id).state, cg::ChartState::Interrupted);
+    go(a);
+    ASSERT_TRUE(waitStarted(b));
+    EXPECT_EQ(chart(b.id).state, cg::ChartState::Running);
+    go(b);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(chart(b.id).state, cg::ChartState::Complete);
+}
+
+// Removing a waiting new chart deletes its record and job folder, also its follow-up's; removing an existing
+// chart leaves its record as it is; neither starts.
+TEST_F(QueueTest, P0345RemoveQueuedDeletesANewChartAndKeepsAnExistingOne) {
+    const auto a = qchart(1), n = qchart(2), nw = qchart(3);
+    auto e = qchart(4);
+    e.done = 300;
+    doneRun(a);
+    hook(a, true);
+    ASSERT_EQ(press(a), JobController::Submit::Started);
+    ASSERT_TRUE(waitStarted(a));
+    const int pressed = changes_;
+    ASSERT_EQ(press(n, nw), JobController::Submit::Queued);
+    EXPECT_EQ(changes_, pressed + 1) << "the saved new chart appears in My charts";
+    ASSERT_EQ(jc().submit(resumeEntry(e)), JobController::Submit::Queued);
+    EXPECT_EQ(changes_, pressed + 1) << "an existing chart was not written";
+    ASSERT_TRUE(fs::exists(jobDir(n.id) / "chart.ini"));
+    ASSERT_TRUE(fs::exists(jobDir(nw.id) / "chart.ini"));
+    const std::string before = chartIniText(e.id);
+    ASSERT_FALSE(before.empty());
+
+    EXPECT_FALSE(jc().removeQueued("nothing"));
+    const int changesBefore = changes_;
+    EXPECT_TRUE(jc().removeQueued(n.id));
+    EXPECT_FALSE(fs::exists(jobDir(n.id)));
+    EXPECT_FALSE(fs::exists(jobDir(nw.id)));
+    EXPECT_EQ(changes_, changesBefore + 1) << "My charts is told that a record went";
+    EXPECT_FALSE(jc().isQueued(n.id));
+    EXPECT_FALSE(jc().isQueued(nw.id));
+    EXPECT_EQ(rowsSeen_.back(), 2u);
+    EXPECT_FALSE(jc().removeQueued(n.id)) << "gone already";
+
+    const int changesAfter = changes_;
+    EXPECT_TRUE(jc().removeQueued(e.id));
+    EXPECT_EQ(changes_, changesAfter);
+    EXPECT_EQ(chartIniText(e.id), before) << "the record of an existing chart stays as it is";
+    EXPECT_TRUE(jc().queueRows().empty());
+    EXPECT_EQ(rowsSeen_.back(), 0u);
+    go(a);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(runs(n.id), 0);
+    EXPECT_EQ(runs(nw.id), 0);
+    EXPECT_EQ(runs(e.id), 0);
+}
+
+// Closing the plugin with charts waiting writes no record for them and starts none.
+TEST_F(QueueTest, P0345DeInitWithWaitingChartsWritesNoRecordAndStartsNone) {
+    const auto a = qchart(1), n = qchart(2);
+    auto e = qchart(3);
+    e.done = 450;
+    scenario(a.id, 1, "", "", 0, "wait");
+    hook(a);
+    ASSERT_EQ(press(a), JobController::Submit::Started);
+    ASSERT_TRUE(waitStarted(a));
+    ASSERT_EQ(press(n), JobController::Submit::Queued);
+    ASSERT_EQ(jc().submit(resumeEntry(e)), JobController::Submit::Queued);
+    const std::string newBefore = chartIniText(n.id), existingBefore = chartIniText(e.id);
+    ASSERT_NE(newBefore.find("State=interrupted"), std::string::npos) << newBefore;
+    LogCollector log;
+    jc_.reset();
+    EXPECT_EQ(chartIniText(n.id), newBefore);
+    EXPECT_EQ(chartIniText(e.id), existingBefore);
+    EXPECT_EQ(runs(n.id), 0);
+    EXPECT_EQ(runs(e.id), 0);
+    EXPECT_EQ(chart(a.id).state, cg::ChartState::Interrupted);
+    EXPECT_NE(std::find(log.messages.begin(), log.messages.end(), "ChartGrabber: 2 charts not started"),
+              log.messages.end());
+}
+
+// The records an entry replaces go when it starts: not while it waits, and not when its start fails at once.
+TEST_F(QueueTest, P0345TheReplacedRecordsAreDeletedWhenTheEntryStartsNotWhenItWaits) {
+    const auto a = qchart(1), b = qchart(2), c = qchart(3), d = qchart(4);
+    auto old1 = qchart(11), old2 = qchart(12), old3 = qchart(13);
+    for (auto* o : {&old1, &old2, &old3}) {
+        o->state = cg::ChartState::Complete;
+        store_->saveChart(*o);
+    }
+    doneRun(a);
+    hook(a, true);
+    doneRun(b);
+    hook(b, true);
+    ASSERT_EQ(press(a), JobController::Submit::Started);
+    ASSERT_TRUE(waitStarted(a));
+    cg::QueueEntry eb = newEntry(b);
+    eb.replaces = {old1.id};
+    ASSERT_EQ(jc().submit(std::move(eb)), JobController::Submit::Queued);
+    EXPECT_TRUE(fs::exists(jobDir(old1.id) / "chart.ini")) << "queued: nothing is deleted yet";
+    go(a);
+    ASSERT_TRUE(waitStarted(b));
+    EXPECT_FALSE(fs::exists(jobDir(old1.id))) << "b runs: the record it replaces is gone";
+    go(b);
+    ASSERT_TRUE(waitIdle());
+
+    // idle: deleted as soon as the job runs
+    doneRun(c);
+    cg::QueueEntry ec = newEntry(c);
+    ec.replaces = {old2.id};
+    EXPECT_EQ(jc().submit(std::move(ec)), JobController::Submit::Started);
+    EXPECT_TRUE(jc().busy());
+    EXPECT_FALSE(fs::exists(jobDir(old2.id)));
+    ASSERT_TRUE(waitIdle());
+
+    // idle, the start fails at once (no job file): the old record stays
+    fs::remove(jobDir(d.id) / "job.ini");
+    cg::QueueEntry ed = newEntry(d);
+    ed.replaces = {old3.id};
+    EXPECT_EQ(jc().submit(std::move(ed)), JobController::Submit::Started);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_TRUE(fs::exists(jobDir(old3.id) / "chart.ini"));
+    EXPECT_EQ(runs(d.id), 0);
+}
+
+// A waiting chart whose folder is refused at its start ends alone, a chart whose job file is gone as well;
+// the next chart starts. A new chart started at once is not checked here (the page did it).
+TEST_F(QueueTest, P0345AQueuedNewChartWithARefusedFolderEndsAloneAndTheNextOneStarts) {
+    const auto a = qchart(1), d = qchart(4);
+    auto b = qchart(2), c = qchart(3), g = qchart(5);
+    fs::remove(jobDir(b.id) / "job.ini");
+    c.files = {(root_ / "gone d'ir" / "c.mbtiles").string()};
+    g.files = {(root_ / "gone d'ir" / "g.mbtiles").string()};
+    doneRun(a);
+    doneRun(d);
+    doneRun(g);
+    ASSERT_EQ(press(a), JobController::Submit::Started);
+    ASSERT_EQ(press(b), JobController::Submit::Queued);
+    ASSERT_EQ(press(c), JobController::Submit::Queued);
+    ASSERT_EQ(press(d), JobController::Submit::Queued);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(runs(b.id), 0);
+    EXPECT_EQ(runs(c.id), 0);
+    EXPECT_EQ(runs(d.id), 1);
+    EXPECT_EQ(chart(c.id).state, cg::ChartState::Interrupted);
+    EXPECT_EQ(stripText(), "2 of 4 charts added. Failed: " + b.name + ", " + c.name + ". See Details.");
+    EXPECT_EQ(
+        detailsText().rfind(a.name + ": chart added.\n" + b.name +
+                                ": failed - The download settings of this chart are missing. Delete the "
+                                "chart and make it again.\n" +
+                                c.name + ": failed - This folder cannot be written. Choose another one.\n" +
+                                d.name + ": chart added.\n",
+                            0),
+        0u)
+        << detailsText();
+    EXPECT_EQ(press(g), JobController::Submit::Started);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(runs(g.id), 1) << "started at once, a new chart is not checked again";
+}
+
+// queueRefusal answers what submit would, None when idle; a refused submit changes nothing.
+TEST_F(QueueTest, P0345QueueRefusalAnswersWhatSubmitWouldAndARefusedSubmitChangesNothing) {
+    const auto a = qchart(1), w = qchart(2), b = qchart(3);
+    scenario(a.id, 1, "", "", 0, "wait");
+    hook(a);
+    cg::QueueEntry sameAsA;
+    sameAsA.record = qchart(1);
+    EXPECT_EQ(jc().queueRefusal(sameAsA), cg::QueueRefusal::None) << "nothing runs";
+
+    ASSERT_EQ(press(a, w), JobController::Submit::Started);
+    ASSERT_TRUE(waitStarted(a));
+    EXPECT_EQ(jc().queueRefusal(sameAsA), cg::QueueRefusal::Running);
+    cg::QueueEntry sameAsFollowUp;
+    sameAsFollowUp.record = qchart(2);
+    EXPECT_EQ(jc().queueRefusal(sameAsFollowUp), cg::QueueRefusal::Running);
+    cg::QueueEntry sameName;
+    sameName.record = qchart(7);
+    sameName.record.name = a.name;
+    sameName.record.files = {planned("another.mbtiles")};
+    EXPECT_EQ(jc().queueRefusal(sameName), cg::QueueRefusal::NameTaken);
+    EXPECT_EQ(jc().submit(sameAsA), JobController::Submit::Refused);
+    EXPECT_TRUE(jc().queueRows().empty());
+    EXPECT_TRUE(rowsSeen_.empty());
+
+    ASSERT_EQ(press(b), JobController::Submit::Queued);
+    cg::QueueEntry again;
+    again.record = qchart(3);
+    EXPECT_EQ(jc().queueRefusal(again), cg::QueueRefusal::InQueue);
+    EXPECT_EQ(jc().submit(again), JobController::Submit::Refused);
+    EXPECT_EQ(jc().queueRows().size(), 2u);
+    EXPECT_EQ(rowsSeen_.size(), 1u);
+    jc().stop();
+    ASSERT_TRUE(waitIdle());
+}
+
 } // namespace
