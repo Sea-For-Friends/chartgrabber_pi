@@ -523,6 +523,7 @@ NewChartPanel::NewChartPanel(wxWindow* parent, ConfigStore& config, const Look& 
                 return;
             weatherOn_ = weather_->GetValue();
             updateWeather();
+            updateDownloadState(); // the weather chart's name counts for the queue's name check
             fitDialog();
         });
     });
