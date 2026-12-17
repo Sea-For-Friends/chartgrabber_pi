@@ -4,10 +4,18 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 
 ## Unreleased
 
-- While a chart downloads, New chart offers **Add to queue** and Resume in My charts adds a stopped chart; the charts start one after another, and My charts shows **Waiting in queue** and **Not started**.
-- A new Settings option, under Advanced, turns off the hatch outside the chosen source's coverage while you pick an area, for a slow computer. The coverage edge line stays. The hatch is on by default.
-- The user guide links to a gallery of all bundled sources.
-- **More sources** has a **Chart source navigator** link that opens an online page showing every bundled chart source on a world chart, with a sample picture of each.
+- Download queue: while a chart downloads, **Download** on New chart reads **Add to queue**, and **Resume** in My charts adds a stopped chart to the queue. The charts start one after another. At most 20 charts wait. My charts shows **Waiting in queue** and **Not started**.
+- While charts wait, the strip shows a **Next** line with the name of the next chart and the number of charts after it. Open **Details** to see the queue list. Each row has a name, a source and a size.
+- To remove a waiting chart, press its **X**. You can also right-click the row and choose **Remove from queue**. Or select the row and press the Delete key (Backspace on macOS). The **X** on the running row stops that chart and starts the next one.
+- When you remove a waiting chart that you added on New chart, the plugin deletes it. It leaves no row in My charts.
+- **Stop** stops the running chart and removes all waiting charts. The charts that did not start stay in My charts as **Not started**.
+- The strip gives one summary for the whole run, for example "2 of 3 charts added. Failed: ... See Details."
+- The check of free disk space and of the data limit counts the new chart together with the waiting charts. The tile limit counts only the new chart.
+- A chart with a weather chart after it counts as added only when its base chart finished. The strip no longer reports a chart that you stopped as failed.
+- Weather on New chart: when you tick or untick **Weather**, the plugin checks the download state again at once.
+- A new Settings option, under Advanced, turns off the hatch outside the chosen source's coverage while you pick an area. Use it on a slow computer. The coverage edge line stays. The hatch is on by default. The option takes effect at once from every Settings entry.
+- The user guide has a gallery of all bundled sources. Each source has a picture, its use and its credit.
+- **More sources** has a **Chart source navigator** link. It opens an online page that shows every bundled chart source on a world chart, with a sample picture of each.
 
 ## 2026.12.3
 

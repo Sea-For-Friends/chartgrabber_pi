@@ -110,7 +110,7 @@ While you pick the area, the plugin hatches the part of the chart outside the ch
 
 ![The More sources list: sources in groups with a note beside each](images/source-picker.png)
 
-The **Chart source navigator** link under the list opens an online page in your web browser, with every bundled chart source on a world chart and a sample picture of each.
+The **Chart source navigator** link under the list opens an online page in your web browser: <https://sea-for-friends.github.io/chartgrabber_pi/>. The page shows every bundled chart source on a world chart, with a sample picture of each.
 
 While the download runs, a strip at the bottom of the chart shows the part, the size and the time left; when it ends the strip says "Chart added" and **Show** opens the chart:
 
@@ -282,7 +282,11 @@ NOAA NCCOS seabed habitat map (Saipan) colours: pale yellow bare sand, olive san
 - **Seamarks on top (OpenSeaMap)** adds buoys and lights over the chart.
 - **My charts** lists your charts with detail, size, date and state. **Show** displays one; **More...** offers **Top up**, **Update...**, **Build from saved tiles**, **Delete** and **Show in folder**.
 - **Stop** saves progress ("Stopped. Resume any time from My charts."); **Resume** continues.
-- **Download queue**: Chart Grabber downloads one chart at a time. While one downloads, **Download** reads **Add to queue** and **Resume** in My charts adds a stopped chart; the charts start one after another by themselves (at most 20 wait). **Stop** ends the running chart and the whole queue; the charts that had not started stay in My charts as **Not started**. Each chart uses the settings in force when it starts.
+- **Download queue**: Chart Grabber downloads one chart at a time. While one chart downloads, **Download** on New chart reads **Add to queue**. **Resume** in My charts adds a stopped chart in the same way. The charts start one after another. At most 20 charts wait.
+- **Next line**: while charts wait, the strip shows a **Next** line. It names the next chart and tells how many charts follow. Open **Details** to see the queue list. Each row shows a name, a source and a size.
+- **Remove a waiting chart**: press the **X** on its row, or right-click the row and choose **Remove from queue**. You can also select the row and press the Delete key (the Backspace key on macOS). When you remove a new chart, the plugin deletes it. It leaves no row in My charts. The **X** on the running row stops that chart and starts the next one.
+- **Stop** stops the running chart and removes all waiting charts from the queue. A chart that did not start stays in My charts as **Not started**. In My charts, a waiting chart shows **Waiting in queue**.
+- When the run ends, the strip gives one summary for all charts. Each chart uses the settings in force when it starts.
 - **Update...** downloads again the tiles older than the age you pick: **Today (all tiles)**, **1 month**, **6 months** or **1 year**.
 
 ![My charts with a sea chart, a weather chart and the Update all weather charts button](images/my-charts.png)
@@ -350,7 +354,7 @@ OpenCPN, Options, Plugins, Chart Grabber, **Preferences**.
 | Chart Grabber CLI (Advanced) | the one inside the plugin | The program, if you want another one |
 | Add new charts to OpenCPN's chart list | on | Registers new charts |
 | Warn before very large or very small detail choices | on | Asks before extreme detail |
-| Hatch the chart outside the source's coverage (Advanced) | on | Hatches the chart outside the source's coverage while you pick an area; off draws the coverage edge only (for a slow computer) |
+| Hatch the chart outside the source's coverage (turn off on a slow computer) (Advanced) | on | Hatches the chart outside the source's coverage while you pick an area; off draws the coverage edge only (for a slow computer) |
 | Show download progress on the chart | off | Off: progress in its own small window |
 | Log file, **Open** | | For problem reports |
 | Debug: write more detail to the log file | off | For problem reports; also records each pause of OpenCPN's screen of a quarter second or more |
