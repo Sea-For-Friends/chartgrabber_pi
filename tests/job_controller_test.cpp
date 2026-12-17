@@ -1218,7 +1218,7 @@ const char* const kStall = "error: no progress for 300 s: tile server silent\n";
 // miss: a run of the stand-in script costs about a second there. A job that ends too early (no retry) is
 // seen at once, not after a timeout. The guard only keeps a hung test from blocking the suite for ever.
 TEST_F(JobTest, StallRetriesThreeTimesWithTheSameArgumentsThenPauses) {
-    constexpr int kHangGuardMs = 300000;
+    constexpr int kHangGuardMs = 120000;
     auto r = makeRecord("20261015-108000");
     for (int n = 1; n <= 4; ++n)
         scenario(r.id, n, "", kStall, 4);
