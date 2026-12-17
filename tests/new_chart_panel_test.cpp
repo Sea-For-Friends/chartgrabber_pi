@@ -3665,9 +3665,11 @@ TEST_F(PageQueueTest, P0348AFullQueueSaysSoAndASlotThatFreesTurnsTheButtonOnAgai
     typeInto(nameField(), "Twenty-first");
     otherZooms();
     ASSERT_TRUE(queueButton()->IsEnabled());
-    for (int i = 0; i < 20; ++i)
-        ASSERT_EQ(jobs_->submit(waiting("w" + std::to_string(i), 10.0 + 2 * i, std::nullopt)),
-                  JobController::Submit::Queued);
+    for (int i = 0; i < 20; ++i) {
+        std::string name = "w";
+        name += std::to_string(i);
+        ASSERT_EQ(jobs_->submit(waiting(name, 10.0 + 2 * i, std::nullopt)), JobController::Submit::Queued);
+    }
     EXPECT_TRUE(shows(kQueueFull)) << shownTexts();
     EXPECT_FALSE(queueButton()->IsEnabled());
     ASSERT_TRUE(jobs_->removeQueued("w3"));
@@ -3745,7 +3747,7 @@ TEST_F(PageQueueTest, P0348TheDataLimitCountsTheWaitingChartsToo) {
     ASSERT_EQ(jobs_->submit(waiting("w2", 20.0, std::nullopt)), JobController::Submit::Queued)
         << "an unknown size counts 0";
     ASSERT_TRUE(queueButton()->IsEnabled()) << "OverBudget asks, it does not disable";
-    Answerer answers({{false}});
+    Answerer answers(std::vector<Answerer::Answer>{Answerer::Answer{false}});
     click(queueButton());
     EXPECT_TRUE(runUntil([] { return !anyQuestion(); }));
     ASSERT_EQ(answers.shown.size(), 1u);
