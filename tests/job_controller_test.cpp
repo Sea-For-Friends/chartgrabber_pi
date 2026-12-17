@@ -20,6 +20,7 @@
 #include "messages.h"
 #include "ocpn_fakes.h"
 #include "progress_strip.h"
+#include "queue_list.h"
 #include "settings.h"
 #include "sources_stub.h"
 #include "wx_env.h"
@@ -34,6 +35,7 @@
 #include <wx/frame.h>
 #include <wx/gauge.h>
 #include <wx/log.h>
+#include <wx/menu.h>
 #include <wx/panel.h>
 #include <wx/progdlg.h>
 #include <wx/stattext.h>
@@ -5437,6 +5439,65 @@ protected:
         });
     }
 
+    // ---- the strip's queue list (rows are the panels of the list, each with name, source, size and the X)
+    std::vector<wxPanel*> listRows() {
+        std::vector<wxPanel*> out;
+        const QueueList* list = strip() ? strip()->queueList() : nullptr;
+        if (list)
+            for (wxWindow* c : list->GetChildren())
+                if (auto* p = dynamic_cast<wxPanel*>(c))
+                    out.push_back(p);
+        return out;
+    }
+    std::vector<std::string> listIds() const {
+        std::vector<std::string> ids;
+        if (strip() && strip()->queueList())
+            for (const QueueRow& r : strip()->queueList()->rows())
+                ids.push_back(r.id);
+        return ids;
+    }
+    // A click on the X of row `index`.
+    void clickX(std::size_t index) {
+        const auto rows = listRows();
+        ASSERT_LT(index, rows.size());
+        wxWindow* x = nullptr;
+        for (wxWindow* c : rows[index]->GetChildren())
+            if (!dynamic_cast<wxStaticText*>(c))
+                x = c;
+        ASSERT_NE(x, nullptr);
+        for (wxEventType type : {wxEVT_LEFT_DOWN, wxEVT_LEFT_UP}) {
+            wxMouseEvent e(type);
+            e.SetEventObject(x);
+            e.SetPosition(wxPoint(2, 2));
+            x->ProcessWindowEvent(e);
+        }
+    }
+    // The context menu of row `index`: its item is chosen; returns the item's label.
+    std::string chooseMenuItem(std::size_t index) {
+        const auto rows = listRows();
+        std::string label;
+        if (index >= rows.size())
+            return label;
+        QueueList::menuForTest = [&](wxMenu& m) {
+            if (m.GetMenuItemCount() != 1)
+                return;
+            label = m.GetMenuItems()[0]->GetItemLabel().utf8_string();
+            m.SendEvent(m.GetMenuItems()[0]->GetId());
+        };
+        wxContextMenuEvent e(wxEVT_CONTEXT_MENU, rows[index]->GetId(), wxPoint(-1, -1));
+        e.SetEventObject(rows[index]);
+        rows[index]->ProcessWindowEvent(e);
+        QueueList::menuForTest = nullptr;
+        return label;
+    }
+    // The chart's child prints `progress` to stderr once `go.<id>` exists (the hook holds until then).
+    void progressAfterGo(const cg::ChartRecord& r, const std::string& progress) {
+        spit(root_ / ("late." + r.id), progress);
+        hook(r, true);
+        std::ofstream(jobDir(r.id) / "hook.1", std::ios::app)
+            << "cat '" << (root_ / ("late." + r.id)).string() << "' >&2\n";
+    }
+
     std::vector<std::size_t> rowsSeen_; // queueRows().size() at every onQueueChanged
 };
 
@@ -6264,6 +6325,88 @@ TEST_F(QueueTest, P0345QueueRefusalAnswersWhatSubmitWouldAndARefusedSubmitChange
     EXPECT_EQ(rowsSeen_.size(), 1u);
     jc().stop();
     ASSERT_TRUE(waitIdle());
+}
+
+// The strip is fed from the queue: the Next line and the list follow every press, the X of a waiting row
+// removes that chart (its saved record goes), the menu of the running row stops it and starts the next.
+TEST_F(QueueTest, P0346TheStripListsTheQueueTheXRemovesAWaitingChartAndTheMenuStartsTheNext) {
+    const auto a = qchart(1), b = qchart(2), c = qchart(3);
+    scenario(a.id, 1, "", "", 0, "wait");
+    hook(a);
+    doneRun(b);
+    hook(b);
+    doneRun(c);
+    cg::QueueEntry ea = newEntry(a);
+    ea.estimate = cg::EstimateTotals{20, 7'000'000, 0, false};
+    ASSERT_EQ(jc().submit(std::move(ea)), JobController::Submit::Started);
+    ASSERT_TRUE(waitStarted(a));
+    ASSERT_NE(strip(), nullptr);
+    EXPECT_FALSE(strip()->queueLine()->IsShown());
+    cg::QueueEntry eb = newEntry(b), ec = newEntry(c);
+    eb.estimate = cg::EstimateTotals{10, 5'000'000, 0, false};
+    ec.estimate = cg::EstimateTotals{10, 3'000'000, 0, false};
+    ASSERT_EQ(jc().submit(std::move(eb)), JobController::Submit::Queued);
+    EXPECT_EQ(u(strip()->queueLine()->GetLabelText()), "Next: " + b.name + " (about 5.0 MB)");
+    ASSERT_EQ(jc().submit(std::move(ec)), JobController::Submit::Queued);
+    EXPECT_EQ(u(strip()->queueLine()->GetLabelText()),
+              "Next: " + b.name + ", then 1 more (about 8.0 MB in all)");
+    EXPECT_TRUE(strip()->queueLine()->IsShown());
+
+    strip()->openDetails(true);
+    EXPECT_EQ(listIds(), (std::vector<std::string>{a.id, b.id, c.id}));
+    ASSERT_NO_FATAL_FAILURE(clickX(2));
+    ASSERT_TRUE(runUntil([&] { return !jc().isQueued(c.id); }));
+    EXPECT_FALSE(fs::exists(jobDir(c.id))) << "the new chart's record goes with its X";
+    EXPECT_EQ(listIds(), (std::vector<std::string>{a.id, b.id}));
+    EXPECT_EQ(listRows().size(), 2u);
+    EXPECT_EQ(u(strip()->queueLine()->GetLabelText()), "Next: " + b.name + " (about 5.0 MB)");
+    EXPECT_TRUE(jc().isQueued(b.id));
+
+    EXPECT_EQ(chooseMenuItem(0), "Stop and start next");
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(runs(b.id), 1);
+    EXPECT_EQ(chart(a.id).state, cg::ChartState::Interrupted);
+    EXPECT_EQ(chart(b.id).state, cg::ChartState::Complete);
+    EXPECT_FALSE(strip()->queueLine()->IsShown());
+    EXPECT_FALSE(strip()->queueList()->IsShown());
+}
+
+// A chart pressed while the weather follow-up of a chart runs: the base chart's bytes join the run's, so the
+// data limit counts them. The same follow-up alone stays under the limit.
+TEST_F(QueueTest, P0346TheBaseChartsBytesCountTowardTheLimitWhenAChartIsPressedDuringItsFollowUp) {
+    setSettings([](cg::Settings& s) {
+        s.slowConnection = true;
+        s.dataBudgetMb = 1;
+    });
+    const auto a = qchart(1), w = qchart(2), b = qchart(3), c = qchart(4), d = qchart(5);
+    // each of base and follow-up downloads 600 000 bytes: under the 1 MB limit alone, over it together
+    const std::string some = progressDownload(kBase, 13, 1, 9, 600000, 1);
+    const std::string more = progressDownload(kBase, 13, 2, 9, 600000, 2);
+    doneRun(a, 0, some);
+    hook(a);
+    progressAfterGo(w, more);
+    scenario(w.id, 1, "", "", 0, "wait");
+    doneRun(b);
+    ASSERT_EQ(press(a, w), JobController::Submit::Started);
+    ASSERT_TRUE(waitStarted(w)); // the base ended: the follow-up waits for its go
+    ASSERT_EQ(press(b), JobController::Submit::Queued);
+    go(w);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(stripText(),
+              "Chart added: " + a.name + ". Stopped at your data limit (1 MB). Resume to continue.");
+    EXPECT_EQ(runs(b.id), 0) << "the limit covers the whole queue";
+    EXPECT_EQ(chart(w.id).state, cg::ChartState::Interrupted);
+
+    // the same pair with nobody pressed: 600 000 bytes of the follow-up alone are under the limit
+    doneRun(c, 0, some);
+    hook(c);
+    doneRun(d, 0, more);
+    hook(d);
+    ASSERT_EQ(press(c, d), JobController::Submit::Started);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(chart(c.id).state, cg::ChartState::Complete);
+    EXPECT_EQ(chart(d.id).state, cg::ChartState::Complete);
+    EXPECT_EQ(stripText().find("data limit"), std::string::npos) << stripText();
 }
 
 } // namespace
