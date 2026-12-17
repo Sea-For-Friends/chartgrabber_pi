@@ -114,6 +114,16 @@ While the download runs, a strip at the bottom of the chart shows the part, the 
 
 116 sources come with the plugin, in seven groups (the menus under **Chart**).
 
+To see what each one looks like, open the [gallery of all bundled sources](sources-gallery.md): a small picture, what it is for, its area and its credit. Two to start with in each group:
+
+- Nautical charts: [NOAA chart](sources-gallery.md#noaa-chart-us), [Norway sea chart](sources-gallery.md#norway-sea-chart-kartverket)
+- Seamarks and traffic: [OpenSeaMap Seamarks](sources-gallery.md#openseamap-seamarks), [EMODnet vessel density](sources-gallery.md#emodnet-vessel-density)
+- Depth: [GEBCO bathymetry](sources-gallery.md#gebco-bathymetry), [NOAA BlueTopo](sources-gallery.md#noaa-bluetopo-us)
+- Ocean: [NASA sea surface temperature](sources-gallery.md#nasa-gibs-sea-surface-temperature), [Copernicus currents, North-West European shelf](sources-gallery.md#copernicus-currents-nw-shelf)
+- Satellite: [Gothenburg orthophoto](sources-gallery.md#goteborg-ortho-2025), [IGN orthophoto](sources-gallery.md#ign-france-ortho-20cm)
+- Coast and land: [IDEIB Posidonia](sources-gallery.md#balearics-ideib-posidonia), [EMODnet seagrass](sources-gallery.md#emodnet-seagrass-substrate)
+- Weather now: [NASA GOES-East GeoColor](sources-gallery.md#nasa-gibs-goes-east-geocolor), [NOAA nowCOAST radar](sources-gallery.md#noaa-nowcoast-radar-conus)
+
 <details>
 <summary><h3>Click to show the list of 116 sources</h3></summary>
 
