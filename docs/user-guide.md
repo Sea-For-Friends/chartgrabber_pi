@@ -98,6 +98,10 @@ Chart Grabber does not run on OpenCPN for Android. Make the charts on a PC or a 
 
 While you pick the area, the plugin hatches the part of the chart outside the chosen source's coverage and draws the coverage edge; on a slow computer, untick **Hatch the chart outside the source's coverage** under Settings, Advanced to draw the edge only.
 
+![Picking an area on the chart: the part of the chart outside the source's coverage is hatched, and a line marks the coverage edge](images/area-coverage-hatch.png)
+
+![The same view with Hatch the chart outside the source's coverage unticked: only the coverage edge line is drawn](images/area-coverage-edge.png)
+
 ![The New chart page](images/new-chart.png)
 
 ![The downloaded chart in OpenCPN with OpenSeaMap buoys and lights on top](images/chart-seamarks.png)
