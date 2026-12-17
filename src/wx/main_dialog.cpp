@@ -363,6 +363,16 @@ void MainDialog::chartsChanged() {
         myChartsDirty_ = true; // nobody sees the rows: the next show rebuilds them
 }
 
+void MainDialog::queueChanged() {
+    if (closing_)
+        return;
+    newChart_->queueChanged();
+    if (IsShown())
+        refreshMyCharts();
+    else
+        myChartsDirty_ = true;
+}
+
 void MainDialog::busyChanged(bool busy) {
     if (closing_)
         return;

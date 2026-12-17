@@ -280,6 +280,7 @@ NOAA NCCOS seabed habitat map (Saipan) colours: pale yellow bare sand, olive san
 - **Seamarks on top (OpenSeaMap)** adds buoys and lights over the chart.
 - **My charts** lists your charts with detail, size, date and state. **Show** displays one; **More...** offers **Top up**, **Update...**, **Build from saved tiles**, **Delete** and **Show in folder**.
 - **Stop** saves progress ("Stopped. Resume any time from My charts."); **Resume** continues.
+- **Download queue**: Chart Grabber downloads one chart at a time. While one downloads, **Download** reads **Add to queue** and **Resume** in My charts adds a stopped chart; the charts start one after another by themselves (at most 20 wait). **Stop** ends the running chart and the whole queue; the charts that had not started stay in My charts as **Not started**. Each chart uses the settings in force when it starts.
 - **Update...** downloads again the tiles older than the age you pick: **Today (all tiles)**, **1 month**, **6 months** or **1 year**.
 
 ![My charts with a sea chart, a weather chart and the Update all weather charts button](images/my-charts.png)

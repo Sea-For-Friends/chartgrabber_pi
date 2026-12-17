@@ -588,7 +588,6 @@ TEST(MessagesUiText, EveryValueIsTheLiteralOfSpecSection42) {
          "Drag a rectangle on the chart, or tap two corners. Right-click or Cancel to stop."},
         {UiText::NoViewport, "Move the chart once, then try again."},
         {UiText::NoRoutes, "No routes. Create a route first."},
-        {UiText::DownloadRunning, "A download is running"},
         {UiText::LoadingSources, "Loading chart sources..."},
         {UiText::NoUsableSource, "No usable chart source. Use More sources... or Preferences."},
         {UiText::ChooseInMoreSources, "Choose in More sources..."},

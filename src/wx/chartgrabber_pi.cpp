@@ -128,6 +128,10 @@ int ChartGrabberPi::Init() {
                 if (dialog_)
                     dialog_->busyChanged(busy);
             };
+            jobs_->onQueueChanged = [this] {
+                if (dialog_)
+                    dialog_->queueChanged();
+            };
             jobs_->onChartsChanged = [this] {
                 if (dialog_)
                     dialog_->chartsChanged();

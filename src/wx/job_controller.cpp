@@ -933,6 +933,18 @@ std::vector<JobController::QueueRow> JobController::queueRows() const {
     return rows;
 }
 
+cg::EstimateTotals JobController::queuedEstimates() const {
+    cg::EstimateTotals sum;
+    for (const cg::QueueEntry& e : queue_.entries()) {
+        if (!e.estimate)
+            continue;
+        sum.tiles += e.estimate->tiles;
+        sum.bytesToDownload += e.estimate->bytesToDownload;
+        sum.bytesOnDisk += e.estimate->bytesOnDisk;
+    }
+    return sum;
+}
+
 void JobController::addMessage(std::string line) {
     messages_.push_back(std::move(line));
     if (messages_.size() > kMaxMessages)

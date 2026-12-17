@@ -404,11 +404,9 @@ NewChartPanel::NewChartPanel(wxWindow* parent, ConfigStore& config, const Look& 
     statusWrap_ = FromDIP(kPageWidth) - 12 - 10 - preferences_->GetBestSize().x;
     auto* close = new wxButton(this, wxID_CLOSE, _("Close"));
     download_ = new wxButton(this, wxID_ANY, _("Download"));
-    busy_ = new wxStaticText(this, wxID_ANY, uiText(UiText::DownloadRunning));
     auto* bottom = new wxBoxSizer(wxHORIZONTAL);
     bottom->Add(close, 0, wxALIGN_CENTER_VERTICAL);
     bottom->AddStretchSpacer(1);
-    bottom->Add(busy_, 0, wxALIGN_CENTER_VERTICAL);
     bottom->Add(download_, 0, wxALIGN_CENTER_VERTICAL);
     footer_->Add(bottom, 0, wxEXPAND | wxALL, 6);
     page->Add(footer_, 0, wxEXPAND);
@@ -764,11 +762,46 @@ void NewChartPanel::outlineArea(bool show) {
     area_.setShownArea(show && kind_ == cg::AreaKind::Rectangle ? rectangle_ : std::nullopt);
 }
 
+// While a job runs the button adds the chart to the queue; the status line says why it cannot.
 void NewChartPanel::setBusy(bool busy) {
-    download_->Show(!busy);
-    busy_->Show(busy);
+    download_->SetLabel(busy ? addToQueueText() : _("Download"));
+    download_->SetToolTip(busy ? addToQueueTipText() : wxString());
     fitDialog();
-    updateDownloadState(); // Download is enabled again when the job ends
+    updateDownloadState();
+}
+
+void NewChartPanel::queueChanged() {
+    if (!closing_)
+        updateDownloadState();
+}
+
+// The chart this page would queue, as far as the queue compares charts (same chart, same name): no job
+// directory is made.
+cg::QueueEntry NewChartPanel::queueCandidate() const {
+    const cg::SourceRecord* layer = overlayRecord();
+    const cg::SourceRecord* weather = weatherRecord();
+    wxString outFile, overlayFile, weatherFile;
+    chartFiles(&outFile, &overlayFile, &weatherFile);
+    const cg::JobSpec spec = jobSpec();
+    cg::QueueEntry entry;
+    entry.record.name = cg::toUtf8(chartName());
+    entry.record.sourceGuid = spec.sourceGuid;
+    entry.record.overlayGuid = spec.overlayGuid;
+    entry.record.bbox = spec.bbox;
+    entry.record.zooms = spec.zooms;
+    entry.record.files.push_back(cg::toUtf8(outFile));
+    if (layer)
+        entry.record.files.push_back(cg::toUtf8(overlayFile));
+    if (weather) {
+        cg::ChartRecord followUp;
+        followUp.name = cg::weatherName(entry.record.name);
+        followUp.overlayGuid = weather->guid;
+        followUp.bbox = spec.bbox;
+        followUp.zooms = cg::limitZooms(zoomList(), cg::zoomLimit(*weather));
+        followUp.files.push_back(cg::toUtf8(weatherFile));
+        entry.followUp = followUp;
+    }
+    return entry;
 }
 
 // ---- More sources ----
@@ -1560,7 +1593,10 @@ cg::FolderFacts NewChartPanel::folderFacts(const wxString& folder) const {
     return folders_.get(cg::toUtf8(folder));
 }
 
-cg::Preflight NewChartPanel::preflight(const cg::Settings& settings, cg::PreflightInput* in) const {
+// The disk and data-limit check. Waiting charts count: their estimates join this chart's, but a chart that
+// does not fit alone gets its own answer, and *withQueue says the sum is what failed.
+cg::Preflight NewChartPanel::preflight(const cg::Settings& settings, cg::PreflightInput* in,
+                                       bool* withQueue) const {
     const wxString chart = outputFolder(), cache = cg::fromUtf8(config_.cliCacheRoot(settings));
     constexpr std::uint64_t kUnknown =
         std::numeric_limits<std::uint64_t>::max(); // the folder's check is skipped
@@ -1571,22 +1607,36 @@ cg::Preflight NewChartPanel::preflight(const cg::Settings& settings, cg::Preflig
     in->freeCacheBytes = cacheFacts.freeBytes.value_or(kUnknown);
     in->sameFileSystem = sameFileSystem(chartFacts, cacheFacts);
     in->settings = &settings;
-    return cg::checkPreflight(*in);
+    const cg::Preflight alone = cg::checkPreflight(*in);
+    *withQueue = false;
+    if (!jobs_.busy() || (alone != cg::Preflight::Ok && alone != cg::Preflight::OverBudget))
+        return alone;
+    const cg::EstimateTotals queued = jobs_.queuedEstimates();
+    in->totals.tiles += queued.tiles;
+    in->totals.bytesToDownload += queued.bytesToDownload;
+    in->totals.bytesOnDisk += queued.bytesOnDisk;
+    const cg::Preflight together = cg::checkPreflight(*in);
+    *withQueue = together == cg::Preflight::ChartDiskFull || together == cg::Preflight::CacheDiskFull;
+    return together;
 }
 
 // The enable order; the first failing reason is the status text. Nothing failing -> empty and
-// Download enabled (unless a job runs: the button is then replaced by "A download is running").
+// Download enabled (while a job runs it reads "Add to queue" and the queue's refusals come first).
 void NewChartPanel::updateDownloadState() {
     wxString reason = inputReason();
     if (reason.empty() && estimateState_ != EstimateState::Ok)
         reason = estimateState_ == EstimateState::Failed ? estimateFailure_ : estimatingText();
     if (reason.empty() && chartName().empty())
         reason = enterNameText();
+    if (reason.empty() && jobs_.busy()) // the same chart or name already in the queue, or the queue is full
+        reason = queueRefusalText(jobs_.queueRefusal(queueCandidate()));
     if (reason.empty()) {
         const cg::Settings settings = config_.loadSettings();
         cg::PreflightInput in;
-        const cg::Preflight p = preflight(settings, &in);
-        reason = preflightText(p, in, outputFolder(), cg::fromUtf8(config_.cliCacheRoot(settings)));
+        bool withQueue = false;
+        const cg::Preflight p = preflight(settings, &in, &withQueue);
+        reason =
+            preflightText(p, in, outputFolder(), cg::fromUtf8(config_.cliCacheRoot(settings)), withQueue);
         if (reason.empty()) // last: a folder of unknown free space is judged by the disk rule first
             reason = chartFolderRefusal(outputFolder(), outputDir_.empty() && settings.chartDir.empty(),
                                         folderFacts(outputFolder()));
@@ -1606,7 +1656,7 @@ void NewChartPanel::updateDownloadState() {
     }
     if (changed)
         fitDialog();
-    download_->Enable(reason.empty() && !jobs_.busy());
+    download_->Enable(reason.empty());
 }
 
 void NewChartPanel::chooseOutputFolder() {
@@ -1665,9 +1715,11 @@ void NewChartPanel::startDownload() {
 void NewChartPanel::continueDownload(int step) {
     const cg::Settings settings = config_.loadSettings();
     cg::PreflightInput in;
-    if (step <= 1 && preflight(settings, &in) == cg::Preflight::OverBudget) // 1
+    bool withQueue = false;
+    if (step <= 1 && preflight(settings, &in, &withQueue) == cg::Preflight::OverBudget) // 1
         return askDownload(Question::Buttons::YesNo,
-                           overBudgetQuestion(totals_.bytesToDownload, settings.dataBudgetMb), wxString(), 2);
+                           overBudgetQuestion(in.totals.bytesToDownload, settings.dataBudgetMb), wxString(),
+                           2);
     if (step <= 2 && !config_.disclaimerShown()) // 2
         return askDownload(Question::Buttons::OkCancel, disclaimerText(), dontShowAgainText(), 3);
     if (!selectedSource() ||
