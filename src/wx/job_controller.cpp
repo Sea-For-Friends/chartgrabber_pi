@@ -606,6 +606,9 @@ ProgressStrip& JobController::strip() {
                                    config_.loadSettings().stripOnChart ? ProgressStrip::Host::Canvas
                                                                        : ProgressStrip::Host::Window);
         strip_->onStop = [this] { stop(); };
+        strip_->onRemoveQueued = [this](const std::string& id) { removeQueued(id); };
+        strip_->onStopAndStartNext = [this] { stopAndStartNext(); };
+        strip_->setQueue(queueRows());
     }
     return *strip_;
 }
@@ -815,6 +818,8 @@ void JobController::dropQueue() {
 }
 
 void JobController::notifyQueue() {
+    if (strip_ && !closing_)
+        strip_->setQueue(queueRows());
     if (onQueueChanged)
         onQueueChanged();
 }

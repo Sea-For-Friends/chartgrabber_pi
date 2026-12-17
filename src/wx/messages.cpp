@@ -825,6 +825,33 @@ wxString queueFailedLine(const wxString& name, const wxString& reason) {
     return wxString::Format(_("%s: failed - %s"), name, reason);
 }
 
+wxString queueNextText(const wxString& first, int more, std::optional<std::int64_t> bytes) {
+    if (more <= 0)
+        return bytes ? wxString::Format(_("Next: %s (about %s)"), first, formatBytes(*bytes))
+                     : wxString::Format(_("Next: %s"), first);
+    return bytes ? wxString::Format(_("Next: %s, then %d more (about %s in all)"), first, more,
+                                    formatBytes(*bytes))
+                 : wxString::Format(_("Next: %s, then %d more"), first, more);
+}
+
+wxString queueRowSizeText(std::optional<std::int64_t> bytes, bool running) {
+    if (running)
+        return _("downloading");
+    return bytes ? wxString::Format(_("about %s"), formatBytes(*bytes)) : _("size unknown");
+}
+
+wxString removeFromQueueText() {
+    return _("Remove from queue");
+}
+
+wxString stopThisChartTipText() {
+    return _("Stop this chart and start the next");
+}
+
+wxString stopAndStartNextText() {
+    return _("Stop and start next");
+}
+
 wxString queueRunText(const std::vector<wxString>& added, const std::vector<wxString>& failed, bool missing) {
     const int nAdded = static_cast<int>(added.size());
     wxString text;

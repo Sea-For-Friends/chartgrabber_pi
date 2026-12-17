@@ -172,5 +172,12 @@ wxString updateAllResultText(int updated, int unchanged, int failed, int busy, i
 wxString queueAddedLine(const wxString& name);
 wxString queueFailedLine(const wxString& name, const wxString& reason);
 wxString queueRunText(const std::vector<wxString>& added, const std::vector<wxString>& failed, bool missing);
+// The strip's queue line and the Details list. `more` = waiting charts after the first; `bytes` = the
+// waiting charts' total download size (nullopt when any is unknown).
+wxString queueNextText(const wxString& first, int more, std::optional<std::int64_t> bytes);
+wxString queueRowSizeText(std::optional<std::int64_t> bytes, bool running); // "about 412 MB" etc.
+wxString removeFromQueueText();  // tool tip and menu item of a waiting row
+wxString stopThisChartTipText(); // tool tip of the running row's X
+wxString stopAndStartNextText(); // menu item of the running row
 // A weather picture's age: "" (seconds < 0), "1 min old", "59 min old", "1 h old", "47 h old", "2 days old".
 wxString snapshotAgeText(std::int64_t seconds);

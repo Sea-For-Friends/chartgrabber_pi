@@ -6,6 +6,7 @@
 #include "ocpn_fakes.h"
 #include "plugin_log.h"
 #include "progress_strip.h"
+#include "queue_list.h"
 #include "wx_env.h"
 
 #include <gtest/gtest.h>
@@ -20,6 +21,8 @@
 #include <wx/frame.h>
 #include <wx/gauge.h>
 #include <wx/image.h>
+#include <wx/menu.h>
+#include <wx/panel.h>
 #include <wx/settings.h>
 #include <wx/stattext.h>
 #include <wx/stopwatch.h>
@@ -31,6 +34,7 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -1461,4 +1465,439 @@ TEST_F(StripLogTest, WithDebugOffTheTimerWritesNoFurtherPlacedLineNotEvenForChan
     setClient(800, 560);
     ASSERT_TRUE(pump([&] { return placed() == 2u; })) << "debug on writes the changed line";
     cg::setPluginLogDebug(false);
+}
+
+// ---- the download queue on the strip: the Next line and the list in Details ----
+
+class StripQueueTest : public StripWindowHostTest {
+protected:
+    void TearDown() override {
+        QueueList::menuForTest = nullptr;
+        ocpn_fake::touch = false;
+        ocpn_fake::scale = 1.0;
+        ocpn_fake::globalColors.clear();
+        StripWindowHostTest::TearDown();
+    }
+    static QueueRow qrow(const char* id, const wxString& name, const wxString& source,
+                         std::optional<std::int64_t> bytes, bool running = false, bool removable = true) {
+        QueueRow r;
+        r.id = id;
+        r.name = name;
+        r.source = source;
+        r.bytes = bytes;
+        r.running = running;
+        r.removable = removable;
+        return r;
+    }
+    // The running chart and three waiting ones: with a follow-up, with no estimate.
+    static std::vector<QueueRow> threeWaiting() {
+        return {qrow("20261217-001", "Solent approaches", "Satellite", 900'000'000, true),
+                qrow("20261217-002", "Needles to Hurst", "OpenSeaMap", 412'000'000),
+                qrow("20261217-003", "Poole Bay + weather", "Satellite", 380'000'000),
+                qrow("20261217-004", "Weymouth", "Satellite", std::nullopt)};
+    }
+    void shown(std::vector<QueueRow> rows, bool detailsOpen = false) {
+        makeWindowStrip();
+        run();
+        if (detailsOpen)
+            strip_->openDetails(true);
+        strip_->setQueue(std::move(rows));
+    }
+    QueueList* list() const { return const_cast<QueueList*>(strip_->queueList()); }
+    wxStaticText* line() const { return const_cast<wxStaticText*>(strip_->queueLine()); }
+    std::vector<wxPanel*> panels() const {
+        std::vector<wxPanel*> out;
+        for (wxWindow* c : list()->GetChildren())
+            if (auto* p = dynamic_cast<wxPanel*>(c))
+                out.push_back(p);
+        return out;
+    }
+    static std::vector<wxStaticText*> texts(wxPanel* row) { // name, source, size
+        std::vector<wxStaticText*> out;
+        for (wxWindow* c : row->GetChildren())
+            if (auto* t = dynamic_cast<wxStaticText*>(c))
+                out.push_back(t);
+        return out;
+    }
+    static wxWindow* xOf(wxPanel* row) {
+        for (wxWindow* c : row->GetChildren())
+            if (!dynamic_cast<wxStaticText*>(c))
+                return c;
+        return nullptr;
+    }
+    static void settle() {
+        wxTheApp->ProcessPendingEvents();
+        wxTheApp->Yield(true);
+    }
+    static void click(wxWindow* w) {
+        for (wxEventType type : {wxEVT_LEFT_DOWN, wxEVT_LEFT_UP}) {
+            wxMouseEvent e(type);
+            e.SetEventObject(w);
+            e.SetPosition(wxPoint(2, 2));
+            w->ProcessWindowEvent(e);
+        }
+        settle();
+    }
+    void pressKey(int code) {
+        wxKeyEvent e(wxEVT_KEY_DOWN);
+        e.m_keyCode = code;
+        e.SetEventObject(list());
+        list()->ProcessWindowEvent(e);
+        settle();
+    }
+    // A context menu asked on `row`; returns the labels the menu would show and, when `choose`, picks its
+    // item.
+    std::vector<std::string> menuOn(wxPanel* row, bool choose) {
+        std::vector<std::string> labels;
+        QueueList::menuForTest = [&](wxMenu& m) {
+            for (wxMenuItem* item : m.GetMenuItems())
+                labels.push_back(item->GetItemLabel().utf8_string());
+            if (choose && m.GetMenuItemCount() == 1)
+                m.SendEvent(m.GetMenuItems()[0]->GetId());
+        };
+        wxContextMenuEvent e(wxEVT_CONTEXT_MENU, row->GetId(), wxPoint(-1, -1));
+        e.SetEventObject(row);
+        row->ProcessWindowEvent(e);
+        settle();
+        QueueList::menuForTest = nullptr;
+        return labels;
+    }
+    // What the strip's callbacks were told.
+    void record() {
+        strip_->onRemoveQueued = [this](const std::string& id) { removed_.push_back(id); };
+        strip_->onStopAndStartNext = [this] { ++stopped_; };
+    }
+    int charHeight() const { return details()->GetCharHeight(); }
+
+    std::vector<std::string> removed_;
+    int stopped_ = 0;
+};
+
+TEST_F(StripQueueTest, TheNextLineAppearsWithTheFirstWaitingChartAndGoesWhenNoneWaits) {
+    shown({});
+    EXPECT_FALSE(line()->IsShown());
+    const int none = frame()->GetSize().y;
+    strip_->setQueue({qrow("20261217-001", "Solent approaches", "Satellite", 900'000'000, true)});
+    EXPECT_FALSE(line()->IsShown()) << "the running chart alone is not a queue";
+    EXPECT_EQ(frame()->GetSize().y, none);
+    strip_->setQueue(threeWaiting());
+    EXPECT_TRUE(line()->IsShown());
+    EXPECT_GT(frame()->GetSize().y, none) << "one text line more";
+    EXPECT_LT(frame()->GetSize().y, none + 3 * charHeight());
+    strip_->setQueue({});
+    EXPECT_FALSE(line()->IsShown());
+    EXPECT_EQ(frame()->GetSize().y, none);
+}
+
+struct NextRow {
+    const char* name;
+    std::vector<std::optional<std::int64_t>> waiting;
+    const char* text;
+};
+
+TEST_F(StripQueueTest, TheNextLineHasFourFormsWithTheSumOfTheWaitingEstimates) {
+    const std::vector<NextRow> rows = {
+        {"Needles to Hurst", {412'000'000}, "Next: Needles to Hurst (about 412 MB)"},
+        {"Needles to Hurst",
+         {412'000'000, 380'000'000, 308'000'000},
+         "Next: Needles to Hurst, then 2 more (about 1.1 GB in all)"},
+        {"Needles to Hurst", {std::nullopt}, "Next: Needles to Hurst"},
+        {"Needles to Hurst", {412'000'000, std::nullopt, 308'000'000}, "Next: Needles to Hurst, then 2 more"},
+        {"Crique de Sant'Ana \xC3\xA0 Br\xC3\xA9"
+         "hat",
+         {5'000'000, 3'000'000},
+         "Next: Crique de Sant'Ana \xC3\xA0 Br\xC3\xA9"
+         "hat, then 1 more (about 8.0 MB in all)"},
+        {"\xD0\x9A\xD0\xB0\xD1\x80\xD1\x82\xD0\xB0 d'x",
+         {1'500'000'000},
+         "Next: \xD0\x9A\xD0\xB0\xD1\x80\xD1\x82\xD0\xB0 d'x (about 1.5 GB)"},
+    };
+    shown({});
+    for (const NextRow& r : rows) {
+        SCOPED_TRACE(r.text);
+        // the running chart's own estimate is not part of the total
+        std::vector<QueueRow> q = {
+            qrow("20261217-100", "Solent approaches", "Satellite", 9'000'000'000, true)};
+        for (size_t i = 0; i < r.waiting.size(); ++i)
+            q.push_back(qrow("20261217-101", i == 0 ? wxString::FromUTF8(r.name) : wxString("Other"),
+                             "Satellite", r.waiting[i]));
+        strip_->setQueue(q);
+        EXPECT_EQ(line()->GetLabelText().utf8_string(), r.text);
+        EXPECT_EQ(line()->GetToolTipText().utf8_string(), r.text) << "the full text is the tool tip";
+    }
+}
+
+TEST_F(StripQueueTest, ALongNextLineStaysOnOneLineAndKeepsItsFullTextAsToolTip) {
+    shown({});
+    strip_->setQueue({qrow("20261217-100", "Solent approaches", "Satellite", 1, true),
+                      qrow("20261217-101", "Weymouth", "Satellite", 1'000'000)});
+    const int oneLine = line()->GetSize().y;
+    wxString name;
+    for (int i = 0; i < 12; ++i)
+        name += wxString::FromUTF8("Crique de Sant'Ana \xC3\xA0 Br\xC3\xA9hat, ");
+    strip_->setQueue({qrow("20261217-100", "Solent approaches", "Satellite", 1, true),
+                      qrow("20261217-101", name, "Satellite", 1'000'000)});
+    const wxString full = "Next: " + name + " (about 1.0 MB)";
+    EXPECT_EQ(line()->GetLabelText(), full);
+    EXPECT_EQ(line()->GetToolTipText(), full);
+    EXPECT_EQ(line()->GetSize().y, oneLine) << "one line, the end is cut with an ellipsis";
+    wxClientDC dc(line());
+    dc.SetFont(line()->GetFont());
+    EXPECT_GT(dc.GetTextExtent(full).x, line()->GetSize().x) << "the text really is too long for the line";
+    EXPECT_LE(line()->GetScreenRect().GetRight(), strip_->GetScreenRect().GetRight());
+}
+
+TEST_F(StripQueueTest, DraggingTheNextLineMovesTheStrip) {
+    makeStrip();
+    run();
+    strip_->setQueue(threeWaiting());
+    const wxRect before = rect();
+    dragBy(line(), centre(line()), wxPoint(30, 0));
+    EXPECT_EQ(key("StripDx"), "38") << "stored like a drag of the headline";
+    EXPECT_EQ(rect().x, before.x + 30);
+}
+
+TEST_F(StripQueueTest, DetailsShowTheRunningAndWaitingRowsAboveAFourLineLog) {
+    shown(threeWaiting());
+    EXPECT_FALSE(list()->IsShown()) << "closed fold: no list";
+    strip_->openDetails(true);
+    ASSERT_TRUE(list()->IsShown());
+    EXPECT_EQ(details()->GetMinSize().y, 4 * charHeight() + 8);
+    EXPECT_LT(list()->GetPosition().y, details()->GetPosition().y) << "the list is above the log";
+    EXPECT_LT(details()->GetPosition().y, text()->GetPosition().y) << "the log is above the headline row";
+
+    struct Row {
+        const char *name, *source, *size;
+    };
+    const std::vector<Row> want = {{"Solent approaches", "Satellite", "downloading"},
+                                   {"Needles to Hurst", "OpenSeaMap", "about 412 MB"},
+                                   {"Poole Bay + weather", "Satellite", "about 380 MB"},
+                                   {"Weymouth", "Satellite", "size unknown"}};
+    const auto p = panels();
+    ASSERT_EQ(p.size(), want.size());
+    for (size_t i = 0; i < want.size(); ++i) {
+        SCOPED_TRACE(i);
+        const auto t = texts(p[i]);
+        ASSERT_EQ(t.size(), 3u);
+        EXPECT_EQ(t[0]->GetLabelText().utf8_string(), want[i].name);
+        EXPECT_EQ(t[0]->GetToolTipText().utf8_string(), want[i].name) << "the full name as tool tip";
+        EXPECT_EQ(t[1]->GetLabelText().utf8_string(), want[i].source);
+        EXPECT_EQ(t[2]->GetLabelText().utf8_string(), want[i].size);
+        ASSERT_NE(xOf(p[i]), nullptr);
+        EXPECT_TRUE(xOf(p[i])->IsShown());
+        EXPECT_EQ(xOf(p[i])->GetToolTipText().utf8_string(),
+                  i == 0 ? "Stop this chart and start the next" : "Remove from queue");
+        EXPECT_EQ(xOf(p[i])->GetName().utf8_string(), xOf(p[i])->GetToolTipText().utf8_string())
+            << "the accessible name";
+        if (i > 0) {
+            EXPECT_LT(p[i - 1]->GetPosition().y, p[i]->GetPosition().y) << "run order";
+        }
+    }
+    EXPECT_EQ(list()->rows()[0].id, "20261217-001");
+
+    strip_->setQueue({}); // the last waiting chart went
+    EXPECT_FALSE(list()->IsShown());
+    EXPECT_EQ(details()->GetMinSize().y, 8 * charHeight() + 8) << "today's log again";
+}
+
+TEST_F(StripQueueTest, TheFoldOpenedWhileAChartWaitsBuildsTheListAndARunningBatchRowHasNoX) {
+    shown({qrow("20261217-001", "Update all weather charts", "", std::nullopt, true, false),
+           qrow("20261217-002", "Weymouth", "Satellite", 310'000'000)},
+          true);
+    const auto p = panels();
+    ASSERT_EQ(p.size(), 2u);
+    EXPECT_EQ(texts(p[0])[0]->GetLabelText(), "Update all weather charts");
+    EXPECT_EQ(texts(p[0])[2]->GetLabelText(), "downloading");
+    EXPECT_FALSE(xOf(p[0])->IsShown());
+    EXPECT_TRUE(xOf(p[1])->IsShown());
+    record();
+    pressKey(WXK_DOWN);
+    ASSERT_EQ(list()->selected(), 0);
+    pressKey(WXK_DELETE);
+    EXPECT_TRUE(menuOn(p[0], true).empty()) << "no menu on the batch row";
+    EXPECT_TRUE(removed_.empty());
+    EXPECT_EQ(stopped_, 0);
+}
+
+TEST_F(StripQueueTest, TheXTheMenuItemAndDeleteOnAWaitingRowRemoveExactlyThatRow) {
+    shown(threeWaiting(), true);
+    record();
+    auto p = panels();
+    ASSERT_EQ(p.size(), 4u);
+    click(xOf(p[2]));
+    EXPECT_EQ(removed_, (std::vector<std::string>{"20261217-003"}));
+    EXPECT_EQ(stopped_, 0);
+
+    removed_.clear();
+    EXPECT_EQ(menuOn(p[3], true), (std::vector<std::string>{"Remove from queue"}));
+    EXPECT_EQ(removed_, (std::vector<std::string>{"20261217-004"}));
+    EXPECT_EQ(stopped_, 0);
+
+    removed_.clear();
+    ASSERT_EQ(list()->selected(), 3) << "the menu selected the row it was asked on";
+    pressKey(WXK_UP);
+    pressKey(WXK_UP);
+    ASSERT_EQ(list()->selected(), 1);
+    pressKey(WXK_DELETE);
+    EXPECT_EQ(removed_, (std::vector<std::string>{"20261217-002"}));
+    EXPECT_EQ(stopped_, 0);
+}
+
+TEST_F(StripQueueTest, TheRunningRowStopsAndStartsTheNextByTheXAndTheMenuAndIgnoresDelete) {
+    shown(threeWaiting(), true);
+    record();
+    const auto p = panels();
+    click(xOf(p[0]));
+    EXPECT_EQ(stopped_, 1);
+    EXPECT_TRUE(removed_.empty());
+    EXPECT_EQ(menuOn(p[0], true), (std::vector<std::string>{"Stop and start next"}));
+    EXPECT_EQ(stopped_, 2);
+    EXPECT_TRUE(removed_.empty());
+
+    ASSERT_EQ(list()->selected(), 0) << "the menu selected the running row";
+    pressKey(WXK_DELETE);
+    pressKey(WXK_RETURN);
+    EXPECT_EQ(stopped_, 2) << "Delete and Enter do nothing on the running row";
+    EXPECT_TRUE(removed_.empty());
+}
+
+TEST_F(StripQueueTest, UpAndDownSelectARowAndStopAtTheEnds) {
+    shown(threeWaiting(), true);
+    EXPECT_EQ(list()->selected(), -1);
+    pressKey(WXK_UP);
+    EXPECT_EQ(list()->selected(), 3) << "Up from nothing selects the last row";
+    pressKey(WXK_UP);
+    EXPECT_EQ(list()->selected(), 2);
+    pressKey(WXK_DOWN);
+    pressKey(WXK_DOWN);
+    EXPECT_EQ(list()->selected(), 3);
+    for (int i = 0; i < 4; ++i)
+        pressKey(WXK_UP);
+    EXPECT_EQ(list()->selected(), 0);
+}
+
+TEST_F(StripQueueTest, ThreeRowsShowAndMoreRowsScroll) {
+    std::vector<QueueRow> q = {qrow("20261217-001", "Solent approaches", "Satellite", 1, true)};
+    for (int i = 2; i <= 6; ++i) {
+        static const char* ids[] = {
+            "", "", "20261217-002", "20261217-003", "20261217-004", "20261217-005", "20261217-006"};
+        q.push_back(qrow(ids[i], wxString::Format("Chart %d", i), "Satellite", 1'000'000));
+    }
+    shown(q, true);
+    const auto p = panels();
+    ASSERT_EQ(p.size(), 6u);
+    const int h = p[0]->GetSize().y;
+    EXPECT_GE(h, strip_->FromDIP(24)) << "a row holds the 24 DIP X";
+    EXPECT_EQ(list()->GetSize().y, 3 * h);
+    EXPECT_EQ(list()->GetVirtualSize().y, 6 * h) << "the other rows are reached by scrolling";
+    for (int i = 0; i < 6; ++i)
+        pressKey(WXK_DOWN);
+    ASSERT_EQ(list()->selected(), 5);
+    int x = 0, first = 0;
+    list()->GetViewStart(&x, &first);
+    EXPECT_EQ(first, 3) << "the last row is the third visible one";
+    strip_->setQueue({q[0], q[1], q[2]});
+    EXPECT_EQ(list()->GetSize().y, 3 * h) << "three rows, three rows high";
+    strip_->setQueue({q[0], q[1]});
+    EXPECT_EQ(list()->GetSize().y, 2 * h) << "two rows are two rows high";
+}
+
+TEST_F(StripQueueTest, OnATooLowWorkAreaTheLogShrinksFirstAndTheListDropsToTwoRowsAtTheFloor) {
+    makeWindowStrip();
+    run();
+    strip_->setQueue(threeWaiting());
+    ProgressStrip::workAreaForTest = [] { return wxRect(0, 0, 1000, 1000); };
+    strip_->openDetails(true);
+    const int c = charHeight(), full = strip_->GetSize().y;
+    const int h = panels()[0]->GetSize().y;
+    ASSERT_EQ(list()->GetSize().y, 3 * h);
+    ASSERT_EQ(details()->GetMinSize().y, 4 * c + 8);
+    const auto low = [&](int lost) { // a work area that leaves `lost` pixels too few
+        ProgressStrip::workAreaForTest = [=] { return wxRect(0, 0, 1000, full - lost + 16); };
+        strip_->openDetails(true);
+        pump([&] { return strip_->GetSize().y == full - lost || strip_->GetSize().y == full - lost - h; });
+    };
+    low(c);
+    EXPECT_EQ(details()->GetMinSize().y, 3 * c + 8) << "the log gives a line";
+    EXPECT_EQ(list()->GetSize().y, 3 * h);
+    low(2 * c);
+    EXPECT_EQ(details()->GetMinSize().y, 2 * c + 8) << "the log is down to two lines";
+    EXPECT_EQ(list()->GetSize().y, 3 * h) << "the list keeps three rows until the log is at its floor";
+    low(3 * c);
+    EXPECT_EQ(details()->GetMinSize().y, 2 * c + 8);
+    EXPECT_EQ(list()->GetSize().y, 2 * h) << "then the list gets two rows";
+    ProgressStrip::workAreaForTest = [] { return wxRect(0, 0, 1000, 1000); };
+    strip_->openDetails(true);
+    EXPECT_EQ(details()->GetMinSize().y, 4 * c + 8);
+    EXPECT_EQ(list()->GetSize().y, 3 * h) << "a high screen gives the rows back";
+}
+
+TEST_F(StripQueueTest, UnderAbout420DipTheSourceColumnGoesAndTheNameKeeps140Dip) {
+    const wxString headline = "Satellite, Coastal: 42 %  120 MB  about 5 min left, and a long second part";
+    makeWindowStrip();
+    strip_->showProgress(headline, 420, "Stop");
+    strip_->openDetails(true);
+    strip_->setQueue(threeWaiting());
+    setClient(1500, 600);
+    pump([&] { return list()->GetClientSize().x >= strip_->FromDIP(420); });
+    ASSERT_GE(list()->GetClientSize().x, strip_->FromDIP(420)) << "a wide strip";
+    EXPECT_TRUE(list()->sourceShown());
+    for (wxPanel* row : panels())
+        EXPECT_TRUE(texts(row)[1]->IsShown());
+    setClient(420, 600);
+    pump([&] { return list()->GetClientSize().x < strip_->FromDIP(420); });
+    ASSERT_LT(list()->GetClientSize().x, strip_->FromDIP(420)) << "a narrow strip";
+    EXPECT_FALSE(list()->sourceShown());
+    for (wxPanel* row : panels()) {
+        EXPECT_FALSE(texts(row)[1]->IsShown());
+        EXPECT_GE(texts(row)[0]->GetSize().x, strip_->FromDIP(140));
+        EXPECT_TRUE(xOf(row)->GetScreenRect().Intersects(row->GetScreenRect()));
+    }
+}
+
+TEST_F(StripQueueTest, TheLineAndTheRowsFollowTheDayAndNightColoursAndASelectedRowKeepsThem) {
+    const wxColour uibck(11, 222, 33), uitx1(201, 12, 133);
+    ocpn_fake::globalColors["UIBCK"] = uibck;
+    ocpn_fake::globalColors["UITX1"] = uitx1;
+    const wxColour face = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNFACE);
+    const wxColour ink = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNTEXT);
+    shown(threeWaiting(), true);
+    pressKey(WXK_DOWN);
+    pressKey(WXK_DOWN);
+    ASSERT_EQ(list()->selected(), 1);
+    const auto check = [&](const wxColour& bg, const wxColour& fg, const char* when) {
+        SCOPED_TRACE(when);
+        EXPECT_EQ(line()->GetBackgroundColour(), bg);
+        EXPECT_EQ(line()->GetForegroundColour(), fg);
+        EXPECT_EQ(list()->GetBackgroundColour(), bg);
+        EXPECT_EQ(list()->GetForegroundColour(), fg);
+        ASSERT_EQ(panels().size(), 4u);
+        for (wxPanel* row : panels()) {
+            std::vector<wxWindow*> parts = {row, xOf(row)};
+            for (wxStaticText* t : texts(row))
+                parts.push_back(t);
+            for (wxWindow* w : parts) {
+                EXPECT_EQ(w->GetBackgroundColour(), bg);
+                EXPECT_EQ(w->GetForegroundColour(), fg);
+            }
+        }
+    };
+    check(face, ink, "day");
+    look_.setScheme(PI_GLOBAL_COLOR_SCHEME_NIGHT);
+    check(uibck, uitx1, "night");
+    strip_->setQueue(threeWaiting()); // rows built at night
+    check(uibck, uitx1, "rows built at night");
+    look_.setScheme(PI_GLOBAL_COLOR_SCHEME_DAY);
+    check(face, ink, "back to day");
+}
+
+TEST_F(StripQueueTest, InTouchModeTheRowsAndTheXAreAtLeastTheTouchControlHeight) {
+    ocpn_fake::touch = true;
+    ocpn_fake::scale = 1.0;
+    shown(threeWaiting(), true);
+    for (wxPanel* row : panels()) {
+        EXPECT_GE(row->GetSize().y, 48);
+        EXPECT_GE(xOf(row)->GetSize().x, 48);
+        EXPECT_GE(xOf(row)->GetSize().y, 48);
+    }
 }

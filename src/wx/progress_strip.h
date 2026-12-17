@@ -3,6 +3,7 @@
 // draggable by its body; GUI thread only.
 #pragma once
 
+#include "queue_row.h"
 #include "strip_place.h"
 
 #include <wx/button.h>
@@ -20,6 +21,7 @@
 #include <vector>
 
 class ConfigStore;
+class QueueList;
 class Look;
 
 class ProgressStrip : public wxPanel {
@@ -49,7 +51,14 @@ public:
     // it was cut to three lines, then `details`.
     void setDetails(const wxString& details);
     void openDetails(bool open); // the fold opened or closed by code (first success)
+    // The download queue: the running chart, then the waiting ones (empty = nothing waits). While charts wait
+    // the strip shows one "Next:" line under its row and, in the Details fold, the list above the log.
+    void setQueue(std::vector<QueueRow> rows);
+    const QueueList* queueList() const { return queueList_; }
+    const wxStaticText* queueLine() const { return queueLine_; }
     std::function<void()> onStop;
+    std::function<void(const std::string& id)> onRemoveQueued; // X, menu or Delete on a waiting row
+    std::function<void()> onStopAndStartNext;                  // X or menu on the running row
     std::function<void()> mouseHookForTest; // run inside the guarded mouse handler (tests make it throw)
     // Window host test seams: null = the real GTK call / the real display check.
     std::function<void(int rootX, int rootY, unsigned time)> beginMoveDragForTest;
@@ -102,6 +111,12 @@ private:
     wxButton* stop_ = nullptr;
     wxButton* detailsButton_ = nullptr;
     wxTextCtrl* detailsText_ = nullptr;
+    wxStaticText* queueLine_ = nullptr; // "Next: ..." under the row; shown while charts wait
+    wxBoxSizer* queueRow_ = nullptr;    // the indent that aligns the line with the headline, then the line
+    wxSizerItem* queueIndent_ = nullptr;
+    QueueList* queueList_ = nullptr; // above the log, in the fold; shown while charts wait
+    bool listShown() const { return detailsOpen_ && !queue_.empty(); }
+    std::vector<QueueRow> queue_; // as given to setQueue; the list is built from it while the fold is open
     std::vector<wxButton*> resultButtons_;
     wxTimer timer_;
     bool running_ = true;
