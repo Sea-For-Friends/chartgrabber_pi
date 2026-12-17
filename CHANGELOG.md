@@ -2,7 +2,7 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
-## Unreleased
+## 2026.12.4
 
 - Download queue: while a chart downloads, **Download** on New chart reads **Add to queue**, and **Resume** in My charts adds a stopped chart to the queue. The charts start one after another. At most 20 charts wait. My charts shows **Waiting in queue** and **Not started**.
 - While charts wait, the strip shows a **Next** line with the name of the next chart and the number of charts after it. Open **Details** to see the queue list. Each row has a name, a source and a size.
@@ -16,6 +16,7 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 - A new Settings option, under Advanced, turns off the hatch outside the chosen source's coverage while you pick an area. Use it on a slow computer. The coverage edge line stays. The hatch is on by default. The option takes effect at once from every Settings entry.
 - The user guide has a gallery of all bundled sources. Each source has a picture, its use and its credit.
 - **More sources** has a **Chart source navigator** link. It opens an online page that shows every bundled chart source on a world chart, with a sample picture of each.
+- Updating from 2026.12.3: Import the new file over the old one, or use Update in the Plugin Manager.
 
 ## 2026.12.3
 
