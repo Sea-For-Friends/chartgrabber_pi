@@ -5,6 +5,7 @@
 #include "guard.h"
 #include "look.h"
 #include "messages.h"
+#include "queue_list.h"
 
 #include <wx/dcclient.h>
 #include <wx/display.h>
@@ -28,9 +29,10 @@
 
 namespace {
 
-constexpr int kTimerMs = 500;  // re-placement while shown
-constexpr int kDetailRows = 8; // rows of the Details fold
-constexpr int kTextLines = 3;  // the headline wraps to at most this many lines, the last one ellipsized
+constexpr int kTimerMs = 500;          // re-placement while shown
+constexpr int kDetailRows = 8;         // rows of the Details fold
+constexpr int kDetailRowsWithList = 4; // log rows while the queue list shows
+constexpr int kTextLines = 3; // the headline wraps to at most this many lines, the last one ellipsized
 constexpr int kGripDip = 16, kGripTouchDip = 24;
 
 // The drag handle: 2 x 3 dots in the text colour.
@@ -105,6 +107,16 @@ ProgressStrip::ProgressStrip(wxWindow* canvas, const Look& look, Role role, Conf
                                   wxTE_MULTILINE | wxTE_READONLY);
     detailsText_->SetMinSize(wxSize(-1, kDetailRows * detailsText_->GetCharHeight() + 8));
     detailsText_->Hide();
+    queueList_ = new QueueList(this, look_);
+    queueList_->Hide();
+    queueList_->onRemove = [this](const std::string& id) {
+        if (onRemoveQueued)
+            onRemoveQueued(id);
+    };
+    queueList_->onStopNext = [this] {
+        if (onStopAndStartNext)
+            onStopAndStartNext();
+    };
     row_ = new wxBoxSizer(wxHORIZONTAL);
     const bool draggable = role_ == Role::Job && !frame_; // the chart host: grip, capture
     if (draggable) {
@@ -120,14 +132,25 @@ ProgressStrip::ProgressStrip(wxWindow* canvas, const Look& look, Role role, Conf
     row_->Add(gauge_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
     row_->Add(stop_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
     row_->Add(detailsButton_, 0, wxALIGN_CENTER_VERTICAL);
+    column_->Add(queueList_, 0, wxEXPAND | wxALL, 4);
     column_->Add(detailsText_, 0, wxEXPAND | wxALL, 4);
     column_->Add(row_, 0, wxEXPAND | wxALL, 4);
+    queueLine_ = new wxStaticText(this, wxID_ANY, wxString(), wxDefaultPosition, wxDefaultSize,
+                                  wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE);
+    queueLine_->SetMinSize(
+        wxSize(FromDIP(40), -1)); // the column gives it the width; a long line ends in "..."
+    queueLine_->Hide();
+    queueRow_ = new wxBoxSizer(wxHORIZONTAL);
+    queueIndent_ = queueRow_->Add(0, 1);
+    queueRow_->Add(queueLine_, 1);
+    column_->Add(queueRow_, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
+    column_->Show(queueRow_, false);
     SetSizer(column_);
 
     if (role_ == Role::Job) { // both hosts drag by the body; only the chart host has a grip and a capture
         detailsText_->SetCursor(wxCursor(wxCURSOR_IBEAM));
         for (wxWindow* w : {static_cast<wxWindow*>(this), static_cast<wxWindow*>(text_),
-                            static_cast<wxWindow*>(gauge_), grip_}) {
+                            static_cast<wxWindow*>(queueLine_), static_cast<wxWindow*>(gauge_), grip_}) {
             if (!w)
                 continue;
             w->SetCursor(wxCursor(wxCURSOR_SIZING));
@@ -253,7 +276,8 @@ void ProgressStrip::applyLook() {
         frame_->SetForegroundColour(look_.bodyText());
     }
     const wxColour bg = look_.bodyBackground(), fg = look_.bodyText();
-    for (wxWindow* w : {static_cast<wxWindow*>(this), static_cast<wxWindow*>(text_), grip_}) {
+    for (wxWindow* w : {static_cast<wxWindow*>(this), static_cast<wxWindow*>(text_),
+                        static_cast<wxWindow*>(queueLine_), grip_}) {
         if (!w) // the Hint role has no grip
             continue;
         w->SetBackgroundColour(bg);
@@ -263,6 +287,7 @@ void ProgressStrip::applyLook() {
     // them here, and not through DimeWindow, so a dark system theme gets the same.
     const wxColour controlBg = look_.controlBackground(), controlFg = look_.controlText();
     gauge_->SetBackgroundColour(controlBg);
+    queueList_->setColours(bg, fg);
     std::vector<wxButton*> buttons = {stop_, detailsButton_};
     buttons.insert(buttons.end(), resultButtons_.begin(), resultButtons_.end());
     for (wxButton* b : buttons) {
@@ -323,6 +348,8 @@ void ProgressStrip::relayout() {
     }
     if (grip_)
         grip_->SetMinSize(wxSize(FromDIP(look_.touch() ? kGripTouchDip : kGripDip), -1));
+    queueIndent_->SetInitSize(grip_ ? grip_->GetMinSize().x + 6 : 0,
+                              1); // the line starts where the headline does
     place();
 }
 
@@ -405,14 +432,20 @@ void ProgressStrip::place() {
         int d = wxDisplay::GetFromPoint(moved_ ? mid : canvas_->ClientToScreen(wxPoint(0, 0)));
         work = wxDisplay(d == wxNOT_FOUND ? 0u : static_cast<unsigned>(d)).GetClientArea();
     }
-    const int fullDetails = kDetailRows * detailsText_->GetCharHeight() + 8;
+    const bool list = listShown();
+    const int fullDetails = (list ? kDetailRowsWithList : kDetailRows) * detailsText_->GetCharHeight() + 8;
     detailsText_->SetMinSize(wxSize(-1, fullDetails));
+    queueList_->setRowsShown(QueueList::kRowsShown);
     wxSize best = column_->GetMinSize() + border;
     if (!work.IsEmpty() && detailsText_->IsShown() && best.y > work.height - 2 * margin) {
-        // too low for the Details fold: it gets shorter (two rows at least) and scrolls
+        // too low for the Details fold: the log gets shorter (two rows at least) and scrolls; only when that
+        // is not enough does the list drop to two rows
+        int over = best.y - (work.height - 2 * margin);
         const int floorH = 2 * detailsText_->GetCharHeight() + 8;
-        const int h = std::max(fullDetails - (best.y - (work.height - 2 * margin)), floorH);
+        const int h = std::max(fullDetails - over, floorH);
         detailsText_->SetMinSize(wxSize(-1, h));
+        if (list && over > fullDetails - h)
+            queueList_->setRowsShown(QueueList::kRowsShownLow);
         best = column_->GetMinSize() + border;
     }
     const int width = cg::stripWidth(best.x, cs.x, minStripWidth(), margin);
@@ -610,7 +643,30 @@ void ProgressStrip::endDrag(bool drop) {
 void ProgressStrip::openDetails(bool open) {
     detailsOpen_ = open;
     detailsText_->Show(open);
+    if (open)
+        queueList_->setRows(queue_); // built when the fold opens and on every change while it is open
+    queueList_->Show(listShown());
     relayout();
+}
+
+void ProgressStrip::setQueue(std::vector<QueueRow> rows) {
+    queue_ = std::move(rows);
+    const bool waiting = queue_.size() > 1; // the running row, then the waiting ones
+    wxString line;
+    if (waiting) {
+        std::optional<std::int64_t> total = 0;
+        for (size_t i = 1; i < queue_.size(); ++i)
+            total = total && queue_[i].bytes ? std::optional(*total + *queue_[i].bytes) : std::nullopt;
+        line = queueNextText(queue_[1].name, static_cast<int>(queue_.size()) - 2, total);
+    }
+    queueLine_->SetLabelText(line);
+    queueLine_->SetToolTip(line);
+    column_->Show(queueRow_, waiting);
+    if (detailsOpen_)
+        queueList_->setRows(queue_);
+    queueList_->Show(listShown());
+    if (IsShown())
+        relayout();
 }
 
 void ProgressStrip::showProgress(const wxString& line, int permille, const wxString& stopLabel) {

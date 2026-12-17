@@ -10,6 +10,7 @@
 #include "job_files.h"
 #include "job_progress.h"
 #include "progress_strip.h"
+#include "queue_row.h"
 #include "rescan_throttle.h"
 #include "settings.h"
 
@@ -80,14 +81,7 @@ public:
     // next waiting chart starts when the child has exited. Ignored when idle.
     void stopAndStartNext();
     // The running row and the waiting rows for the strip's queue line and list.
-    struct QueueRow {
-        std::string id;                    // record id
-        wxString name;                     // chart name; "<name> + weather" with a follow-up
-        wxString source;                   // source name
-        std::optional<std::int64_t> bytes; // bytes to download of the press estimate; nullopt = unknown
-        bool running = false;              // first row only
-        bool removable = true;             // false for a running "Update all weather charts"
-    };
+    using QueueRow = ::QueueRow;
     std::vector<QueueRow>
     queueRows() const; // empty when nothing waits; else the running row, then the waiting
     bool
