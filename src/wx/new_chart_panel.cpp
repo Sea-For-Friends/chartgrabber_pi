@@ -1877,15 +1877,27 @@ void NewChartPanel::beginDownload(bool overwrite) {
     saved.corridorNm = corridorNm_;
     saved.threads = threads_->GetValue();
     config_.saveSettings(saved);
-    jobs_.start(record, cg::RunKind::Download, overwrite);
-    if (weather &&
-        jobs_.busy()) { // not busy: the first start failed at once, the weather chart stays Interrupted
+    cg::QueueEntry entry;
+    entry.record = record;
+    entry.overwrite = overwrite;
+    entry.newChart = true;
+    entry.estimate = totals_;
+    for (const cg::ChartRecord& old : replaced)
+        entry.replaces.push_back(old.id);
+    if (weather) {
         followUp.state = cg::ChartState::Running;
-        jobs_.queueAfter(followUp);
+        entry.followUp = followUp;
     }
-    if (jobs_.busy()) {
-        for (const cg::ChartRecord& old : replaced)
-            config_.deleteChartDir(old.id);
+    if (jobs_.busy()) { // it waits: on disk it is Interrupted until it starts
+        record.state = cg::ChartState::Interrupted;
+        config_.saveChart(record);
+    }
+    if (jobs_.submit(std::move(entry)) == JobController::Submit::Refused) {
+        // the page checks queueRefusal() first: this is the guard
+        config_.deleteChartDir(record.id);
+        if (weather)
+            config_.deleteChartDir(followUp.id);
+        return;
     }
     if (onStarted)
         onStarted();

@@ -4,6 +4,7 @@
 // and OpenCPN, so it is proven by the window tests (tests/job_controller_test.cpp).
 #pragma once
 
+#include "chart_queue.h"
 #include "cli_runner.h"
 #include "folder_id.h"
 #include "job_files.h"
@@ -63,10 +64,35 @@ public:
     static cg::RunKind resumeKind(const cg::ChartRecord& r);
     // The live row of My charts; nullopt when not busy. Polled once a second by MyChartsPanel.
     std::optional<cg::LiveProgress> live() const;
-    // when the running job ends (not by Stop, budget stop, force stop or closing) `next`
-    // starts as a Download with overwrite and the two results show as one. Ignored when not busy; a second
-    // call replaces it.
-    void queueAfter(cg::ChartRecord next);
+    enum class Submit { Started, Queued, Refused, Closing };
+    // Idle: starts the entry now (its follow-up is kept as the weather chart that runs next; entry.replaces
+    // are deleted once the job runs). Busy (also while "Update all weather charts" runs): appends it to the
+    // waiting charts; it starts by itself when the job before it (and its follow-up) has ended. Started also
+    // when the start failed at once (the result shows it, as start() does). Refused: queueRefusal() is not
+    // None, nothing changed. Closing: during ~JobController, nothing done.
+    Submit submit(cg::QueueEntry entry);
+    // What submit would answer now, without changing anything; None when idle.
+    cg::QueueRefusal queueRefusal(const cg::QueueEntry& candidate) const;
+    // Removes a WAITING entry by its record id; false when none waits with that id. A new chart's record and
+    // job directory (also its follow-up's) are deleted; any other entry's record stays as it is on disk.
+    bool removeQueued(const std::string& id);
+    // Like stop() but the waiting charts stay: the chart ends Interrupted, its follow-up is dropped and the
+    // next waiting chart starts when the child has exited. Ignored when idle.
+    void stopAndStartNext();
+    // The running row and the waiting rows for the strip's queue line and list.
+    struct QueueRow {
+        std::string id;                    // record id
+        wxString name;                     // chart name; "<name> + weather" with a follow-up
+        wxString source;                   // source name
+        std::optional<std::int64_t> bytes; // bytes to download of the press estimate; nullopt = unknown
+        bool running = false;              // first row only
+        bool removable = true;             // false for a running "Update all weather charts"
+    };
+    std::vector<QueueRow>
+    queueRows() const; // empty when nothing waits; else the running row, then the waiting
+    bool
+    isQueued(const std::string& id) const; // a waiting record or follow-up id, or the running job's follow-up
+    std::function<void()> onQueueChanged;  // after every change of queueRows(); cleared in ~JobController
     // Plugin start: removes the stale files of Windows updates; one rescan 120 s later when something was
     // removed.
     void cleanupStaleAtStart();
@@ -116,14 +142,26 @@ private:
               const Buttons& buttons = {}); // true = the batch took over (next chart started or result shown)
     void finishBatch(const wxString& reason, const Buttons& buttons);
     void rescanChartList(const std::vector<std::string>& files);
-    void startFailed(const std::string& why, const wxString& headline = wxString());
+    void startFailed(const std::string& why, const wxString& headline = wxString(), bool keepQueue = false);
     void saveRecord();
     void addMessage(std::string line); // one Details line (the last 200 are kept)
     void addPictureLine(const std::string& guid,
                         std::string line); // addMessage, or replace this GUID's earlier picture line
     void stampDone();                      // record_.done before a save
     void setPhase(Phase p);
-    void showResult(const wxString& headline, Buttons buttons);
+    // How an ended chart counts in the summary of a queue run.
+    enum class EndKind { Added, Failed, Skipped, Batch };
+    // True: the result is shown. False: waiting charts follow, the next one has been started instead.
+    bool showResult(const wxString& headline, Buttons buttons, EndKind end = EndKind::Failed);
+    void startEntry(cg::QueueEntry entry, bool fromQueue);
+    void noteEnded(const wxString& headline, EndKind end);
+    void dropQueue();
+    void notifyQueue();
+    void stopNow();
+    void clearRun();
+    wxString runHeader() const;
+    wxString detailsBody() const;
+    std::vector<cg::ChartRecord> activeRecords() const; // the running record and its follow-up
     Buttons buttonsFor(cg::Outcome o);
     wxString sourceLabel(const std::string& guid) const;
     wxString chartNameOf(const std::string& guid) const;
@@ -197,6 +235,31 @@ private:
     std::vector<std::string> batchFiles_, batchIds_;
     int nUpdated_ = 0, nUnchanged_ = 0, nFailed_ = 0, nBusy_ = 0, nNotStarted_ = 0;
     std::vector<wxString> failedNames_;
+
+    // The waiting charts and the run they belong to (a queue run: from the first queued chart until a result
+    // is shown). Nothing here is kept across a restart.
+    cg::ChartQueue queue_;
+    std::optional<cg::EstimateTotals> estimate_; // of the running entry; nullopt = unknown
+    bool queuedStart_ = false;                   // the running job came from the queue: its folder is checked
+    bool stopNext_ = false;                      // the running chart ends by "stop and start next"
+    bool firstSuccessJob_ = false;               // the job that ended showed the first-success lines
+    std::vector<wxString> runLines_;             // the Details line of every ended chart of the run
+    std::vector<wxString> runAddedNames_, runFailedNames_;
+    std::vector<cg::BBox> runBoxes_; // the boxes of the added charts
+    int runTotal_ = 0;               // charts that count in the summary
+    bool runMissing_ = false;        // an added chart has missing tiles
+    bool runDropped_ = false;        // the queue was dropped: the ending chart's own result shows
+    std::int64_t queueBytes_ = 0;    // downloaded bytes of the charts that ended in this run
+    wxString runSuccess_;            // the first-success lines of a chart that ended in this run
+    // The base chart of a weather follow-up that runs now: both count as one chart.
+    struct EndedBase {
+        std::string name;
+        bool added = false, missing = false;
+        cg::BBox box;
+        std::int64_t bytes = 0; // downloaded by the base
+        bool counted = false;   // the bytes are in queueBytes_
+    };
+    std::optional<EndedBase> base_;
 };
 
 // Show on chart, shared by the strip and My charts: JumpToPosition to the centre of the box with
