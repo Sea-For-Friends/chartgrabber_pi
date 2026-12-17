@@ -17,6 +17,10 @@ The download itself is done by a separate program, the [Chart Grabber CLI](https
 SAS.Planet ([sasgis/sas.planet.src](https://github.com/sasgis/sas.planet.src)) to C++ and Qt. It is not an official
 SAS.Planet project. Thanks to the SAS.Planet authors.
 
+While one chart downloads, you can add more charts to a download queue. They start one after another.
+
+To see every bundled chart source on a world chart, open the [online chart source navigator](https://sea-for-friends.github.io/chartgrabber_pi/).
+
 User guide: [docs/user-guide.md](docs/user-guide.md).
 
 **Not for navigation.** The charts are copies of online sources. Always carry official charts.
