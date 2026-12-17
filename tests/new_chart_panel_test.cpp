@@ -4576,6 +4576,39 @@ TEST_F(PanelWeatherTest, P0348TheWeatherChartOfThePageCountsForANameInTheQueue) 
     EXPECT_TRUE(shows("A chart with this name is in the queue. Choose another name.")) << shownTexts();
 }
 
+// Ticking Weather shows a name clash of the weather chart at once; unticking clears it.
+TEST_F(PanelWeatherTest, P0356TickingWeatherChecksTheQueueNamesAtOnceAndUntickingClearsTheRefusal) {
+    useFixture();
+    store_->setDisclaimerShown();
+    sources_->holdRun(true);
+    sources_->estimateOut(estimate1950());
+    ready();
+    typeInto(nameField(), "First");
+    Answerer answers({});
+    download();
+    ASSERT_TRUE(jobs_->busy());
+    cg::QueueEntry e;
+    e.record.id = "w1";
+    e.record.name = "Second - Weather";
+    e.record.sourceGuid = kGoogle;
+    e.record.bbox = {10.0, 40.0, 11.0, 41.0};
+    e.record.zooms = {5, 6};
+    e.record.files = {"/nowhere/w1.mbtiles"};
+    e.record.state = cg::ChartState::Running;
+    ASSERT_EQ(jobs_->submit(e), JobController::Submit::Queued);
+    typeInto(nameField(), "Second");
+    tick(band(2));
+    waitEstimate();
+    EXPECT_EQ(status(), "") << "without weather the name is free";
+    const char* const clash = "A chart with this name is in the queue. Choose another name.";
+    tickWeather(0);
+    EXPECT_TRUE(shows(clash)) << shownTexts();
+    EXPECT_FALSE(labelled<wxButton>("Add to queue")->IsEnabled());
+    tick(weather()); // unticks
+    EXPECT_FALSE(shows(clash)) << shownTexts();
+    EXPECT_TRUE(labelled<wxButton>("Add to queue")->IsEnabled());
+}
+
 // Weather on top follows the weather rows of favourite-sources.conf (a GUID without a record is
 // skipped), then the CLI order; with no file it is the CLI order alone and the seamarks checkbox is disabled.
 TEST_F(PanelWeatherTest, TheWeatherChoiceFollowsTheFilesWeatherRowsThenTheCliOrder) {
