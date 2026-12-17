@@ -2439,9 +2439,11 @@ TEST_F(BarsTest, P0348AChartTheQueueRefusesKeepsItsButtonOffWithTheReasonAsToolT
     EXPECT_EQ(u(r[1].widgets[0]->GetToolTipText()),
               "A chart with this name is in the queue. Choose another name.");
     EXPECT_TRUE(r[2].enabled[0]);
-    for (int i = 0; i < 20; ++i)
-        ASSERT_EQ(jobs_->submit(waitingEntry("w" + std::to_string(i), 10.0 + 2 * i)),
-                  JobController::Submit::Queued);
+    for (int i = 0; i < 20; ++i) {
+        std::string name = "w";
+        name += std::to_string(i);
+        ASSERT_EQ(jobs_->submit(waitingEntry(name, 10.0 + 2 * i)), JobController::Submit::Queued);
+    }
     r = rows();
     ASSERT_EQ(r.size(), 3u);
     EXPECT_FALSE(r[2].enabled[0]);
