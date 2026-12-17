@@ -1214,7 +1214,11 @@ const char* const kStall = "error: no progress for 300 s: tile server silent\n";
 
 // Proof 4: Stalled in normal mode -> three automatic retries with a 60 s countdown each, the same argv,
 // the busy flag never drops between them; the fourth stall ends the job.
+// Every wait is for a condition, with no time budget that a slow host (an emulated CPU, a loaded machine) can
+// miss: a run of the stand-in script costs about a second there. A job that ends too early (no retry) is
+// seen at once, not after a timeout. The guard only keeps a hung test from blocking the suite for ever.
 TEST_F(JobTest, StallRetriesThreeTimesWithTheSameArgumentsThenPauses) {
+    constexpr int kHangGuardMs = 300000;
     auto r = makeRecord("20261015-108000");
     for (int n = 1; n <= 4; ++n)
         scenario(r.id, n, "", kStall, 4);
@@ -1223,7 +1227,9 @@ TEST_F(JobTest, StallRetriesThreeTimesWithTheSameArgumentsThenPauses) {
     for (int attempt = 1; attempt <= 3; ++attempt) {
         SCOPED_TRACE(attempt);
         const std::string att = std::to_string(attempt);
-        ASSERT_TRUE(waitText("No connection. Retry in 60 s (" + att + " of 3)")) << stripText();
+        const std::string countdown = "No connection. Retry in 60 s (" + att + " of 3)";
+        ASSERT_TRUE(runUntil([&] { return stripText() == countdown || !jc().busy(); }, kHangGuardMs));
+        ASSERT_EQ(stripText(), countdown) << "the job ended instead of waiting to retry";
         EXPECT_EQ(runs(r.id), attempt);
         EXPECT_EQ(buttons(), std::vector<std::string>{"Stop"});
         EXPECT_TRUE(jc().busy());
@@ -1232,9 +1238,9 @@ TEST_F(JobTest, StallRetriesThreeTimesWithTheSameArgumentsThenPauses) {
         tick(58);
         EXPECT_EQ(stripText(), "No connection. Retry in 1 s (" + att + " of 3)");
         tick(1); // countdown over: the child runs again
-        ASSERT_TRUE(runUntil([&] { return runs(r.id) == attempt + 1; }));
+        ASSERT_TRUE(runUntil([&] { return runs(r.id) == attempt + 1; }, kHangGuardMs));
     }
-    ASSERT_TRUE(waitIdle());
+    ASSERT_TRUE(waitIdle(kHangGuardMs));
     EXPECT_EQ(runs(r.id), 4);
     EXPECT_EQ(argsOf(r.id, 2), argsOf(r.id, 1));
     EXPECT_EQ(argsOf(r.id, 4), argsOf(r.id, 1));
