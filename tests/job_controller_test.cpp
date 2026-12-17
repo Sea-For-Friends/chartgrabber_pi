@@ -5500,6 +5500,26 @@ TEST_F(QueueTest, P0345AChartPressedWhileOneRunsStartsAfterItAndItsFollowUpAndOn
     EXPECT_DOUBLE_EQ(ocpn_fake::jump.lon, 2.8125); // west -0.5 (the last chart), east 6.125 (the first)
 }
 
+// A chart pressed while the weather follow-up of a failed chart runs: the base decides, so the chart counts
+// as failed with its own headline, whatever the weather chart did; the later chart is added.
+TEST_F(QueueTest, P0345AChartPressedDuringTheFollowUpOfAFailedBaseCountsTheBaseAsFailed) {
+    const auto a = qchart(1), w = qchart(2), b = qchart(3);
+    scenario(a.id, 1, "", "error: the area holds no tile at the chosen zooms\n", 3);
+    doneRun(w);
+    hook(w);
+    doneRun(b);
+    ASSERT_EQ(press(a, w), JobController::Submit::Started);
+    ASSERT_TRUE(waitStarted(w)); // the weather chart runs for 0.3 s
+    ASSERT_EQ(press(b), JobController::Submit::Queued);
+    ASSERT_TRUE(waitIdle());
+    EXPECT_EQ(stripText(), "1 of 2 charts added. Failed: " + a.name + ". See Details.");
+    EXPECT_EQ(detailsText().rfind(a.name + ": failed - The area has no tiles at the chosen detail.\n" +
+                                      b.name + ": chart added.\n",
+                                  0),
+              0u)
+        << detailsText();
+}
+
 // A chart pressed while "Update all weather charts" runs starts after the batch; the batch's counts line is
 // the first line of the run in Details and the batch is not counted as a chart.
 TEST_F(QueueTest, P0345AChartPressedDuringUpdateAllWeatherChartsStartsAfterTheBatch) {
@@ -5984,6 +6004,8 @@ TEST_F(QueueTest, P0345AChartPressedAfterTheStopPressStillStarts) {
     EXPECT_EQ(chart(a.id).state, cg::ChartState::Interrupted);
     EXPECT_EQ(chart(b.id).state, cg::ChartState::Interrupted);
     EXPECT_EQ(chart(c.id).state, cg::ChartState::Complete);
+    // the stopped chart is skipped: not counted as failed, so the run has one chart and no summary
+    EXPECT_EQ(stripText().find("of 2 charts"), std::string::npos) << stripText();
 }
 
 // "Stop and start next": the running chart ends Interrupted, its follow-up is dropped, the waiting charts

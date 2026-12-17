@@ -754,13 +754,18 @@ void JobController::noteEnded(const wxString& headline, EndKind end) {
     bool added = end == EndKind::Added;
     bool missing = added && record_.missing > 0;
     cg::BBox box = record_.bbox;
-    if (base_) {
+    wxString shownFirst = first;
+    if (base_) { // the base decides: a chart whose base failed is failed, whatever the weather chart did
         name = base_->name;
-        if (base_->added) {
-            added = true;
+        missing = base_->missing || (added && record_.missing > 0);
+        added = base_->added;
+        if (added) {
             box = base_->box;
+        } else {
+            shownFirst = keptHeadline_.BeforeFirst('\n');
+            if (end != EndKind::Skipped)
+                end = EndKind::Failed;
         }
-        missing = missing || base_->missing;
         base_.reset();
     }
     const wxString shown = cg::fromUtf8(name);
@@ -772,7 +777,7 @@ void JobController::noteEnded(const wxString& headline, EndKind end) {
         runMissing_ = runMissing_ || missing;
         return;
     }
-    runLines_.push_back(queueFailedLine(shown, first));
+    runLines_.push_back(queueFailedLine(shown, shownFirst));
     if (end == EndKind::Failed) {
         ++runTotal_;
         runFailedNames_.push_back(shown);
@@ -828,6 +833,10 @@ JobController::Submit JobController::submit(cg::QueueEntry entry) {
         } else if (busy()) {
             const bool saved = entry.newChart;
             queue_.push(std::move(entry), activeRecords());
+            if (base_ && !base_->counted) { // a run forms around the base of the running follow-up
+                queueBytes_ += base_->bytes;
+                base_->counted = true;
+            }
             result = Submit::Queued;
             if (saved && onChartsChanged)
                 onChartsChanged(); // the page saved the new chart: its row appears
@@ -876,7 +885,8 @@ void JobController::stopAndStartNext() {
     cg::guarded("job stop next", [&] {
         if (closing_)
             return;
-        stopNext_ = phase_ == Phase::Checking || phase_ == Phase::Running || phase_ == Phase::RetryWait;
+        if (phase_ == Phase::Checking || phase_ == Phase::Running || phase_ == Phase::RetryWait)
+            stopNext_ = true; // while Stopping the flag of the first press stays
         stopNow();
     });
 }
@@ -1454,19 +1464,24 @@ void JobController::finishJob(cg::Outcome outcome) {
         keptHeadline_ = headline;
         keptDetails_ = detailsText();
         keptFirstSuccess_ = firstSuccess;
-        if (!queue_.empty() || !runLines_.empty()) {
+        // the base keeps its bytes: they join the run when a chart is pressed during the follow-up
+        const bool inRun = !queue_.empty() || !runLines_.empty();
+        if (inRun)
             queueBytes_ += finishedBytes_;
-            base_ = EndedBase{record_.name, outcome == cg::Outcome::Done,
-                              outcome == cg::Outcome::Done && record_.missing > 0, record_.bbox};
-        }
+        base_ = EndedBase{record_.name,
+                          outcome == cg::Outcome::Done,
+                          outcome == cg::Outcome::Done && record_.missing > 0,
+                          record_.bbox,
+                          finishedBytes_,
+                          inRun};
         cg::ChartRecord next = std::move(*next_);
         next_.reset();
         start(std::move(next), cg::RunKind::Download, true);
         return;
     }
-    const EndKind end = outcome == cg::Outcome::Done ? EndKind::Added
-                        : locked || stopNext_        ? EndKind::Skipped
-                                                     : EndKind::Failed;
+    const EndKind end = outcome == cg::Outcome::Done                               ? EndKind::Added
+                        : locked || stopNext_ || (userStopped_ && !queue_.empty()) ? EndKind::Skipped
+                                                                                   : EndKind::Failed;
     if (showResult(headline, buttonsFor(outcome), end) && firstSuccess)
         strip().openDetails(true);
 }

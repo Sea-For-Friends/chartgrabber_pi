@@ -256,6 +256,8 @@ private:
         std::string name;
         bool added = false, missing = false;
         cg::BBox box;
+        std::int64_t bytes = 0; // downloaded by the base
+        bool counted = false;   // the bytes are in queueBytes_
     };
     std::optional<EndedBase> base_;
 };
