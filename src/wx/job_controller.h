@@ -84,6 +84,8 @@ public:
     using QueueRow = ::QueueRow;
     std::vector<QueueRow>
     queueRows() const; // empty when nothing waits; else the running row, then the waiting
+    // The sum of the waiting charts' estimates (unknown ones count 0); zero when nothing waits.
+    cg::EstimateTotals queuedEstimates() const;
     bool
     isQueued(const std::string& id) const; // a waiting record or follow-up id, or the running job's follow-up
     std::function<void()> onQueueChanged;  // after every change of queueRows(); cleared in ~JobController

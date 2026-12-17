@@ -31,7 +31,8 @@ public:
     void present();                                                    // toolbar on an existing dialog
     void drawArea();
     void showMyCharts();
-    void chartsChanged();        // JobController::onChartsChanged relay
+    void chartsChanged(); // JobController::onChartsChanged relay
+    void queueChanged();  // JobController::onQueueChanged relay: the page checks and the rows run again
     void busyChanged(bool busy); // JobController::onBusyChanged relay
     void fitScreen(int decoration,
                    const wxRect& work); // px; caps the New chart body, then moves the frame inside work

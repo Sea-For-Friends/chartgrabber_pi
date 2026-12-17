@@ -208,6 +208,7 @@ protected:
         if (jobs_) {
             jobs_->onBusyChanged = nullptr;
             jobs_->onChartsChanged = nullptr;
+            jobs_->onQueueChanged = nullptr;
         }
         delete dialog_;
         dialog_ = nullptr;
@@ -307,6 +308,7 @@ protected:
             dialog_->Show();
         jobs_->onChartsChanged = [this] { dialog_->chartsChanged(); };
         jobs_->onBusyChanged = [this](bool b) { dialog_->busyChanged(b); };
+        jobs_->onQueueChanged = [this] { dialog_->queueChanged(); };
         // The New chart page checks the program's version without waiting; until that answer is cached a job
         // start would wait for its own check, and these tests start jobs right after the dialog opens.
         if (!cli_.empty()) {
@@ -417,7 +419,7 @@ TEST_F(ChartsTest, ListsEveryDirectoryNewestFirstWithTextsAndButtonsOfTheTable) 
     EXPECT_EQ(r[0].buttons, (Texts{"Show", "More..."}));
     EXPECT_EQ(r[1].texts, (Texts{kCyr, "z8-14", "12 MB", "2026-09-30", "Complete"}));
     EXPECT_EQ(r[1].buttons, (Texts{"Show", "More..."}));
-    EXPECT_EQ(r[2].texts, (Texts{"Half", "z10", "0.0 MB", "2026-10-14", "Stopped"}));
+    EXPECT_EQ(r[2].texts, (Texts{"Half", "z10", "0.0 MB", "2026-10-14", "Not started"}));
     EXPECT_EQ(r[2].buttons, (Texts{"Resume", "More..."}));
     EXPECT_EQ(r[3].texts, (Texts{"Failed one", "z8", "1.0 MB", "2026-10-15", "Failed"}));
     EXPECT_EQ(r[3].buttons, (Texts{"More..."}));
@@ -665,7 +667,7 @@ TEST_F(ChartsTest, UpdateChoiceStartsTheJobWithTheDateCancelAndBudgetNoStartNoth
 // come back when the job ends.
 TEST_F(ChartsTest, WhileAJobRunsOnlyShowIsEnabledAndTheRowsFollowTheEnd) {
     save("20261014-080000", "Done", cg::ChartState::Complete);
-    save("20261013-080000", "Half", cg::ChartState::Interrupted);
+    save("20261013-080000", "Half", cg::ChartState::Interrupted, {10}); // another area from the runner's
     save("20261012-080000", "bad", cg::ChartState::Complete);
     damage("20261012-080000");
     auto run = save("20261015-080000", "Runner", cg::ChartState::Interrupted);
@@ -679,8 +681,8 @@ TEST_F(ChartsTest, WhileAJobRunsOnlyShowIsEnabledAndTheRowsFollowTheEnd) {
     EXPECT_EQ(r[0].texts.back(), "Working out the size..."); // the live row
     EXPECT_EQ(r[1].buttons, (Texts{"Show", "More..."}));
     EXPECT_EQ(r[1].enabled, (std::vector<bool>{true, true}));
-    EXPECT_EQ(r[2].buttons, (Texts{"Resume", "More..."}));
-    EXPECT_FALSE(r[2].enabled[0]);
+    EXPECT_EQ(r[2].buttons, (Texts{"Add to queue", "More..."}));
+    EXPECT_TRUE(r[2].enabled[0]) << "the only action that stays on: it joins the queue";
     EXPECT_EQ(r[3].buttons, (Texts{"Delete"}));
     EXPECT_FALSE(r[3].enabled[0]);
 
@@ -689,7 +691,6 @@ TEST_F(ChartsTest, WhileAJobRunsOnlyShowIsEnabledAndTheRowsFollowTheEnd) {
         asked = true;
         answer(true);
     };
-    panel()->act(MyChartsPanel::Action::Resume, "20261013-080000");
     panel()->act(MyChartsPanel::Action::TopUp, "20261014-080000");
     panel()->act(MyChartsPanel::Action::BuildFromSaved, "20261014-080000");
     panel()->act(MyChartsPanel::Action::Delete, "20261014-080000");
@@ -707,7 +708,7 @@ TEST_F(ChartsTest, WhileAJobRunsOnlyShowIsEnabledAndTheRowsFollowTheEnd) {
     ASSERT_TRUE(waitIdle(10000));
     r = rows();
     ASSERT_EQ(r.size(), 4u);
-    EXPECT_EQ(r[0].texts.back(), "Stopped");
+    EXPECT_EQ(r[0].texts.back(), "Not started") << "stopped before anything was done";
     EXPECT_EQ(r[0].buttons, (Texts{"Resume", "More..."}));
     EXPECT_TRUE(r[2].enabled[0]);
     EXPECT_TRUE(r[3].enabled[0]);
@@ -1509,7 +1510,7 @@ TEST_F(BarsTest, FrozenRowsShowAGreyBarAndTheirWords) {
     EXPECT_EQ(gaugeOf(p[0]), nullptr); // no wxGauge: a disabled one draws an empty track on GTK
     EXPECT_FALSE(barOf(p[0])->AcceptsFocus());
     EXPECT_NEAR(fillEnd(pixels(barOf(p[0]))), 180 * 630 / 1000.0, 1.0);
-    EXPECT_EQ(r[1].texts.back(), "Stopped");
+    EXPECT_EQ(r[1].texts.back(), "Not started");
     EXPECT_EQ(gaugeOf(p[1]), nullptr);
     EXPECT_EQ(barOf(p[1]), nullptr);
     EXPECT_EQ(r[2].texts, (Texts{"Failed28", "z8-9", "0.0 MB", "2026-10-15", "Failed at 28 %"}));
@@ -1690,7 +1691,8 @@ TEST_F(BarsTest, TheTopLineFollowsBusy) {
     makeDialog();
     ASSERT_NE(topLine(), nullptr);
     EXPECT_EQ(u(topLine()->GetLabel()),
-              "Chart Grabber downloads one chart at a time. The other actions return when it ends.");
+              "Chart Grabber downloads one chart at a time; others wait in the queue. These actions return "
+              "when the downloads end.");
     EXPECT_FALSE(topLine()->IsShown());
     startRunning("20261016-090000", 0, progressLine(10));
     EXPECT_TRUE(topLine()->IsShown());
@@ -1922,7 +1924,7 @@ TEST_F(ChartsTest, P0297AJobEventInsideTheMoreMenuNeverDeletesTheMenusButton) {
     auto done = save("20261015-080000", "Done", cg::ChartState::Complete);
     done.files = {file.string()};
     store_->saveChart(done);
-    save("20261014-080000", "Other", cg::ChartState::Interrupted);
+    save("20261014-080000", "Other", cg::ChartState::Interrupted, {12});
     scenario(done.id, 1, "", 0, "wait");
     makeDialog();
     ASSERT_EQ(rows().size(), 2u);
@@ -1955,8 +1957,8 @@ TEST_F(ChartsTest, P0297AJobEventInsideTheMoreMenuNeverDeletesTheMenusButton) {
     const std::vector<Row> r = rows();
     ASSERT_EQ(r.size(), 2u);
     EXPECT_EQ(r[0].texts.back(), "Working out the size...") << "the live row of the Top up";
-    EXPECT_EQ(r[1].buttons, (Texts{"Resume", "More..."}));
-    EXPECT_FALSE(r[1].enabled[0]);
+    EXPECT_EQ(r[1].buttons, (Texts{"Add to queue", "More..."}));
+    EXPECT_TRUE(r[1].enabled[0]);
     jobs_->stop();
     ASSERT_TRUE(waitIdle(10000));
 }
@@ -1966,7 +1968,7 @@ TEST_F(ChartsTest, P0297AJobEventInsideTheMoreMenuNeverDeletesTheMenusButton) {
 // the loop, and the other rows' buttons come back disabled.
 TEST_F(ChartsTest, P0297AResumeClickLeavesItsButtonAliveUntilTheHandlerReturned) {
     auto half = save("20261014-080000", "Half", cg::ChartState::Interrupted);
-    save("20261016-080000", "Other", cg::ChartState::Interrupted);
+    save("20261016-080000", "Other", cg::ChartState::Interrupted, {12});
     scenario(half.id, 1, "", 0, "wait");
     makeDialog();
     std::vector<Row> r = rows();
@@ -1999,8 +2001,8 @@ TEST_F(ChartsTest, P0297AResumeClickLeavesItsButtonAliveUntilTheHandlerReturned)
     EXPECT_EQ(otherRef.get(), nullptr);
     r = rows();
     ASSERT_EQ(r.size(), 2u);
-    EXPECT_EQ(r[0].buttons, (Texts{"Resume", "More..."})) << "the other chart";
-    EXPECT_FALSE(r[0].enabled[0]);
+    EXPECT_EQ(r[0].buttons, (Texts{"Add to queue", "More..."})) << "the other chart";
+    EXPECT_TRUE(r[0].enabled[0]);
     EXPECT_EQ(r[1].texts.back(), "Working out the size...") << "the live row of the resumed chart";
     EXPECT_EQ(r[1].buttons, (Texts{"Stop", "More..."}));
     jobs_->stop();
@@ -2050,11 +2052,11 @@ TEST_F(ChartsTest, P0297AHiddenDialogRebuildsNothingUntilItIsShown) {
     dialog_->busyChanged(true);
     EXPECT_EQ(counter.n, 0);
     EXPECT_NE(row.get(), nullptr);
-    EXPECT_FALSE(download->IsShown()) << "setBusy still reaches the New chart page";
+    EXPECT_EQ(u(download->GetLabel()), "Add to queue") << "setBusy still reaches the New chart page";
     EXPECT_EQ(pageButton(), "My charts (1)");
     dialog_->busyChanged(false);
     EXPECT_EQ(counter.n, 0);
-    EXPECT_TRUE(download->IsShown());
+    EXPECT_EQ(u(download->GetLabel()), "Download");
 
     dialog_->showMyCharts(); // the page switch and the call both rebuild; what matters is that it happens
     EXPECT_GE(counter.n, 1);
@@ -2367,6 +2369,167 @@ TEST_F(ChartsTest, P0310DeleteAsksAboutMissingFilesOnlyWhenEveryRecordedFileIsGo
     EXPECT_TRUE(fs::exists(a));
     EXPECT_TRUE(fs::exists(moved)) << "a copy moved elsewhere is never touched";
     EXPECT_EQ(rows().size(), 2u);
+}
+
+// ---- the download queue on the rows ----
+
+cg::QueueEntry waitingEntry(const std::string& id, double west) {
+    cg::QueueEntry e;
+    e.record.id = id;
+    e.record.name = "Queued " + id;
+    e.record.sourceGuid = kBase;
+    e.record.bbox = {west, 40.0, west + 1.0, 41.0};
+    e.record.zooms = {5, 6};
+    e.record.files = {"/nowhere/" + id + ".mbtiles"};
+    return e;
+}
+
+TEST_F(BarsTest, P0348AnInterruptedRowAddsToTheQueueWhileAJobRunsAndReadsWaitingInQueueUntilItEnds) {
+    auto part = save("20261016-050000", "Part", cg::ChartState::Interrupted, {10});
+    part.done = 630;
+    store_->saveChart(part);
+    save("20261016-040000", "Fresh", cg::ChartState::Interrupted, {11});
+    makeDialog();
+    dialog_->showMyCharts();
+    startRunning("20261016-090000", 0, progressLine(10));
+    std::vector<Row> r = rows();
+    ASSERT_EQ(r.size(), 3u);
+    EXPECT_EQ(r[1].texts.back(), "Stopped at 63 %");
+    EXPECT_EQ(r[1].buttons, (Texts{"Add to queue", "More..."}));
+    EXPECT_TRUE(r[1].enabled[0]);
+    EXPECT_TRUE(r[1].widgets[0]->GetToolTipText().empty());
+    EXPECT_EQ(r[2].texts.back(), "Not started");
+    EXPECT_EQ(r[2].buttons, (Texts{"Add to queue", "More..."}));
+    EXPECT_TRUE(r[2].enabled[0]);
+    EXPECT_NE(barOf(rowPanels()[1]), nullptr) << "a stopped chart has its grey bar";
+
+    click(r[1].widgets[0]);
+    EXPECT_TRUE(jobs_->isQueued(part.id));
+    EXPECT_EQ(runs(part.id), 0) << "it waits: nothing is started";
+    ASSERT_TRUE(runUntil([&] { return rows()[1].texts.back() == "Waiting in queue"; }));
+    r = rows();
+    ASSERT_EQ(r.size(), 3u);
+    EXPECT_EQ(r[1].buttons, (Texts{"Add to queue", "More..."}));
+    EXPECT_FALSE(r[1].enabled[0]) << "it waits already";
+    EXPECT_EQ(barOf(rowPanels()[1]), nullptr) << "the bar is empty";
+    EXPECT_EQ(gaugeOf(rowPanels()[1]), nullptr);
+    EXPECT_EQ(r[2].texts.back(), "Not started");
+    EXPECT_TRUE(r[2].enabled[0]);
+    panel()->act(MyChartsPanel::Action::Resume, part.id); // a second press queues nothing more
+    EXPECT_EQ(jobs_->queueRows().size(), 2u);
+
+    jobs_->stop(); // Stop ends the queue
+    ASSERT_TRUE(waitIdle(10000));
+    EXPECT_FALSE(jobs_->isQueued(part.id));
+    r = rows();
+    ASSERT_EQ(r.size(), 3u);
+    EXPECT_EQ(r[1].texts.back(), "Stopped at 63 %");
+    EXPECT_EQ(r[1].buttons, (Texts{"Resume", "More..."}));
+}
+
+TEST_F(BarsTest, P0348AChartTheQueueRefusesKeepsItsButtonOffWithTheReasonAsToolTip) {
+    save("20261016-050000", "Runner", cg::ChartState::Interrupted, {12}); // the name of the running chart
+    save("20261016-040000", "Other", cg::ChartState::Interrupted, {13});
+    makeDialog();
+    dialog_->showMyCharts();
+    startRunning("20261016-090000", 0, progressLine(10));
+    std::vector<Row> r = rows();
+    ASSERT_EQ(r.size(), 3u);
+    EXPECT_FALSE(r[1].enabled[0]);
+    EXPECT_EQ(u(r[1].widgets[0]->GetToolTipText()),
+              "A chart with this name is in the queue. Choose another name.");
+    EXPECT_TRUE(r[2].enabled[0]);
+    for (int i = 0; i < 20; ++i)
+        ASSERT_EQ(jobs_->submit(waitingEntry("w" + std::to_string(i), 10.0 + 2 * i)),
+                  JobController::Submit::Queued);
+    r = rows();
+    ASSERT_EQ(r.size(), 3u);
+    EXPECT_FALSE(r[2].enabled[0]);
+    EXPECT_EQ(u(r[2].widgets[0]->GetToolTipText()),
+              "The queue holds 20 charts. Add this one when one has started.");
+    panel()->act(MyChartsPanel::Action::Resume, "20261016-040000");
+    panel()->act(MyChartsPanel::Action::Resume, "20261016-050000");
+    EXPECT_EQ(jobs_->queueRows().size(), 21u) << "the running chart and the 20 that wait";
+    EXPECT_FALSE(jobs_->isQueued("20261016-040000"));
+    EXPECT_FALSE(jobs_->isQueued("20261016-050000"));
+}
+
+TEST_F(BarsTest, P0348ARemovedNewChartLeavesTheListAndARemovedOldOneIsNotStartedAgain) {
+    save("20261016-050000", "Fresh", cg::ChartState::Interrupted, {10});
+    auto keep = save("20261016-040000", "Keep", cg::ChartState::Interrupted, {11});
+    makeDialog();
+    dialog_->showMyCharts();
+    startRunning("20261016-090000", 0, progressLine(10));
+    cg::QueueEntry fresh = waitingEntry("20261016-050000", 30.0);
+    fresh.newChart = true; // what the New chart page queues
+    ASSERT_EQ(jobs_->submit(std::move(fresh)), JobController::Submit::Queued);
+    panel()->act(MyChartsPanel::Action::Resume, keep.id);
+    std::vector<Row> r = rows();
+    ASSERT_EQ(r.size(), 3u);
+    EXPECT_EQ(r[1].texts.back(), "Waiting in queue");
+    EXPECT_EQ(r[2].texts.back(), "Waiting in queue");
+
+    ASSERT_TRUE(jobs_->removeQueued("20261016-050000"));
+    r = rows();
+    ASSERT_EQ(r.size(), 2u) << "the new chart never existed for the sailor";
+    EXPECT_EQ(r[1].texts.front(), "Keep");
+    EXPECT_FALSE(fs::exists(jobDir("20261016-050000")));
+    ASSERT_TRUE(jobs_->removeQueued(keep.id));
+    r = rows();
+    ASSERT_EQ(r.size(), 2u);
+    EXPECT_EQ(r[1].texts.back(), "Not started");
+    EXPECT_TRUE(r[1].enabled[0]);
+    EXPECT_TRUE(fs::exists(jobDir(keep.id)));
+}
+
+TEST_F(ChartsTest, P0348ADeleteAnsweredAfterTheChartWasQueuedTakesItOutOfTheQueueAndDeletesNothing) {
+    auto half = save("20261013-080000", "Half", cg::ChartState::Interrupted, {10});
+    auto run = save("20261015-080000", "Runner", cg::ChartState::Interrupted);
+    scenario(run.id, 1, "", 0, "wait");
+    makeDialog();
+    std::function<void(bool)> answer;
+    panel()->confirmDelete = [&](const wxString&, std::function<void(bool)> a) { answer = std::move(a); };
+    panel()->act(MyChartsPanel::Action::Delete, half.id);
+    ASSERT_TRUE(answer);
+    jobs_->start(run, cg::RunKind::Download, true); // a job starts and the chart is queued meanwhile
+    ASSERT_TRUE(jobs_->busy());
+    cg::QueueEntry entry;
+    entry.record = half;
+    ASSERT_EQ(jobs_->submit(std::move(entry)), JobController::Submit::Queued);
+    ASSERT_TRUE(jobs_->isQueued(half.id));
+    answer(true);
+    EXPECT_FALSE(jobs_->isQueued(half.id)) << "the waiting chart leaves the queue first";
+    EXPECT_TRUE(fs::exists(jobDir(half.id))) << "a job runs: nothing is deleted";
+    jobs_->stop();
+    ASSERT_TRUE(waitIdle(10000));
+}
+
+TEST_F(ChartsTest, P0348AQueuedResumeKeepsTheKindOfTheChartWhenItsTurnComes) {
+    auto run = save("20261015-080000", "Runner", cg::ChartState::Interrupted);
+    auto updated = save("20261013-080000", "Updated", cg::ChartState::Interrupted, {10});
+    updated.updateBefore = "2026-02-28T07:08:09";
+    store_->saveChart(updated);
+    auto weather = save("20261012-080000", "Weather", cg::ChartState::Interrupted, {11});
+    weather.weather = true; // a weather chart is always downloaded whole
+    weather.updateBefore = "2026-02-28T07:08:09";
+    store_->saveChart(weather);
+    scenario(run.id, 1, "", 0);
+    makeDialog();
+    jobs_->start(run, cg::RunKind::Download, true); // ends when the event loop runs
+    ASSERT_TRUE(jobs_->busy());
+    panel()->act(MyChartsPanel::Action::Resume, updated.id);
+    panel()->act(MyChartsPanel::Action::Resume, weather.id);
+    ASSERT_TRUE(jobs_->isQueued(updated.id));
+    ASSERT_TRUE(jobs_->isQueued(weather.id));
+    ASSERT_TRUE(runUntil([&] { return runs(weather.id) >= 1; }, 15000));
+    ASSERT_TRUE(waitIdle(10000));
+    const auto has = [](const std::vector<std::string>& v, const std::string& a) {
+        return std::ranges::find(v, a) != v.end();
+    };
+    EXPECT_TRUE(has(argsOf(updated.id, 1), "--replace-older-than=2026-02-28T07:08:09"))
+        << "a chart with an update date resumes as an update";
+    EXPECT_FALSE(has(argsOf(weather.id, 1), "--replace-older-than=2026-02-28T07:08:09"))
+        << "a weather chart resumes as a download";
 }
 
 } // namespace

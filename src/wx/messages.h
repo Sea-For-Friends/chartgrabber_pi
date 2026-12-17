@@ -4,6 +4,7 @@
 // unchanged.
 #pragma once
 
+#include "chart_queue.h"
 #include "cli_records.h"
 #include "folder_facts.h"
 #include "geo_math.h"
@@ -58,9 +59,10 @@ wxString updateQuestion(const wxString& name); // the Update dialog's question
 wxString updateChoiceText(int i);              // i = 0..3: today / 1 month / 6 months / 1 year
 wxString preferencesButtonText();
 wxString stripHintText(); // the drag line at the top of the strip's Details until the first drop
-// Ok and OverBudget give an empty text (the budget question is overBudgetQuestion).
+// Ok and OverBudget give an empty text (the budget question is overBudgetQuestion). withQueue: the
+// totals include the waiting charts and a full disk says so.
 wxString preflightText(cg::Preflight p, const cg::PreflightInput& in, const wxString& chartFolder,
-                       const wxString& cacheFolder);
+                       const wxString& cacheFolder, bool withQueue = false);
 // The refusal of a chart folder, empty when the folder is fine. `isDefault`: the default
 // folder, which may be missing. Facts (exists, writable) come from the disk, the sandbox from
 // cg::sandboxProbe().
@@ -108,7 +110,6 @@ enum class UiText {
     DrawHint,
     NoViewport,
     NoRoutes,
-    DownloadRunning,
     LoadingSources,
     NoUsableSource,
     ChooseInMoreSources,
@@ -148,12 +149,18 @@ wxString unreadableStateText();                    // "Unreadable"
 wxString deleteChartQuestion(const wxString& name);
 // The question when no recorded file of the chart exists any more: Delete drops the entry only.
 wxString deleteMissingChartQuestion(const wxString& name);
-// Frozen rows: "Stopped at 63 %" / "Failed at 28 %" when frozenPermille is set, else chartStateText.
+// Frozen rows: "Stopped at 63 %" / "Failed at 28 %" when frozenPermille is set; an Interrupted row with
+// nothing done reads "Not started"; else chartStateText.
 wxString frozenRowText(const cg::ChartRecord& r);
 // The live row's words: "63 %  about 12 min left", "Working out the size...", "Stopping at 63 %", ...
 wxString liveRowText(const cg::LiveProgress& p);
 wxString stoppingButtonText();                  // "Stopping..."
 wxString oneJobAtATimeText();                   // the line above the list while a job runs
+wxString addToQueueText();                      // "Add to queue": Download / Resume while a job runs
+wxString addToQueueTipText();                   // the New chart button's tool tip
+wxString queueRefusalText(cg::QueueRefusal r);  // why a chart cannot join the queue; empty for None
+wxString waitingInQueueText();                  // a My charts row of a waiting chart
+wxString notStartedText();                      // an Interrupted row with nothing done
 wxString myChartsButtonText(std::size_t rows);  // "My charts (3)"
 wxString creditText(const std::string& credit); // "Credit: <credit>" (data, not translated)
 wxString staleFileText();                       // OpenCPN still holds the previous file of this chart

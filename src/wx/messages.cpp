@@ -302,8 +302,15 @@ wxString weatherPictureLine(const wxString& time) {
     return _("Weather picture: ") + time;
 }
 
+namespace {
+wxString queuedDiskText(std::int64_t need, std::int64_t free, const wxString& folder) {
+    return wxString::Format(_("Needs about %s together with the charts in the queue, only %s free on %s"),
+                            formatBytes(need), formatBytes(free), folder);
+}
+} // namespace
+
 wxString preflightText(cg::Preflight p, const cg::PreflightInput& in, const wxString& chartFolder,
-                       const wxString& cacheFolder) {
+                       const wxString& cacheFolder, bool withQueue) {
     const std::int64_t reserve = static_cast<std::int64_t>(cg::kDiskReserve);
     switch (p) {
     case cg::Preflight::TooLarge:
@@ -312,10 +319,15 @@ wxString preflightText(cg::Preflight p, const cg::PreflightInput& in, const wxSt
         std::int64_t need = 2 * in.totals.bytesOnDisk;
         if (in.sameFileSystem)
             need += in.totals.bytesToDownload;
+        if (withQueue)
+            return queuedDiskText(need + reserve, static_cast<std::int64_t>(in.freeChartBytes), chartFolder);
         return _("Needs about ") + formatBytes(need + reserve) + _(", only ") +
                formatBytes(static_cast<std::int64_t>(in.freeChartBytes)) + _(" free on ") + chartFolder;
     }
     case cg::Preflight::CacheDiskFull:
+        if (withQueue)
+            return queuedDiskText(in.totals.bytesToDownload + reserve,
+                                  static_cast<std::int64_t>(in.freeCacheBytes), cacheFolder);
         return _("Needs about ") + formatBytes(in.totals.bytesToDownload + reserve) + _(", only ") +
                formatBytes(static_cast<std::int64_t>(in.freeCacheBytes)) + _(" free on ") + cacheFolder;
     case cg::Preflight::Ok:
@@ -556,8 +568,6 @@ wxString uiText(UiText t) {
         return _("Move the chart once, then try again.");
     case UiText::NoRoutes:
         return _("No routes. Create a route first.");
-    case UiText::DownloadRunning:
-        return _("A download is running");
     case UiText::LoadingSources:
         return _("Loading chart sources...");
     case UiText::NoUsableSource:
@@ -736,6 +746,8 @@ wxString frozenRowText(const cg::ChartRecord& r) {
         return _("Stopped at ") + percentText(*frozen);
     if (frozen && r.state == cg::ChartState::Failed)
         return _("Failed at ") + percentText(*frozen);
+    if (r.state == cg::ChartState::Interrupted)
+        return notStartedText(); // nothing done yet: a queued chart that never started
     return chartStateText(r);
 }
 
@@ -764,7 +776,41 @@ wxString stoppingButtonText() {
 }
 
 wxString oneJobAtATimeText() {
-    return _("Chart Grabber downloads one chart at a time. The other actions return when it ends.");
+    return _(
+        "Chart Grabber downloads one chart at a time; others wait in the queue. These actions return when "
+        "the downloads end.");
+}
+
+wxString addToQueueText() {
+    return _("Add to queue");
+}
+
+wxString addToQueueTipText() {
+    return _("Starts by itself when the download before it ends.");
+}
+
+wxString queueRefusalText(cg::QueueRefusal r) {
+    switch (r) {
+    case cg::QueueRefusal::Running:
+        return _("This chart is downloading now.");
+    case cg::QueueRefusal::InQueue:
+        return _("This chart is already in the queue.");
+    case cg::QueueRefusal::NameTaken:
+        return _("A chart with this name is in the queue. Choose another name.");
+    case cg::QueueRefusal::Full:
+        return _("The queue holds 20 charts. Add this one when one has started.");
+    case cg::QueueRefusal::None:
+        break;
+    }
+    return wxString();
+}
+
+wxString waitingInQueueText() {
+    return _("Waiting in queue");
+}
+
+wxString notStartedText() {
+    return _("Not started");
 }
 
 wxString myChartsButtonText(std::size_t rows) {

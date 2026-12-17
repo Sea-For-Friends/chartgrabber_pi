@@ -188,8 +188,9 @@ void MyChartsPanel::measureRows() {
     missing.state = cg::ChartState::Missing;
     missing.missing = missing.tiles = 999999;
     int state = 0;
-    for (const wxString& t : {chartStateText(missing), _("Chart file missing"), unreadableStateText(),
-                              _("Complete"), _("Stopped"), _("Failed"), _("Downloading...")})
+    for (const wxString& t :
+         {chartStateText(missing), _("Chart file missing"), unreadableStateText(), _("Complete"),
+          _("Stopped"), _("Failed"), _("Downloading..."), waitingInQueueText(), notStartedText()})
         state = std::max(state, list_->GetTextExtent(t).x);
     const int minHeight = look_.minControlHeight();
     auto* probe = new wxButton(list_, wxID_ANY, wxString(), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
@@ -199,8 +200,8 @@ void MyChartsPanel::measureRows() {
         return std::max(probe->GetBestSize().x, minHeight);
     };
     int primary = 0;
-    for (const wxString& t :
-         {showButtonText(), resumeButtonText(), stopButtonText(), stoppingButtonText(), _("Delete")})
+    for (const wxString& t : {showButtonText(), resumeButtonText(), addToQueueText(), stopButtonText(),
+                              stoppingButtonText(), _("Delete")})
         primary = std::max(primary, buttonWidth(t));
     const int more = buttonWidth(_("More..."));
     probe->Destroy();
@@ -384,8 +385,9 @@ void MyChartsPanel::addRow(const cg::ChartRecord* chart, const std::string& id) 
     if (unfinished) {
         auto* third = new wxBoxSizer(wxHORIZONTAL);
         const auto frozen = cg::frozenPermille(*chart);
-        wxString text = live ? liveRowText(*live) : frozenRowText(*chart);
-        if (live || frozen) {
+        const bool waiting = !live && jobs_.isQueued(id);
+        wxString text = live ? liveRowText(*live) : waiting ? waitingInQueueText() : frozenRowText(*chart);
+        if (live || (frozen && !waiting)) {
             wxWindow* bar;
             if (live) {
                 auto* gauge = new wxGauge(row, wxID_ANY, 1000, wxDefaultPosition, wxSize(FromDIP(180), -1));
@@ -439,9 +441,15 @@ void MyChartsPanel::addRow(const cg::ChartRecord* chart, const std::string& id) 
     } else {
         if (chart->state == cg::ChartState::Complete || chart->state == cg::ChartState::Missing)
             primary(showButtonText(), Action::Show, true); // Show stays enabled while a job runs
-        else if (chart->state == cg::ChartState::Interrupted)
-            primary(resumeButtonText(), Action::Resume, !busy);
-        else if (live) { // Stop is the running row's primary button
+        else if (chart->state == cg::ChartState::Interrupted) {
+            // While a job runs Resume adds the chart to the queue; off when it already waits or cannot join.
+            const wxString refusal =
+                busy ? queueRefusalText(jobs_.queueRefusal(resumeEntry(*chart))) : wxString();
+            wxButton* b = primary(busy ? addToQueueText() : resumeButtonText(), Action::Resume,
+                                  !busy || (refusal.empty() && !jobs_.isQueued(id)));
+            if (!refusal.empty())
+                b->SetToolTip(refusal);
+        } else if (live) { // Stop is the running row's primary button
             const bool stopping = live->stage == cg::LiveStage::Stopping;
             liveButton_ =
                 primary(stopping ? stoppingButtonText() : stopButtonText(), Action::Stop, !stopping);
@@ -462,6 +470,13 @@ void MyChartsPanel::addRow(const cg::ChartRecord* chart, const std::string& id) 
     row->SetSizer(line);
     rowsSizer_->Add(row, 0, wxEXPAND | wxALL, 4);
     rowsSizer_->Add(new wxStaticLine(list_), 0, wxEXPAND);
+}
+
+cg::QueueEntry MyChartsPanel::resumeEntry(const cg::ChartRecord& chart) {
+    cg::QueueEntry entry;
+    entry.record = chart;
+    entry.kind = JobController::resumeKind(chart);
+    return entry;
 }
 
 void MyChartsPanel::fillMenu(wxMenu& menu, const cg::ChartRecord& chart) const {
@@ -555,6 +570,10 @@ void MyChartsPanel::act(Action action, const std::string& id) {
             jobs_.stop();
             updateLiveRow();
         }
+        return;
+    }
+    if (action == Action::Resume && jobs_.busy()) { // Add to queue
+        jobs_.submit(resumeEntry(chart));           // refuses a chart that already waits or cannot join
         return;
     }
     if (jobs_.busy())
@@ -705,7 +724,10 @@ void MyChartsPanel::deleteChart(const std::string& id) {
     });
     const wxString question = allGone ? deleteMissingChartQuestion(name) : deleteChartQuestion(name);
     confirmDelete(question, [this, id](bool yes) {
-        if (!answered() || !yes || jobs_.busy())
+        if (!answered() || !yes)
+            return;
+        jobs_.removeQueued(id); // a waiting chart leaves the queue first
+        if (jobs_.busy())
             return;
         const auto at = std::ranges::find(charts_, id, &cg::ChartRecord::id);
         if (at == charts_.end())

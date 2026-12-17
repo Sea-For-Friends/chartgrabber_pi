@@ -4,6 +4,7 @@
 // the chart and detail rows (sources run, seamarks, bands, Advanced zooms). GUI thread only.
 #pragma once
 
+#include "chart_queue.h"
 #include "cli_records.h"
 #include "folder_facts.h"
 #include "geo_math.h"
@@ -57,7 +58,8 @@ public:
     void
     outlineArea(bool show); // show and kind Rectangle: the rectangle is outlined on the chart, else nothing
     void reloadSources();
-    void setBusy(bool busy); // Download <-> "A download is running" in its place
+    void setBusy(bool busy); // Download <-> Add to queue
+    void queueChanged();     // the waiting charts changed: the checks run again
     // The height the page may take (the screen minus what the dialog adds around it); the rows above the
     // status line scroll beyond it.
     void limitHeight(int pixels);
@@ -101,7 +103,8 @@ private:
     void updateDefaultName();      // defaultChartName(place, source) until the user edits Name
     // The facts of a folder: measured at most once per 5 s per folder, see cg::FolderFactsCache.
     cg::FolderFacts folderFacts(const wxString& folder) const;
-    cg::Preflight preflight(const cg::Settings& settings, cg::PreflightInput* in) const;
+    cg::Preflight preflight(const cg::Settings& settings, cg::PreflightInput* in, bool* withQueue) const;
+    cg::QueueEntry queueCandidate() const;
     void chooseOutputFolder();
 
     //
@@ -249,6 +252,5 @@ private:
     wxTextCtrl* name_ = nullptr;
     wxStaticText* status_ = nullptr;
     wxButton* download_ = nullptr;
-    wxStaticText* busy_ = nullptr;
     wxTimer estimateTimer_; // one-shot 400 ms debounce
 };

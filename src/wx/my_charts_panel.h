@@ -3,6 +3,7 @@
 // first, with Show / Resume as the primary button and a "More..." menu for the rest. GUI thread only.
 #pragma once
 
+#include "chart_queue.h"
 #include "job_files.h"
 #include "job_progress.h"
 #include "question.h"
@@ -105,6 +106,7 @@ private:
     void runHandler(const std::function<void()>& body);
     void endHandler();
     void applyListSize();
+    static cg::QueueEntry resumeEntry(const cg::ChartRecord& chart); // Resume as a queue entry
     void addRow(const cg::ChartRecord* chart, const std::string& id);
     void showMenu(wxWindow* anchor, const cg::ChartRecord& chart);
     void showFile(const cg::ChartRecord& chart);
