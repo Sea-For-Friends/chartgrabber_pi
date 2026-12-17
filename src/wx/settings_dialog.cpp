@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings_dialog.h"
 
+#include "area_tool.h"
 #include "cli_runner.h"
 #include "config_store.h"
 #include "guard.h"
@@ -88,8 +89,8 @@ void click(wxButton* b, std::function<void()> fn) {
 } // namespace
 
 SettingsDialog::SettingsDialog(wxWindow* parent, ConfigStore& config, const Look& look,
-                               std::function<bool()> jobBusy)
-    : wxDialog(parent, wxID_ANY, _("Chart Grabber settings")), config_(config), look_(look),
+                               std::function<bool()> jobBusy, AreaTool* area)
+    : wxDialog(parent, wxID_ANY, _("Chart Grabber settings")), config_(config), look_(look), area_(area),
       pending_(config.loadSettings()), jobBusy_(std::move(jobBusy)), busy_(jobBusy_ && jobBusy_()),
       checkTimer_(this) {
     choosePath = [this](PathKind kind, const wxString& current) -> std::optional<wxString> {
@@ -244,6 +245,8 @@ SettingsDialog::SettingsDialog(wxWindow* parent, ConfigStore& config, const Look
                     cg::logFile(debug ? "debug on" : "debug off");
                 }
                 config_.saveSettings(pending_);
+                if (area_)
+                    area_->setHatch(pending_.hatchCoverage);
                 finish(wxID_OK);
             });
         },

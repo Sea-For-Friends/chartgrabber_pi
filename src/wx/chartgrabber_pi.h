@@ -52,6 +52,7 @@ public:
     // The toolbar tool shows the running state: bitmaps first, then the toggle
     // (JobController::onBusyChanged).
     void setToolBusy(bool busy);
+    bool hatchOn() const; // whether the area tool hatches outside the coverage
 
 private:
     void openSettings(); // the strip's Preferences...: modeless Settings window

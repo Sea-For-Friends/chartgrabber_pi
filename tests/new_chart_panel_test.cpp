@@ -2367,6 +2367,21 @@ TEST_F(PanelTest, PreferencesFromThePageIsOneModelessWindowAtATimeEvenWithAnothe
     wxTheApp->ProcessIdle();
 }
 
+TEST_F(PanelTest, P0353TheHatchSettingSavedFromThePagesSettingsReachesTheAreaToolAtOnce) {
+    makeDialog();
+    for (const bool on : {false, true}) {
+        SCOPED_TRACE(on ? "on" : "off");
+        ASSERT_NE(area_->hatch(), on);
+        click(preferences());
+        ASSERT_EQ(shownWindows<SettingsDialog>().size(), 1u);
+        SettingsDialog* dlg = shownWindows<SettingsDialog>()[0];
+        dynamic_cast<wxCheckBox*>(wxWindow::FindWindowByName("hatchCoverage", dlg))->SetValue(on);
+        click(dynamic_cast<wxButton*>(dlg->FindWindow(wxID_OK)));
+        EXPECT_EQ(area_->hatch(), on);
+        wxTheApp->ProcessIdle();
+    }
+}
+
 // What DeInit does to the main dialog: the page goes while its windows are open; they go at once and their
 // callbacks never run. The windows are children of the dialog, which lives on: only the page's own delete
 // removes them.

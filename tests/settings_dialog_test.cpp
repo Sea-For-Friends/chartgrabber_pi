@@ -3,6 +3,7 @@
 // Grabber CLI as a visible read-only field with "Change..." and "Use default", saved tiles, status lines.
 // A window test (cg_gui_tests). "Change..." is always replaced by a script (no modal picker); the Clear...
 // confirmation is a modeless Question answered by button events (question_probe.h).
+#include "area_tool.h"
 #include "chart_folder.h"
 #include "config_store.h"
 #include "job_files.h"
@@ -370,6 +371,28 @@ TEST_F(SettingsPage, P0344TheHatchCheckBoxIsOnByDefaultAndOkStoresIt) {
     open();
     EXPECT_FALSE(find<wxCheckBox>("hatchCoverage")->GetValue()) << "the stored value is shown";
     EXPECT_EQ(closeWith(wxID_CANCEL), wxID_CANCEL);
+}
+
+// OK applies the hatch tick to the area tool it was given; Cancel leaves the tool alone.
+TEST_F(SettingsPage, P0353OkAppliesTheHatchTickToTheAreaToolAndCancelDoesNot) {
+    AreaTool tool([] { return wxColour(); }, [] { return false; });
+    const auto openWith = [&] {
+        dlg_ = std::make_unique<SettingsDialog>(nullptr, *store_, look_, std::function<bool()>{}, &tool);
+        dlg_->cliDefaultPaths = {(root_ / "no-such" / "chart-grabber-cli").string()};
+        dlg_->cliPathEnv = (root_ / "emptybin").string();
+    };
+    openWith();
+    find<wxCheckBox>("hatchCoverage")->SetValue(false);
+    EXPECT_EQ(closeWith(wxID_CANCEL), wxID_CANCEL);
+    EXPECT_TRUE(tool.hatch());
+    openWith();
+    find<wxCheckBox>("hatchCoverage")->SetValue(false);
+    EXPECT_EQ(closeWith(wxID_OK), wxID_OK);
+    EXPECT_FALSE(tool.hatch());
+    openWith();
+    find<wxCheckBox>("hatchCoverage")->SetValue(true);
+    EXPECT_EQ(closeWith(wxID_OK), wxID_OK);
+    EXPECT_TRUE(tool.hatch());
 }
 
 // the option is off by default, with its note under it; OK stores the tick.

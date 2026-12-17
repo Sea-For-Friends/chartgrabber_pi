@@ -21,6 +21,7 @@
 #include <string>
 
 class CliRunner;
+class AreaTool;
 class ConfigStore;
 class Look;
 class wxButton;
@@ -35,9 +36,10 @@ class wxTextCtrl;
 class SettingsDialog : public wxDialog {
 public:
     // jobBusy: read here and again when Clear... is pressed and answered (it is disabled while a download
-    // runs); empty = never busy.
+    // runs); empty = never busy. area: the area tool that draws the coverage; the saved settings that it
+    // shows are applied to it at once when OK is pressed (nullptr = none).
     SettingsDialog(wxWindow* parent, ConfigStore& config, const Look& look,
-                   std::function<bool()> jobBusy = {});
+                   std::function<bool()> jobBusy = {}, AreaTool* area = nullptr);
     ~SettingsDialog() override; // closing_, the open question deleted, runner reset, Look unsubscribed
 
     // The Settings window that is shown now (modal or modeless, any opener), nullptr if none: the page and
@@ -95,6 +97,7 @@ private:
 
     ConfigStore& config_;
     const Look& look_;
+    AreaTool* area_;
     cg::Settings pending_; // the loaded settings with the changes so far; saved by OK only
     std::function<bool()> jobBusy_;
     bool busy_ = false; // jobBusy() at construction and at each Clear...

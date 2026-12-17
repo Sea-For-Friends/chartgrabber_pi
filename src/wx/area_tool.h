@@ -53,6 +53,7 @@ public:
     void setCoverage(std::optional<cg::SourceCoverage> coverage);
     // The hatch outside the coverage on or off (the edge line stays); the next repaint shows it.
     void setHatch(bool on);
+    bool hatch() const { return hatch_; }
     void drawDC(wxDC& dc, PlugIn_ViewPort& vp) const;
     void drawGL(PlugIn_ViewPort& vp) const;
 

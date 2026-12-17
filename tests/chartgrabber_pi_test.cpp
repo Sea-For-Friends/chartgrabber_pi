@@ -20,6 +20,7 @@
 #include <wx/app.h>
 #include <wx/apptrait.h>
 #include <wx/button.h>
+#include <wx/checkbox.h>
 #include <wx/choice.h>
 #include <wx/dcmemory.h>
 #include <wx/evtloop.h>
@@ -231,6 +232,66 @@ TEST_F(PluginToolTest, TheStripsPreferencesOpensOneModelessSettingsWindowThatDeI
     pi_->DeInit();
     EXPECT_FALSE(ref) << "no idle ran in between";
     EXPECT_EQ(SettingsDialog::shown(), nullptr);
+}
+
+// The hatch setting saved from OpenCPN's Options > Plugins > Preferences (modal) and from the strip's
+// Preferences... (modeless) reaches the area tool at once: off, then on again.
+TEST_F(PluginToolTest, P0353TheHatchSettingSavedFromEitherPluginEntryReachesTheAreaToolAtOnce) {
+    ConfigStore store(config_.get());
+    cg::Settings s = store.loadSettings();
+    s.cliPath = (root_ / "no-such" / "chart-grabber-cli").string();
+    s.stripOnChart = true;
+    store.saveSettings(s);
+    cg::ChartRecord r;
+    r.id = "20261015-090000";
+    r.name = "Resumable";
+    r.sourceGuid = "{B}";
+    r.bbox = {-1.5, 50.25, 2.125, 51.0};
+    r.zooms = {8, 9};
+    r.created = "2026-10-15T10:15:00";
+    r.state = cg::ChartState::Interrupted;
+    store.saveChart(r);
+    std::ofstream(store.jobsDir() + "/" + r.id + "/job.ini") << "[Job]\n";
+    pi_->OnToolbarToolCallback(7);
+    wxWindow* resume = wxWindow::FindWindowByLabel("Resume");
+    ASSERT_NE(resume, nullptr);
+    wxCommandEvent press(wxEVT_BUTTON, resume->GetId());
+    press.SetEventObject(resume);
+    resume->GetEventHandler()->ProcessEvent(press);
+    wxWindow* prefs = nullptr;
+    for (wxWindow* child : frame_->GetChildren())
+        if (dynamic_cast<ProgressStrip*>(child))
+            prefs = wxWindow::FindWindowByLabel("Preferences...", child);
+    ASSERT_NE(prefs, nullptr);
+    // Ticks the hatch box of the shown Settings window and presses OK.
+    const auto saveHatch = [](bool on) {
+        SettingsDialog* dlg = SettingsDialog::shown();
+        ASSERT_NE(dlg, nullptr);
+        auto* box = dynamic_cast<wxCheckBox*>(wxWindow::FindWindowByName("hatchCoverage", dlg));
+        ASSERT_NE(box, nullptr);
+        box->SetValue(on);
+        wxCommandEvent ok(wxEVT_BUTTON, wxID_OK);
+        ok.SetEventObject(dlg->FindWindow(wxID_OK));
+        dlg->GetEventHandler()->ProcessEvent(ok);
+    };
+    for (const bool modal : {true, false}) {
+        for (const bool on : {false, true}) {
+            SCOPED_TRACE(std::string(modal ? "options entry " : "strip entry ") + (on ? "on" : "off"));
+            ASSERT_NE(pi_->hatchOn(), on) << "the area tool starts on the other value";
+            if (modal) {
+                wxTheApp->CallAfter([&] { saveHatch(on); });
+                pi_->ShowPreferencesDialog(frame_);
+            } else {
+                wxCommandEvent open(wxEVT_BUTTON, prefs->GetId());
+                open.SetEventObject(prefs);
+                prefs->GetEventHandler()->ProcessEvent(open);
+                wxTheApp->ProcessPendingEvents();
+                saveHatch(on);
+            }
+            EXPECT_EQ(pi_->hatchOn(), on);
+            wxTheApp->ProcessIdle(); // the modeless window is deleted in idle
+        }
+    }
 }
 
 namespace {
