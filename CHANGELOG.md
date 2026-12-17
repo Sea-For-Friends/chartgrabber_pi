@@ -5,6 +5,7 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 ## Unreleased
 
 - A new Settings option, under Advanced, turns off the hatch outside the chosen source's coverage while you pick an area, for a slow computer. The coverage edge line stays. The hatch is on by default.
+- The user guide links to a gallery of all bundled sources.
 
 ## 2026.12.3
 
