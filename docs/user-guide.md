@@ -110,6 +110,8 @@ While you pick the area, the plugin hatches the part of the chart outside the ch
 
 ![The More sources list: sources in groups with a note beside each](images/source-picker.png)
 
+The **Chart source navigator** link under the list opens an online page in your web browser, with every bundled chart source on a world chart and a sample picture of each.
+
 While the download runs, a strip at the bottom of the chart shows the part, the size and the time left; when it ends the strip says "Chart added" and **Show** opens the chart:
 
 ![The progress strip during a download, and the strip saying Chart added with Show, Close and Details](images/download-progress.png)
