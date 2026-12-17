@@ -7,6 +7,7 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 - While a chart downloads, New chart offers **Add to queue** and Resume in My charts adds a stopped chart; the charts start one after another, and My charts shows **Waiting in queue** and **Not started**.
 - A new Settings option, under Advanced, turns off the hatch outside the chosen source's coverage while you pick an area, for a slow computer. The coverage edge line stays. The hatch is on by default.
 - The user guide links to a gallery of all bundled sources.
+- **More sources** has a **Chart source navigator** link that opens an online page showing every bundled chart source on a world chart, with a sample picture of each.
 
 ## 2026.12.3
 

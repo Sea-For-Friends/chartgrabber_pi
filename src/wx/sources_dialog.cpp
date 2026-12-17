@@ -7,6 +7,10 @@
 #include "wx_util.h"
 
 #include <wx/button.h>
+// clang-format off
+#include <wx/hyperlink.h> // before the generic header, which does not include its base class
+#include <wx/generic/hyperlink.h>
+// clang-format on
 #include <wx/intl.h>
 #include <wx/listctrl.h>
 #include <wx/sizer.h>
@@ -21,6 +25,9 @@
 namespace {
 
 constexpr long kHeaderRow = -1; // item data of a group header row
+
+// The online page that shows every bundled chart source on a world chart.
+constexpr const char* kNavigatorUrl = "https://sea-for-friends.github.io/chartgrabber_pi/";
 
 std::string asciiLower(std::string s) {
     for (char& c : s)
@@ -52,6 +59,11 @@ SourcesDialog::SourcesDialog(wxWindow* parent, const std::vector<cg::SourceRecor
     list_->InsertColumn(1, _("Note"), wxLIST_FORMAT_LEFT, 400);
     detail_ = new wxStaticText(this, wxID_ANY, wxEmptyString);
     detail_->SetMinSize(wxSize(1, detail_->GetCharHeight() * 3)); // three lines: the dialog does not jump
+    // Generic link, as on the New chart page: the native GTK link hides the "_" of chartgrabber_pi.
+    auto* navigator = new wxGenericHyperlinkCtrl(this, wxID_ANY, _("Chart source navigator"), kNavigatorUrl,
+                                                 wxDefaultPosition, wxDefaultSize, wxHL_ALIGN_LEFT);
+    navigator->SetToolTip(_("All bundled chart sources on a world chart, with a sample picture of each. "
+                            "Opens in your web browser."));
     auto* reload = new wxButton(this, wxID_ANY, _("Reload"));
     auto* cancel = new wxButton(this, wxID_CANCEL, _("Cancel"));
     ok_ = new wxButton(this, wxID_OK, _("OK"));
@@ -70,6 +82,7 @@ SourcesDialog::SourcesDialog(wxWindow* parent, const std::vector<cg::SourceRecor
     column->Add(filter_, 0, wxEXPAND | wxALL, 8);
     column->Add(list_, 1, wxEXPAND | wxLEFT | wxRIGHT, 8);
     column->Add(detail_, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 8);
+    column->Add(navigator, 0, wxLEFT | wxRIGHT | wxTOP, 8);
     column->Add(buttons, 0, wxEXPAND | wxALL, 8);
     SetSizerAndFit(column);
 

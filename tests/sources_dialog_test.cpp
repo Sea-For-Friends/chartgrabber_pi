@@ -15,6 +15,10 @@
 
 #include <wx/app.h>
 #include <wx/button.h>
+// clang-format off
+#include <wx/hyperlink.h> // before the generic header, which does not include its base class
+#include <wx/generic/hyperlink.h>
+// clang-format on
 #include <wx/listctrl.h>
 #include <wx/srchctrl.h>
 #include <wx/stattext.h>
@@ -425,3 +429,21 @@ TEST_F(SourcesDialogTest, ALongListFitsEightHundredByFourEightyAndTouchMakesTheB
 }
 
 } // namespace
+
+// The More sources window links to the online chart source navigator; the test checks the control, never
+// follows the link.
+TEST_F(SourcesDialogTest, TheChartSourceNavigatorLinkHasItsLabelUrlAndToolTipAndFitsTheScreen) {
+    Fixture f({rec("{A}", "Alpha")}, look_);
+    std::vector<wxGenericHyperlinkCtrl*> links;
+    collect(&f.dlg_, links);
+    ASSERT_EQ(links.size(), 1u);
+    EXPECT_EQ(u(links[0]->GetLabel()), "Chart source navigator");
+    EXPECT_EQ(u(links[0]->GetURL()), "https://sea-for-friends.github.io/chartgrabber_pi/");
+    EXPECT_EQ(u(links[0]->GetToolTipText()),
+              "All bundled chart sources on a world chart, with a sample picture of each. Opens in your web "
+              "browser.");
+    EXPECT_GE(links[0]->GetPosition().y, f.list_->GetPosition().y + f.list_->GetSize().y)
+        << "the link is below the list";
+    EXPECT_LE(f.dlg_.GetSize().x, 800);
+    EXPECT_LE(f.dlg_.GetSize().y, 480);
+}
