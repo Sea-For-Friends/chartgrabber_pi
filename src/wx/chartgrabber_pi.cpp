@@ -231,6 +231,9 @@ int ChartGrabberPi::GetToolbarToolCount() {
     return 1;
 }
 
+bool ChartGrabberPi::hatchOn() const {
+    return areaTool_ && areaTool_->hatch();
+}
 void ChartGrabberPi::setToolBusy(bool busy) {
     toolBusy_ = busy;
     if (toolId_ == -1)
@@ -292,7 +295,8 @@ void ChartGrabberPi::ShowPreferencesDialog(wxWindow* parent) {
         !look_) // g_closing: a late callback after DeInit began; the others are unreachable
         return;
     cg::guarded("preferences", [this, parent] {
-        SettingsDialog dialog(parent, *config_, *look_, [this] { return jobs_ && jobs_->busy(); });
+        SettingsDialog dialog(
+            parent, *config_, *look_, [this] { return jobs_ && jobs_->busy(); }, areaTool_.get());
         dialog.ShowModal();
     });
 }
@@ -307,13 +311,12 @@ void ChartGrabberPi::openSettings() {
             open->Raise();
             return;
         }
-        auto* dlg = new SettingsDialog(GetOCPNCanvasWindow(), *config_, *look_,
-                                       [this] { return jobs_ && jobs_->busy(); });
+        auto* dlg = new SettingsDialog(
+            GetOCPNCanvasWindow(), *config_, *look_, [this] { return jobs_ && jobs_->busy(); },
+            areaTool_.get());
         dlg->onDone = [this](bool saved) { // an open main dialog reads its sources again
             if (!saved)
                 return;
-            if (areaTool_)
-                areaTool_->setHatch(config_->loadSettings().hatchCoverage);
             if (dialog_)
                 dialog_->settingsSaved();
         };

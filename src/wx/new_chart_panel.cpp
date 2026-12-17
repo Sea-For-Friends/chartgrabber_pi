@@ -1287,8 +1287,8 @@ void NewChartPanel::openPreferences() {
         return;
     }
     Enable(false);
-    auto* dlg =
-        new SettingsDialog(wxGetTopLevelParent(this), config_, look_, [this] { return jobs_.busy(); });
+    auto* dlg = new SettingsDialog(
+        wxGetTopLevelParent(this), config_, look_, [this] { return jobs_.busy(); }, &area_);
     dlg->onDone = [this](bool saved) {
         if (closing_)
             return;
