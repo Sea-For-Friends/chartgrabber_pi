@@ -948,4 +948,3 @@ OUTSIDE the repository (see README.md, "Chart sources").
 - LINZ chart images (2026-11-05): needs a per-user LDS key.
 - Allen Coral Atlas (2026-11-05): no tile service.
 - NASA GIBS Himawari layer (2026-11-05): JMA terms for Himawari data not found on a JMA page; a mirror says commercial use "not permitted in principle".
-- Caribbean Netherlands orthophotos 2023-24 (Bonaire, Saba, St. Eustatius; Beeldmateriaal, CC BY 4.0) (2026-11-05): hosted on Ellipsis Drive, whose terms are an agreement for account holders with no permission to download tiles for offline use; they say content "accessible through the Services … [is] protected by … intellectual property laws".
