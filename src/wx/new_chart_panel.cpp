@@ -1593,8 +1593,9 @@ cg::FolderFacts NewChartPanel::folderFacts(const wxString& folder) const {
     return folders_.get(cg::toUtf8(folder));
 }
 
-// The disk and data-limit check. Waiting charts count: their estimates join this chart's, but a chart that
-// does not fit alone gets its own answer, and *withQueue says the sum is what failed.
+// The size, disk and data-limit check. Waiting charts count for the disk and the data limit only: the size
+// limit is this chart's alone. A chart that does not fit alone gets its own answer, and *withQueue says the
+// sum is what failed.
 cg::Preflight NewChartPanel::preflight(const cg::Settings& settings, cg::PreflightInput* in,
                                        bool* withQueue) const {
     const wxString chart = outputFolder(), cache = cg::fromUtf8(config_.cliCacheRoot(settings));
@@ -1615,6 +1616,7 @@ cg::Preflight NewChartPanel::preflight(const cg::Settings& settings, cg::Preflig
     in->totals.tiles += queued.tiles;
     in->totals.bytesToDownload += queued.bytesToDownload;
     in->totals.bytesOnDisk += queued.bytesOnDisk;
+    in->skipSizeLimit = true;
     const cg::Preflight together = cg::checkPreflight(*in);
     *withQueue = together == cg::Preflight::ChartDiskFull || together == cg::Preflight::CacheDiskFull;
     return together;

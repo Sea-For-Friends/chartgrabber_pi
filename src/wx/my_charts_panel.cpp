@@ -573,9 +573,7 @@ void MyChartsPanel::act(Action action, const std::string& id) {
         return;
     }
     if (action == Action::Resume && jobs_.busy()) { // Add to queue
-        cg::QueueEntry entry = resumeEntry(chart);
-        if (jobs_.queueRefusal(entry) == cg::QueueRefusal::None && !jobs_.isQueued(chart.id))
-            jobs_.submit(std::move(entry));
+        jobs_.submit(resumeEntry(chart));           // refuses a chart that already waits or cannot join
         return;
     }
     if (jobs_.busy())

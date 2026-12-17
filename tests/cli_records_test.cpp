@@ -1845,6 +1845,16 @@ TEST(Preflight, TooLargeThresholds) {
     EXPECT_EQ(checkPreflight(pre(1, 2'000'000'001, 1)), Preflight::TooLarge);
 }
 
+TEST(Preflight, SkippingTheSizeLimitKeepsTheDiskAndBudgetChecks) {
+    auto in = pre(300000, 3'000'000'000, 3'000'000'000);
+    in.skipSizeLimit = true;
+    in.freeChartBytes = kRes + 6'000'000'000;
+    in.freeCacheBytes = kRes + 6'000'000'000;
+    EXPECT_EQ(checkPreflight(in), Preflight::Ok);
+    in.freeChartBytes = kRes + 1'000'000'000;
+    EXPECT_EQ(checkPreflight(in), Preflight::ChartDiskFull);
+}
+
 TEST(Preflight, ChartFolderNeedsTwiceBytesOnDiskPlusReserve) {
     auto in = pre(10, 100'000'000, 5);
     in.freeChartBytes = kRes + 200'000'000;

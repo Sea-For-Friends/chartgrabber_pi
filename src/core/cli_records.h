@@ -190,6 +190,8 @@ struct PreflightInput {
     std::uint64_t freeChartBytes = 0, freeCacheBytes = 0;
     bool sameFileSystem = false;
     const Settings* settings = nullptr;
+    bool skipSizeLimit =
+        false; // the totals include waiting charts: the size limit is judged per chart elsewhere
 };
 inline constexpr std::int64_t kTooLargeTiles = 200000, kTooLargeBytes = 2'000'000'000;
 inline constexpr std::uint64_t kDiskReserve = 512ull << 20;

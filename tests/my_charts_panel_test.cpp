@@ -2504,4 +2504,32 @@ TEST_F(ChartsTest, P0348ADeleteAnsweredAfterTheChartWasQueuedTakesItOutOfTheQueu
     ASSERT_TRUE(waitIdle(10000));
 }
 
+TEST_F(ChartsTest, P0348AQueuedResumeKeepsTheKindOfTheChartWhenItsTurnComes) {
+    auto run = save("20261015-080000", "Runner", cg::ChartState::Interrupted);
+    auto updated = save("20261013-080000", "Updated", cg::ChartState::Interrupted, {10});
+    updated.updateBefore = "2026-02-28T07:08:09";
+    store_->saveChart(updated);
+    auto weather = save("20261012-080000", "Weather", cg::ChartState::Interrupted, {11});
+    weather.weather = true; // a weather chart is always downloaded whole
+    weather.updateBefore = "2026-02-28T07:08:09";
+    store_->saveChart(weather);
+    scenario(run.id, 1, "", 0);
+    makeDialog();
+    jobs_->start(run, cg::RunKind::Download, true); // ends when the event loop runs
+    ASSERT_TRUE(jobs_->busy());
+    panel()->act(MyChartsPanel::Action::Resume, updated.id);
+    panel()->act(MyChartsPanel::Action::Resume, weather.id);
+    ASSERT_TRUE(jobs_->isQueued(updated.id));
+    ASSERT_TRUE(jobs_->isQueued(weather.id));
+    ASSERT_TRUE(runUntil([&] { return runs(weather.id) >= 1; }, 15000));
+    ASSERT_TRUE(waitIdle(10000));
+    const auto has = [](const std::vector<std::string>& v, const std::string& a) {
+        return std::ranges::find(v, a) != v.end();
+    };
+    EXPECT_TRUE(has(argsOf(updated.id, 1), "--replace-older-than=2026-02-28T07:08:09"))
+        << "a chart with an update date resumes as an update";
+    EXPECT_FALSE(has(argsOf(weather.id, 1), "--replace-older-than=2026-02-28T07:08:09"))
+        << "a weather chart resumes as a download";
+}
+
 } // namespace

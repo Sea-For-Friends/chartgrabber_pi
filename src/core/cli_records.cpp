@@ -495,7 +495,7 @@ bool resumable(Outcome o) {
 
 Preflight checkPreflight(const PreflightInput& in) {
     const EstimateTotals& t = in.totals;
-    if (t.tiles > kTooLargeTiles || t.bytesOnDisk > kTooLargeBytes) {
+    if (!in.skipSizeLimit && (t.tiles > kTooLargeTiles || t.bytesOnDisk > kTooLargeBytes)) {
         return Preflight::TooLarge;
     }
     const auto avail = [](std::uint64_t freeBytes) {

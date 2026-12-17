@@ -3706,24 +3706,29 @@ TEST_F(PageQueueTest, P0348TheDiskCheckCountsTheWaitingChartsAndSaysTogetherOnly
     EXPECT_FALSE(queueButton()->IsEnabled());
 }
 
-// The limits of one chart (200 000 tiles, 2 GB on disk) apply to this chart together with the waiting ones.
-TEST_F(PageQueueTest, P0348TheTileAndDiskLimitsCountTheWaitingChartsToo) {
+// The limits of one chart (200 000 tiles, 2 GB on disk) apply to this chart alone: waiting charts do not
+// make it too large.
+TEST_F(PageQueueTest, P0348TheTileAndDiskLimitsJudgeThisChartAloneNotTheWaitingOnes) {
     startFirst();
     typeInto(nameField(), "Second");
     otherZooms();
     ASSERT_TRUE(queueButton()->IsEnabled());
     // this chart: 1 950 tiles, 70 MB on disk
-    ASSERT_EQ(jobs_->submit(waiting("w1", 10.0, totals(10, 1000, 1000))), JobController::Submit::Queued);
-    EXPECT_FALSE(shows(kTooLarge)) << "a small chart waits: still fine";
+    ASSERT_EQ(jobs_->submit(waiting("w1", 10.0, totals(199000, 1000, 1000))), JobController::Submit::Queued);
+    EXPECT_FALSE(shows(kTooLarge)) << "199 000 + 1 950 tiles wait, each chart is fine\n" << shownTexts();
     EXPECT_TRUE(queueButton()->IsEnabled());
     ASSERT_TRUE(jobs_->removeQueued("w1"));
-    ASSERT_EQ(jobs_->submit(waiting("w2", 12.0, totals(199000, 1000, 1000))), JobController::Submit::Queued);
-    EXPECT_TRUE(shows(kTooLarge)) << "199 000 + 1 950 tiles are over 200 000";
-    EXPECT_FALSE(queueButton()->IsEnabled());
-    ASSERT_TRUE(jobs_->removeQueued("w2"));
-    ASSERT_EQ(jobs_->submit(waiting("w3", 14.0, totals(10, 1000, 1990000000))),
+    ASSERT_EQ(jobs_->submit(waiting("w2", 14.0, totals(10, 1000, 1990000000))),
               JobController::Submit::Queued);
-    EXPECT_TRUE(shows(kTooLarge)) << "1.99 GB + 70 MB on disk are over 2 GB";
+    EXPECT_FALSE(shows(kTooLarge)) << "1.99 GB + 70 MB on disk, each chart is fine\n" << shownTexts();
+    EXPECT_TRUE(queueButton()->IsEnabled());
+    ASSERT_TRUE(jobs_->removeQueued("w2"));
+    // this chart alone over the limit: the text is its own
+    sources_->estimateOut(estimateOf(200001, 1000, 1000));
+    typeInto(nameField(), "Third");
+    tick(band(3));
+    waitEstimate();
+    EXPECT_TRUE(shows(kTooLarge));
     EXPECT_FALSE(queueButton()->IsEnabled());
 }
 
@@ -4539,6 +4544,35 @@ protected:
         }));
     }
 };
+
+// A chart with Weather on top also queues the weather chart: its name counts for the queue's name check.
+TEST_F(PanelWeatherTest, P0348TheWeatherChartOfThePageCountsForANameInTheQueue) {
+    useFixture();
+    store_->setDisclaimerShown();
+    sources_->holdRun(true);
+    sources_->estimateOut(estimate1950());
+    ready();
+    typeInto(nameField(), "First");
+    Answerer answers({});
+    download();
+    ASSERT_TRUE(jobs_->busy());
+    cg::QueueEntry e;
+    e.record.id = "w1";
+    e.record.name = "Second - Weather";
+    e.record.sourceGuid = kGoogle;
+    e.record.bbox = {10.0, 40.0, 11.0, 41.0};
+    e.record.zooms = {5, 6};
+    e.record.files = {"/nowhere/w1.mbtiles"};
+    e.record.state = cg::ChartState::Running;
+    ASSERT_EQ(jobs_->submit(e), JobController::Submit::Queued);
+    typeInto(nameField(), "Second");
+    tick(band(2));
+    waitEstimate();
+    EXPECT_EQ(status(), "") << "without weather the name is free";
+    tickWeather(0);
+    typeInto(nameField(), "Second"); // the name check runs again with the weather chart
+    EXPECT_TRUE(shows("A chart with this name is in the queue. Choose another name.")) << shownTexts();
+}
 
 // Weather on top follows the weather rows of favourite-sources.conf (a GUID without a record is
 // skipped), then the CLI order; with no file it is the CLI order alone and the seamarks checkbox is disabled.
