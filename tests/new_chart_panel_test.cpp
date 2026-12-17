@@ -866,6 +866,8 @@ TEST_F(PanelTest, PreferencesOkRunsTheSourcesAgainAndCancelDoesNot) {
             waitRuns(3);
             sources_->reset();
             sources_->records({map(kMapnik, kNameMapnik)});
+            // The size estimate that follows the rerun stays running until the test lets it end.
+            sources_->holdEstimate(true);
         });
         clickUntilFound(preferences(), ok);
         EXPECT_TRUE(ok.found) << "Ok was not clicked";
@@ -879,10 +881,15 @@ TEST_F(PanelTest, PreferencesOkRunsTheSourcesAgainAndCancelDoesNot) {
     ASSERT_TRUE(runUntil([&] { return !wxWindow::FindWindowByName("sourcesStatus"); }))
         << "the Settings window was not destroyed";
     EXPECT_EQ(entries(), std::vector<std::string>{kNameMapnik});
+    // The rerun's records start the estimate (after its debounce); it is held, so the status is awaited by
+    // condition and then read, never caught in passing.
+    waitEstimateRuns(1);
     EXPECT_EQ(status(), kEstimating);
     EXPECT_FALSE(preferences()->IsShown());
     // panel + dialog (open 1), dialog (open 2), and exactly one panel rerun on OK.
     EXPECT_EQ(sources_->argv().size(), 4u);
+    sources_->holdEstimate(false);
+    waitEstimate();
 }
 
 TEST_F(PanelTest, ReloadingDuringARunDiscardsTheFirstRunsResult) {
