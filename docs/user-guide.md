@@ -327,15 +327,15 @@ A source is one `.source.json` file. It is the JSON source format of the Chart G
 3. Put your `.source.json` file in that folder. The plugin reads sub-folders also.
 4. The plugin reads your files after the bundled ones.
 
-To write a new source, copy a bundled `.source.json` file from the `data/sources` folder of the Chart Grabber source repository. Edit the copy. Each file has a name, a tile `url` and the zoom limits.
+To write a new source, copy a bundled `.source.json` file from the [data/sources folder](https://github.com/Sea-For-Friends/chartgrabber_pi/tree/main/data/sources) on GitHub. Edit the copy. Each file has a name, a tile `url` and a maximum zoom (`maxZoom`).
 
-Some sources need a key, and the plugin does not bundle them. Enter your key where the file says `KEY`.
+The plugin does not bundle sources that need an account key. In such a source, the word `KEY` marks where your key goes. Replace `KEY` with your own key, and do not share the file with your key in it.
 
-More: [the sources guide](https://github.com/Sea-For-Friends/chart-grabber-cli/blob/main/docs/user/sources-guide.md) in the Chart Grabber CLI guide.
+The [sources guide](https://github.com/Sea-For-Friends/chart-grabber-cli/blob/main/docs/user/sources-guide.md#3-a-wms-server-headers-and-keys) of the Chart Grabber CLI explains the format, headers and keys.
 
 ### SAS.Planet source compatibility
 
-Chart Grabber also reads `.zmp` source folders. They use the format of SAS.Planet, a free Windows chart program. Put them in the same `Charts/Chart sources` folder as your `.source.json` files. A `.zmp` that is a zip file works too. Sources that need a key: enter your key where the file says `KEY`.
+Chart Grabber also reads `.zmp` source folders. They use the format of SAS.Planet, a free Windows chart program. Put them in the same `Charts/Chart sources` folder as your `.source.json` files. A `.zmp` that is a zip file works too.
 
 The SAS.Planet community collects `.zmp` sources. We do not run, check or endorse those collections.
 
