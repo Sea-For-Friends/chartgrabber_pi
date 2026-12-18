@@ -335,20 +335,9 @@ The [sources guide](https://github.com/Sea-For-Friends/chart-grabber-cli/blob/ma
 
 ### SAS.Planet source compatibility
 
-Chart Grabber also reads `.zmp` source folders. They use the format of SAS.Planet, a free Windows chart program. Put them in the same `Charts/Chart sources` folder as your `.source.json` files. A `.zmp` that is a zip file works too.
+Chart Grabber also reads `.zmp` source folders. They use the format of SAS.Planet, a free Windows chart program. Put them in the same `Charts/Chart sources` folder as your `.source.json` files.
 
-The SAS.Planet community collects `.zmp` sources. We do not run, check or endorse those collections.
-
-- [SAS.Planet source collection](http://parasite.kicks-ass.org:3000/sasgis/maps) (git repository, readme in Russian): the full set of `.zmp` sources, also as one [zip archive](http://parasite.kicks-ass.org:3000/sasgis/maps/archive/master.zip). The SAS.Planet download page points here.
-
-**How to add one.** Download the collection and unpack it, then copy only the `.zmp` folders you want into `Charts/Chart sources` (Settings, **Chart sources**, **Open folder**). Do not copy the whole collection: most of it is road, city and mobile-network layers (and the odd Moon or sky chart), of little use at sea.
-
-**Before you use a source.**
-- Each tile server has its own terms of use: how much you may download, whether offline copies are allowed, the credit line. Reading and following them is your responsibility; Chart Grabber grants no right to anyone's tiles.
-- Some sources need a key, or are not meant for navigation. "Not for navigation" applies to anything you add, as it does to the bundled charts.
-- A source written for a newer SAS.Planet may not work: Chart Grabber refuses sources that crop or cut tiles. Try a small area first.
-
-**Check a source before you copy it.** A `.zmp` folder is plain text: open `params.txt` (the server address, `DefURLBase`, and the headers) and, if present, `GetUrlScript.txt`. Chart Grabber never runs programs from a source. A script only builds the tile address; it cannot read or write your files, and it is stopped after 5 seconds. But that address can point to any server, and with `IsUseDownloaderInScript=1` in `params.txt` the script can also send web requests of its own. If you cannot see where the requests go, do not use the source. More: [what a script may not do](https://github.com/Sea-For-Friends/chart-grabber-cli/blob/main/docs/user/sources-guide.md#what-a-script-may-not-do) in the Chart Grabber CLI guide.
+How to get, check, install and use them: [SAS.Planet sources (.zmp)](zmp-sources.md).
 
 ## Settings reference
 
