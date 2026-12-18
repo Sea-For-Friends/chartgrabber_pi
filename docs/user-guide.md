@@ -318,17 +318,30 @@ Many charts on the chart bar of OpenCPN? Keep the charts of one trip in one fold
 
 ## Your own sources
 
-- The 116 sources that come with the plugin are listed under [Bundled charts](#bundled-charts).
-- Add your own `.zmp` source folders to `Charts/Chart sources` in your home folder (Settings, **Chart sources**, **Open folder** creates it), or pick another folder with **Change...**. They are read after the bundled ones.
-- Sources that need a key are not bundled: put the source folder there and enter your key where its file says `KEY`.
+The 116 sources that come with the plugin are listed under [Bundled charts](#bundled-charts). You can add more.
 
-### Where to find more sources
+A source is one `.source.json` file. It is the JSON source format of the Chart Grabber CLI. The bundled sources use the same format.
 
-The `.zmp` source folders Chart Grabber reads use the format of SAS.Planet, a free Windows chart program, and its community collects them. We do not run, check or endorse those collections.
+1. Open Settings and find **Chart sources**.
+2. Press **Open folder**. The plugin creates `Charts/Chart sources` in your home folder if it is not there. To use another folder, press **Change...**.
+3. Put your `.source.json` file in that folder. The plugin reads sub-folders also.
+4. The plugin reads your files after the bundled ones.
+
+To write a new source, copy a bundled `.source.json` file from the [data/sources folder](https://github.com/Sea-For-Friends/chartgrabber_pi/tree/main/data/sources) on GitHub. Edit the copy. Each file has a name, a tile `url` and a maximum zoom (`maxZoom`).
+
+The plugin does not bundle sources that need an account key. In such a source, the word `KEY` marks where your key goes. Replace `KEY` with your own key, and do not share the file with your key in it.
+
+The [sources guide](https://github.com/Sea-For-Friends/chart-grabber-cli/blob/main/docs/user/sources-guide.md#3-a-wms-server-headers-and-keys) of the Chart Grabber CLI explains the format, headers and keys.
+
+### SAS.Planet source compatibility
+
+Chart Grabber also reads `.zmp` source folders. They use the format of SAS.Planet, a free Windows chart program. Put them in the same `Charts/Chart sources` folder as your `.source.json` files. A `.zmp` that is a zip file works too.
+
+The SAS.Planet community collects `.zmp` sources. We do not run, check or endorse those collections.
 
 - [SAS.Planet source collection](http://parasite.kicks-ass.org:3000/sasgis/maps) (git repository, readme in Russian): the full set of `.zmp` sources, also as one [zip archive](http://parasite.kicks-ass.org:3000/sasgis/maps/archive/master.zip). The SAS.Planet download page points here.
 
-**How to add one.** Download the collection and unpack it, then copy only the `.zmp` folders you want into `Charts/Chart sources` (Settings, **Chart sources**, **Open folder**). A `.zmp` that is a zip file works too. Do not copy the whole collection: most of it is road, city and mobile-network layers (and the odd Moon or sky chart), of little use at sea.
+**How to add one.** Download the collection and unpack it, then copy only the `.zmp` folders you want into `Charts/Chart sources` (Settings, **Chart sources**, **Open folder**). Do not copy the whole collection: most of it is road, city and mobile-network layers (and the odd Moon or sky chart), of little use at sea.
 
 **Before you use a source.**
 - Each tile server has its own terms of use: how much you may download, whether offline copies are allowed, the credit line. Reading and following them is your responsibility; Chart Grabber grants no right to anyone's tiles.
@@ -345,7 +358,7 @@ OpenCPN, Options, Plugins, Chart Grabber, **Preferences**.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Chart sources | `Charts/Chart sources` in your home | Your own `.zmp` sources |
+| Chart sources | `Charts/Chart sources` in your home | Your own `.source.json` sources (and `.zmp` sources) |
 | Slow or paid by the MB | off | One connection, no retries, data limit |
 | Limit per download | 100 MB | Asks first, then stops |
 | Saved tiles, **Clear...** | | Space used; deletes saved tiles |

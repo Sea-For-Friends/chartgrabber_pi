@@ -105,7 +105,7 @@ those providers forbid saving their tiles. The imagery that can be shipped, Sent
 banks and passes, but not single coral heads.
 
 Sources that need a key are not in this repository. They live in a separate folder outside it, one folder
-with a short README per source. To add one, put its `.zmp` folder or `.source.json` file (with your own key where the file says `KEY`) into a
+with a short README per source. To add one, put its `.source.json` file (with your own key where the file says `KEY`) into a
 folder of your own (by default `Charts/Chart sources` in your home folder) and, if you use another folder, choose it in
 Preferences, row "Chart sources"; it is read after the bundled sources.
 
