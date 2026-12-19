@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "plugin_conf.h"
 
+#include "job_files.h"
 #include "portable.h"
 
 #include <algorithm>
@@ -139,8 +140,7 @@ bool parseCoverageKind(std::string_view s, CoverageKind& k) {
 }
 
 bool parseDegrees(const std::string& v, double& out) {
-    const auto r = std::from_chars(v.data(), v.data() + v.size(), out);
-    return !v.empty() && r.ec == std::errc() && r.ptr == v.data() + v.size();
+    return !v.empty() && parseDouble(v, out);
 }
 
 } // namespace

@@ -2,6 +2,10 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
+## Unreleased
+
+- Fixed: the macOS build.
+
 ## 2026.12.4
 
 - Download queue: while a chart downloads, **Download** on New chart reads **Add to queue**, and **Resume** in My charts adds a stopped chart to the queue. The charts start one after another. At most 20 charts wait. My charts shows **Waiting in queue** and **Not started**.
