@@ -284,7 +284,7 @@ NOAA NCCOS seabed habitat map (Saipan) colours: pale yellow bare sand, olive san
 - **Stop** saves progress ("Stopped. Resume any time from My charts."); **Resume** continues.
 - **Download queue**: Chart Grabber downloads one chart at a time. While one chart downloads, **Download** on New chart reads **Add to queue**. **Resume** in My charts adds a stopped chart in the same way. The charts start one after another. At most 20 charts wait.
 - **Next line**: while charts wait, the strip shows a **Next** line. It names the next chart and tells how many charts follow. Open **Details** to see the queue list. Each row shows a name, a source and a size.
-- **Remove a waiting chart**: press the **X** on its row, or right-click the row and choose **Remove from queue**. You can also select the row and press the Delete key (the Backspace key on macOS). When you remove a new chart, the plugin deletes it. It leaves no row in My charts. The **X** on the running row stops that chart and starts the next one.
+- **Remove a waiting chart**: press the **X** on its row, or right-click the row and choose **Remove from queue**. When you remove a new chart, the plugin deletes it. It leaves no row in My charts. The **X** on the running row stops that chart and starts the next one.
 - **Stop** stops the running chart and removes all waiting charts from the queue. A chart that did not start stays in My charts as **Not started**. In My charts, a waiting chart shows **Waiting in queue**.
 - When the run ends, the strip gives one summary for all charts. Each chart uses the settings in force when it starts.
 - **Update...** downloads again the tiles older than the age you pick: **Today (all tiles)**, **1 month**, **6 months** or **1 year**.

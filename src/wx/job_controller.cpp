@@ -780,7 +780,10 @@ void JobController::noteEnded(const wxString& headline, EndKind end) {
         runMissing_ = runMissing_ || missing;
         return;
     }
-    runLines_.push_back(queueFailedLine(shown, shownFirst));
+    // a chart the sailor stopped is not a failure; its counts stay as they were
+    const bool stopped =
+        shownFirst == outcomeHeadline(cg::Outcome::Interrupted, {}, {}, {}).BeforeFirst('\n');
+    runLines_.push_back(stopped ? queueStoppedLine(shown) : queueFailedLine(shown, shownFirst));
     if (end == EndKind::Failed) {
         ++runTotal_;
         runFailedNames_.push_back(shown);

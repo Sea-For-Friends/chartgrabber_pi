@@ -1538,13 +1538,6 @@ protected:
         }
         settle();
     }
-    void pressKey(int code) {
-        wxKeyEvent e(wxEVT_KEY_DOWN);
-        e.m_keyCode = code;
-        e.SetEventObject(list());
-        list()->ProcessWindowEvent(e);
-        settle();
-    }
     // A context menu asked on `row`; returns the labels the menu would show and, when `choose`, picks its
     // item.
     std::vector<std::string> menuOn(wxPanel* row, bool choose) {
@@ -1711,15 +1704,12 @@ TEST_F(StripQueueTest, TheFoldOpenedWhileAChartWaitsBuildsTheListAndARunningBatc
     EXPECT_FALSE(xOf(p[0])->IsShown());
     EXPECT_TRUE(xOf(p[1])->IsShown());
     record();
-    pressKey(WXK_DOWN);
-    ASSERT_EQ(list()->selected(), 0);
-    pressKey(WXK_DELETE);
     EXPECT_TRUE(menuOn(p[0], true).empty()) << "no menu on the batch row";
     EXPECT_TRUE(removed_.empty());
     EXPECT_EQ(stopped_, 0);
 }
 
-TEST_F(StripQueueTest, TheXTheMenuItemAndDeleteOnAWaitingRowRemoveExactlyThatRow) {
+TEST_F(StripQueueTest, TheXAndTheMenuItemOnAWaitingRowRemoveExactlyThatRow) {
     shown(threeWaiting(), true);
     record();
     auto p = panels();
@@ -1732,18 +1722,9 @@ TEST_F(StripQueueTest, TheXTheMenuItemAndDeleteOnAWaitingRowRemoveExactlyThatRow
     EXPECT_EQ(menuOn(p[3], true), (std::vector<std::string>{"Remove from queue"}));
     EXPECT_EQ(removed_, (std::vector<std::string>{"20261217-004"}));
     EXPECT_EQ(stopped_, 0);
-
-    removed_.clear();
-    ASSERT_EQ(list()->selected(), 3) << "the menu selected the row it was asked on";
-    pressKey(WXK_UP);
-    pressKey(WXK_UP);
-    ASSERT_EQ(list()->selected(), 1);
-    pressKey(WXK_DELETE);
-    EXPECT_EQ(removed_, (std::vector<std::string>{"20261217-002"}));
-    EXPECT_EQ(stopped_, 0);
 }
 
-TEST_F(StripQueueTest, TheRunningRowStopsAndStartsTheNextByTheXAndTheMenuAndIgnoresDelete) {
+TEST_F(StripQueueTest, TheRunningRowStopsAndStartsTheNextByTheXAndTheMenu) {
     shown(threeWaiting(), true);
     record();
     const auto p = panels();
@@ -1753,27 +1734,6 @@ TEST_F(StripQueueTest, TheRunningRowStopsAndStartsTheNextByTheXAndTheMenuAndIgno
     EXPECT_EQ(menuOn(p[0], true), (std::vector<std::string>{"Stop and start next"}));
     EXPECT_EQ(stopped_, 2);
     EXPECT_TRUE(removed_.empty());
-
-    ASSERT_EQ(list()->selected(), 0) << "the menu selected the running row";
-    pressKey(WXK_DELETE);
-    pressKey(WXK_RETURN);
-    EXPECT_EQ(stopped_, 2) << "Delete and Enter do nothing on the running row";
-    EXPECT_TRUE(removed_.empty());
-}
-
-TEST_F(StripQueueTest, UpAndDownSelectARowAndStopAtTheEnds) {
-    shown(threeWaiting(), true);
-    EXPECT_EQ(list()->selected(), -1);
-    pressKey(WXK_UP);
-    EXPECT_EQ(list()->selected(), 3) << "Up from nothing selects the last row";
-    pressKey(WXK_UP);
-    EXPECT_EQ(list()->selected(), 2);
-    pressKey(WXK_DOWN);
-    pressKey(WXK_DOWN);
-    EXPECT_EQ(list()->selected(), 3);
-    for (int i = 0; i < 4; ++i)
-        pressKey(WXK_UP);
-    EXPECT_EQ(list()->selected(), 0);
 }
 
 TEST_F(StripQueueTest, ThreeRowsShowAndMoreRowsScroll) {
@@ -1790,12 +1750,6 @@ TEST_F(StripQueueTest, ThreeRowsShowAndMoreRowsScroll) {
     EXPECT_GE(h, strip_->FromDIP(24)) << "a row holds the 24 DIP X";
     EXPECT_EQ(list()->GetSize().y, 3 * h);
     EXPECT_EQ(list()->GetVirtualSize().y, 6 * h) << "the other rows are reached by scrolling";
-    for (int i = 0; i < 6; ++i)
-        pressKey(WXK_DOWN);
-    ASSERT_EQ(list()->selected(), 5);
-    int x = 0, first = 0;
-    list()->GetViewStart(&x, &first);
-    EXPECT_EQ(first, 3) << "the last row is the third visible one";
     strip_->setQueue({q[0], q[1], q[2]});
     EXPECT_EQ(list()->GetSize().y, 3 * h) << "three rows, three rows high";
     strip_->setQueue({q[0], q[1]});
@@ -1855,16 +1809,13 @@ TEST_F(StripQueueTest, UnderAbout420DipTheSourceColumnGoesAndTheNameKeeps140Dip)
     }
 }
 
-TEST_F(StripQueueTest, TheLineAndTheRowsFollowTheDayAndNightColoursAndASelectedRowKeepsThem) {
+TEST_F(StripQueueTest, TheLineAndTheRowsFollowTheDayAndNightColours) {
     const wxColour uibck(11, 222, 33), uitx1(201, 12, 133);
     ocpn_fake::globalColors["UIBCK"] = uibck;
     ocpn_fake::globalColors["UITX1"] = uitx1;
     const wxColour face = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNFACE);
     const wxColour ink = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNTEXT);
     shown(threeWaiting(), true);
-    pressKey(WXK_DOWN);
-    pressKey(WXK_DOWN);
-    ASSERT_EQ(list()->selected(), 1);
     const auto check = [&](const wxColour& bg, const wxColour& fg, const char* when) {
         SCOPED_TRACE(when);
         EXPECT_EQ(line()->GetBackgroundColour(), bg);

@@ -871,6 +871,10 @@ wxString queueFailedLine(const wxString& name, const wxString& reason) {
     return wxString::Format(_("%s: failed - %s"), name, reason);
 }
 
+wxString queueStoppedLine(const wxString& name) {
+    return wxString::Format(_("%s: stopped."), name);
+}
+
 wxString queueNextText(const wxString& first, int more, std::optional<std::int64_t> bytes) {
     if (more <= 0)
         return bytes ? wxString::Format(_("Next: %s (about %s)"), first, formatBytes(*bytes))

@@ -173,11 +173,13 @@ wxString runLockedText();
 // names the charts.
 wxString updateAllResultText(int updated, int unchanged, int failed, int busy, int notUpdated,
                              const std::vector<wxString>& failedNames);
-// A queue run: the Details line of an ended chart ("Name: chart added.", "Name: failed - <first line of its
-// result>") and the one result of a run of several charts. The result lists the added charts when all were
-// added, else the failed ones; a second line when an added chart has missing tiles.
+// A queue run: the Details line of an ended chart ("Name: chart added.", "Name: stopped." for a chart the
+// sailor stopped, "Name: failed - <first line of its result>") and the one result of a run of several charts.
+// The result lists the added charts when all were added, else the failed ones; a second line when an added
+// chart has missing tiles.
 wxString queueAddedLine(const wxString& name);
 wxString queueFailedLine(const wxString& name, const wxString& reason);
+wxString queueStoppedLine(const wxString& name);
 wxString queueRunText(const std::vector<wxString>& added, const std::vector<wxString>& failed, bool missing);
 // The strip's queue line and the Details list. `more` = waiting charts after the first; `bytes` = the
 // waiting charts' total download size (nullopt when any is unknown).
