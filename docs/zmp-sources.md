@@ -28,7 +28,7 @@ The default folder is `Charts/Chart sources` in your home folder. The plugin rea
 ## Use a source
 
 1. Open the New chart dialog.
-2. Press **More sources...**. The list shows every chart source, with yours after the bundled ones.
+2. Press **More sources...**. The list shows every chart source, your sources too.
 3. Pick the source and download a small area first.
 
 ## Limits

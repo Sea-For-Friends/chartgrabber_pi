@@ -1,113 +1,166 @@
 # Chart Grabber
 
-Chart Grabber is an OpenCPN plugin that saves charts for offline use. Pick an area on the chart: the current view, a
-rectangle you draw, or a corridor along your route. Choose a chart source and how much detail you want. Chart Grabber
-downloads it and adds it to OpenCPN's chart list. The chart then works with no internet, far from shore.
+Chart Grabber is an OpenCPN plugin that saves charts for offline use. It replaces the manual work: find a tile server, download its tiles by hand, and convert them into a chart for OpenCPN. Pick an area on the chart: the current view, a rectangle you draw, or a corridor along your route. Choose a chart source and how much detail you want. Chart Grabber downloads it and adds it to OpenCPN's chart list. The chart then works with no internet, far from shore.
 
-![New chart dialog: area, chart source, seamarks overlay and download estimate](docs/images/new-chart.png)
-*New chart: pick an area, a source and seamarks on top, and see the estimate before downloading.*
+[![Latest release](https://img.shields.io/github/v/release/Sea-For-Friends/chartgrabber_pi?label=release)](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/latest)
+[![OpenCPN 5.10.2 or newer](https://img.shields.io/badge/OpenCPN-5.10.2%20or%20newer-blue)](#what-you-need)
+[![Licence GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-green)](LICENSE)
 
-![My charts dialog: list of downloaded charts with stop, resume and update](docs/images/my-charts.png)
-*My charts: your downloaded charts; stop, resume and update.*
+**[Install](#install)** · **[User guide](docs/user-guide.md)** · **[Chart source navigator](https://sea-for-friends.github.io/chartgrabber_pi/)** · **[Source gallery](docs/sources-gallery.md)** · **[Changelog](CHANGELOG.md)** · **[Report a problem](https://github.com/Sea-For-Friends/chartgrabber_pi/issues)**
 
-![Rain radar shown as its own chart over the Kartverket chart near Bergen](docs/images/weather.png)
-*Weather on top: today's rain radar over your chart, refreshed with Update to latest weather.*
+> [!WARNING]
+> **Not for navigation.** The charts are copies of online sources. They are not official charts. Always carry official charts.
 
-The download itself is done by a separate program, the [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli). [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli) is an independent port of
-SAS.Planet ([sasgis/sas.planet.src](https://github.com/sasgis/sas.planet.src)) to C++ and Qt. It is not an official
-SAS.Planet project. Thanks to the SAS.Planet authors.
+![Chart Grabber in OpenCPN. The New chart page is open next to the area on the chart.](docs/images/readme-new-chart-depth.png)
 
-While one chart downloads, you can add more charts to a download queue. They start one after another.
+## Features
 
-To see every bundled chart source on a world chart, open the [online chart source navigator](https://sea-for-friends.github.io/chartgrabber_pi/).
+![A downloaded chart in OpenCPN, with OpenSeaMap buoys and lights on top.](docs/images/readme-chart-seamarks.png)
 
-User guide: [docs/user-guide.md](docs/user-guide.md).
+- **116 chart sources** in seven groups: nautical charts, seamarks and traffic, depth, satellite, coast and land, weather now, and ocean.
+- **Coverage on the chart.** While you pick an area, the plugin hatches the part where the source has no data.
+- **Estimate first.** Before the download, you see the number of tiles, the download size, the disk space and the free space.
+- **Detail for sailors.** Pick the bands Passage, Coastal, Approach and Harbour. Each band shows its chart scale.
+- **Seamarks on top.** Add OpenSeaMap buoys and lights over a chart.
+- **Weather on top.** Get rain radar, clouds or precipitation as a separate chart. **Update all weather charts** gets the latest pictures for all of them.
+- **Download queue.** Add up to 20 charts. They download one after another.
+- **My charts.** Stop a download and resume it later. Top up a chart, update old parts of it, or build it again from saved tiles.
+- **Slow or paid connections.** Use one connection and a data limit for each download (100 MB by default).
+- **Your own sources.** Add a source file (`.source.json`) of your own, also a source that needs your own key. SAS.Planet sources (`.zmp` folders) also work.
+- **Nothing else to install.** The plugin file contains the Chart Grabber CLI, the program that downloads the charts.
 
-**Not for navigation.** The charts are copies of online sources. Always carry official charts.
+![One area in three views: a satellite image, depth shading from lidar data, and the two together.](docs/images/readme-three-layers.png)
+
+![The download queue. The strip shows the running chart and the Next line, and Details shows the waiting charts.](docs/images/readme-download-queue.png)
+
+## Chart sources
+
+The plugin has 116 chart sources in seven groups. The groups are the menus on the New chart page. We tested each source with a real small download.
+
+| Group | What it gives a sailor |
+|---|---|
+| Nautical charts | Official sea charts as pictures: Norway (Kartverket), Finland (Traficom), the US coast (NOAA), Canada (CHS), Portugal (IH). |
+| Seamarks and traffic | OpenSeaMap seamarks (buoys, lights). French buoyage, wrecks and zones (SHOM). Ship traffic density in European seas (EMODnet). These show on top of a chart. |
+| Depth | Depth shading: EMODnet (Europe, world), GEBCO (world), NOAA BlueTopo (US coast), CHS NONNA-10 (Canada), SHOM lidar (French coasts and islands). Seabed type for anchoring. |
+| Satellite | Sentinel-2 (10 m, worldwide), USGS (USA), aerial photos of many coasts. The plugin greys out Esri World Imagery because its terms may forbid offline use. |
+| Coast and land | OpenTopoMap land relief (greyed out because its server asks for no mass downloads). Seagrass, marine protected areas and marine parks. |
+| Weather now | One picture of the weather now: rain radar, clouds, precipitation, tropical cyclones, US weather warnings, water level. |
+| Ocean | Sea surface temperature and sea ice (one picture a day), surface currents, French tides, wave height. |
+
+**See the sources before you download.** The [Chart source navigator](https://sea-for-friends.github.io/chartgrabber_pi/) shows every bundled source on a world chart, with a sample picture of each. The [source gallery](docs/sources-gallery.md) shows a picture, the use, the area and the credit of each source.
+
+![The Chart source navigator: the areas of the sources on a world chart, with a sample picture.](docs/images/readme-source-navigator.png)
+
+**No Google, Bing or Esri high-resolution imagery.** Sailors ask for these most, for reefs. These providers forbid saving their tiles, so the plugin cannot ship them. Sentinel-2 at 10 m and USGS show reef edges, banks and passes. They do not show single coral heads.
+
+**Your own sources.** A chart source is one small `.source.json` file. The bundled sources use the same format. Put your source files into your own sources folder. The default folder is `Charts/Chart sources` in your home folder. To use another folder, choose it in Settings, row **Chart sources**. The plugin reads your folder after the bundled sources.
+
+The plugin also reads SAS.Planet sources (`.zmp` folders). [SAS.Planet sources](docs/zmp-sources.md) tells how to install and use them.
+
+**Sources that need a key** are not in this repository. Put the source file into your sources folder. Write your key where the file says `KEY`.
+
+To write a source file, read the [sources guide of the Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli/blob/main/docs/user/sources-guide.md).
+
+Terms and credits of each source: [data/sources/README.md](data/sources/README.md).
 
 ## What you need
 
 OpenCPN 5.10.2 or newer, on one of these systems:
 
-- Debian 12: 64-bit PC and ARM 64-bit
-- Debian 13: 64-bit PC and ARM 64-bit
-- Raspberry Pi OS 64-bit (bookworm and trixie, which are Debian 12 and 13): ARM 64-bit
-- Ubuntu 24.04 and 26.04: 64-bit PC and ARM 64-bit
-- CachyOS: 64-bit PC
-- Raspberry Pi OS 32-bit (Trixie) and Debian 12 / 13 armhf: 32-bit ARM, Pi 2 and newer (not the Pi Zero, Zero W or Pi 1)
 - Windows 10/11: 64-bit PC
 - macOS 12 or newer: Apple and Intel Macs
-- Flatpak OpenCPN from Flathub, version 5.12 (runtime 24.08) or 5.14 (runtime 25.08): 64-bit PC and ARM 64-bit. OpenCPN 5.10.2 on Flatpak is not served, Flathub no longer has it. Keep your chart folder inside your home folder
+- Debian 12 and 13: 64-bit PC and ARM 64-bit
+- Ubuntu 24.04 and 26.04: 64-bit PC and ARM 64-bit
+- Raspberry Pi OS 64-bit (bookworm and trixie, which are Debian 12 and 13): ARM 64-bit
+- Raspberry Pi OS 32-bit (trixie) and Debian 12 / 13 armhf: 32-bit ARM, Pi 2 and newer (not the Pi Zero, Zero W or Pi 1)
+- CachyOS: 64-bit PC
+- Flatpak OpenCPN from Flathub, version 5.12 (runtime 24.08) or 5.14 (runtime 25.08): 64-bit PC and ARM 64-bit
 
-Ubuntu 24.04 needs OpenCPN from the OpenCPN PPA.
-Debian 12 gets OpenCPN from bookworm-backports.
+Notes:
+
+- Ubuntu 24.04 needs OpenCPN from the OpenCPN PPA. Debian 12 gets OpenCPN from bookworm-backports.
+- Flatpak: there is no plugin for OpenCPN 5.10.2, because Flathub no longer has that version. Keep your chart folder in your home folder.
+- OpenCPN shows the downloaded charts (MBTiles) only with OpenGL on (Options > Display > Advanced).
+- Chart Grabber does not run on OpenCPN for Android. The [user guide](docs/user-guide.md#opencpn-for-android) tells how to copy charts to a tablet.
 
 ## Install
 
-1. Download the plugin file for your system (the table below).
-2. In OpenCPN: Options > Plugins > **Import plugin...**, pick the plugin file, **Enable** it, then **OK** (or restart OpenCPN).
+### From the OpenCPN catalog (recommended)
 
-The [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli) 2026.12.1, the program that does the download, is inside the plugin file on every system: there is nothing else to install.
-It is kept in the plugin folder of OpenCPN. A CLI you choose yourself in the plugin's Settings is used instead.
+Chart Grabber is in the master catalog of OpenCPN, the default catalog. The catalog has it for every system above.
 
-Chart Grabber is in OpenCPN's master catalog (the default in OpenCPN) for every system above except CachyOS; the [user guide](docs/user-guide.md#install-from-the-opencpn-catalog) shows how to install it. Installed from the catalog, the plugin is offered as **Update** in the Plugin Manager when a new version comes out. On CachyOS use **Import plugin...** as above.
+1. In OpenCPN, open Options > Plugins.
+2. Click **Update Plugin Catalog: master**.
+3. Find **ChartGrabber** in the list. Click **Install**, then enable it.
 
-With OpenCPN from Debian trixie-backports, OpenCPN refuses Import of the Debian 13 file, and a refused Import also removes an installed Chart Grabber. Install from the catalog instead.
+When a new version comes out, the Plugin Manager shows **Update** for it. The [user guide](docs/user-guide.md#install-from-the-opencpn-catalog) shows these steps with a screenshot.
 
-### Updating from 2026.10.4 or older
+On OpenCPN 5.10.2, the Chart Grabber toolbar button can stay hidden until you press **OK** in Options or restart OpenCPN. Until then, right-click the chart and choose **Chart Grabber: new chart of this view...**.
 
-Import the new plugin file over the old one. The plugin then uses its own CLI; the Chart Grabber CLI you installed separately is no longer needed (keep it if you use it in scripts).
-Exception: if you once chose a CLI yourself under Settings > Advanced > **Chart Grabber CLI**, the plugin keeps using that one. Click **Use default** in that row to switch to the CLI inside the plugin.
+### From a file (Import)
 
-## Downloads
+Use this if you want a file that you downloaded yourself.
 
-| System | Plugin | [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli) |
-|---|---|---|
-| Debian 12, 64-bit PC | [chartgrabber_pi-2026.12.5-debian-x86_64-12-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-debian-x86_64-12-x86_64.tar.gz) | included |
-| Debian 13, 64-bit PC | [chartgrabber_pi-2026.12.5-debian-x86_64-13-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-debian-x86_64-13-x86_64.tar.gz) | included |
-| Debian 12 and Raspberry Pi OS bookworm, ARM 64-bit | [chartgrabber_pi-2026.12.5-debian-arm64-12-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-debian-arm64-12-arm64.tar.gz) | included |
-| Debian 13 and Raspberry Pi OS trixie, ARM 64-bit | [chartgrabber_pi-2026.12.5-debian-arm64-13-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-debian-arm64-13-arm64.tar.gz) | included |
-| Ubuntu 24.04, 64-bit PC | [chartgrabber_pi-2026.12.5-debian-x86_64-12-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-debian-x86_64-12-x86_64.tar.gz) | included |
-| Ubuntu 24.04, ARM 64-bit | [chartgrabber_pi-2026.12.5-debian-arm64-12-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-debian-arm64-12-arm64.tar.gz) | included |
-| Ubuntu 26.04, 64-bit PC | [chartgrabber_pi-2026.12.5-ubuntu-x86_64-26.04-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-ubuntu-x86_64-26.04-x86_64.tar.gz) | included |
-| Ubuntu 26.04, ARM 64-bit | [chartgrabber_pi-2026.12.5-ubuntu-arm64-26.04-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-ubuntu-arm64-26.04-arm64.tar.gz) | included |
-| CachyOS, 64-bit PC | [chartgrabber_pi-2026.12.5-cachyos-x86_64-rolling-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-cachyos-x86_64-rolling-x86_64.tar.gz) | included |
-| Windows 10/11, 64-bit PC | [chartgrabber_pi-2026.12.5-windows-x86.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-windows-x86.tar.gz) | included |
-| Debian 12, 32-bit ARM (armhf) | [chartgrabber_pi-2026.12.5-debian-armhf-12-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-debian-armhf-12-armhf.tar.gz) | included |
-| Debian 13, 32-bit ARM (armhf) | [chartgrabber_pi-2026.12.5-debian-armhf-13-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-debian-armhf-13-armhf.tar.gz) | included |
-| Raspberry Pi OS 32-bit (Trixie) | [chartgrabber_pi-2026.12.5-raspbian-armhf-13-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-raspbian-armhf-13-armhf.tar.gz) | included |
-| macOS 12 or newer, Apple and Intel | [chartgrabber_pi-2026.12.5-macos-universal.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-macos-universal.tar.gz) | included |
-| Flatpak OpenCPN 5.12, 64-bit PC | [chartgrabber_pi-2026.12.5-flatpak-x86_64-24.08-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-flatpak-x86_64-24.08-x86_64.tar.gz) | included |
-| Flatpak OpenCPN 5.12, ARM 64-bit | [chartgrabber_pi-2026.12.5-flatpak-aarch64-24.08-aarch64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-flatpak-aarch64-24.08-aarch64.tar.gz) | included |
-| Flatpak OpenCPN 5.14, 64-bit PC | [chartgrabber_pi-2026.12.5-flatpak-x86_64-25.08-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-flatpak-x86_64-25.08-x86_64.tar.gz) | included |
-| Flatpak OpenCPN 5.14, ARM 64-bit | [chartgrabber_pi-2026.12.5-flatpak-aarch64-25.08-aarch64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.5/chartgrabber_pi-2026.12.5-flatpak-aarch64-25.08-aarch64.tar.gz) | included |
+1. Download the plugin file for your system from the table below.
+2. In OpenCPN, open Options > Plugins and click **Import plugin...**. Pick the plugin file.
+3. **Enable** the plugin, then press **OK** (or restart OpenCPN).
 
-Checksums are on the release page. All releases: [plugin](https://github.com/Sea-For-Friends/chartgrabber_pi/releases),
-[Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli/releases).
+To update, import the new file over the old one.
 
-## Chart sources
+**OpenCPN from Debian trixie-backports:** OpenCPN refuses the Import of the Debian 13 file. A refused Import also removes an installed Chart Grabber. Install from the catalog.
 
-The plugin ships 116 chart sources in `data/sources/` as `*.source.json` files (the CLI's JSON format), in seven groups that the New chart page shows as menus. Each was
-tried with the tile program and a real small download. Details, terms and credits per source: `data/sources/README.md`.
+<details>
+<summary><b>Plugin files of release 2026.12.4</b></summary>
 
-| Group | What it is for a sailor |
+Each file contains the [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli) 2026.12.1.
+
+| System | Plugin file |
 |---|---|
-| Nautical charts | Official sea charts as tiles: Norway (Kartverket), Finland (Traficom), the US coast (NOAA). Not for navigation. |
-| Seamarks and traffic | OpenSeaMap seamarks (buoys, lights) and EMODnet ship traffic density, as overlays on a chart. |
-| Depth | Depth shading: EMODnet (Europe, world), GEBCO (world), NOAA BlueTopo (US coast), CHS NONNA-10 (Canada). Not for navigation. |
-| Satellite | Sentinel-2 (10 m, worldwide), USGS (USA), Esri World Imagery (grey: its terms may forbid offline use). |
-| Coast and land | OpenTopoMap, a land and relief chart (grey: throttled, one connection). |
-| Weather now | One picture of the weather as it is now: rain radar, clouds, precipitation, tropical cyclones, US weather warnings (Europe, US, worldwide). |
-| Ocean | Sea surface temperature and sea ice (one daily picture), surface currents of the US East and West coast waters (a model's picture). |
+| Debian 12, 64-bit PC | [chartgrabber_pi-2026.12.4-debian-x86_64-12-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-debian-x86_64-12-x86_64.tar.gz) |
+| Debian 13, 64-bit PC | [chartgrabber_pi-2026.12.4-debian-x86_64-13-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-debian-x86_64-13-x86_64.tar.gz) |
+| Debian 12 and Raspberry Pi OS bookworm, ARM 64-bit | [chartgrabber_pi-2026.12.4-debian-arm64-12-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-debian-arm64-12-arm64.tar.gz) |
+| Debian 13 and Raspberry Pi OS trixie, ARM 64-bit | [chartgrabber_pi-2026.12.4-debian-arm64-13-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-debian-arm64-13-arm64.tar.gz) |
+| Ubuntu 24.04, 64-bit PC | [chartgrabber_pi-2026.12.4-debian-x86_64-12-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-debian-x86_64-12-x86_64.tar.gz) |
+| Ubuntu 24.04, ARM 64-bit | [chartgrabber_pi-2026.12.4-debian-arm64-12-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-debian-arm64-12-arm64.tar.gz) |
+| Ubuntu 26.04, 64-bit PC | [chartgrabber_pi-2026.12.4-ubuntu-x86_64-26.04-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-ubuntu-x86_64-26.04-x86_64.tar.gz) |
+| Ubuntu 26.04, ARM 64-bit | [chartgrabber_pi-2026.12.4-ubuntu-arm64-26.04-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-ubuntu-arm64-26.04-arm64.tar.gz) |
+| CachyOS, 64-bit PC | [chartgrabber_pi-2026.12.4-cachyos-x86_64-rolling-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-cachyos-x86_64-rolling-x86_64.tar.gz) |
+| Windows 10/11, 64-bit PC | [chartgrabber_pi-2026.12.4-windows-x86.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-windows-x86.tar.gz) |
+| Debian 12, 32-bit ARM (armhf) | [chartgrabber_pi-2026.12.4-debian-armhf-12-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-debian-armhf-12-armhf.tar.gz) |
+| Debian 13, 32-bit ARM (armhf) | [chartgrabber_pi-2026.12.4-debian-armhf-13-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-debian-armhf-13-armhf.tar.gz) |
+| Raspberry Pi OS 32-bit (trixie) | [chartgrabber_pi-2026.12.4-raspbian-armhf-13-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-raspbian-armhf-13-armhf.tar.gz) |
+| macOS 12 or newer, Apple and Intel | [chartgrabber_pi-2026.12.4-macos-universal.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-macos-universal.tar.gz) |
+| Flatpak OpenCPN 5.12, 64-bit PC | [chartgrabber_pi-2026.12.4-flatpak-x86_64-24.08-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-flatpak-x86_64-24.08-x86_64.tar.gz) |
+| Flatpak OpenCPN 5.12, ARM 64-bit | [chartgrabber_pi-2026.12.4-flatpak-aarch64-24.08-aarch64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-flatpak-aarch64-24.08-aarch64.tar.gz) |
+| Flatpak OpenCPN 5.14, 64-bit PC | [chartgrabber_pi-2026.12.4-flatpak-x86_64-25.08-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-flatpak-x86_64-25.08-x86_64.tar.gz) |
+| Flatpak OpenCPN 5.14, ARM 64-bit | [chartgrabber_pi-2026.12.4-flatpak-aarch64-25.08-aarch64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.4/chartgrabber_pi-2026.12.4-flatpak-aarch64-25.08-aarch64.tar.gz) |
 
-The satellite gap: what sailors ask for most, Google, Bing and Esri high-resolution imagery for reefs, cannot be shipped;
-those providers forbid saving their tiles. The imagery that can be shipped, Sentinel-2 at 10 m and USGS, shows reef edges,
-banks and passes, but not single coral heads.
+The release page has the checksums. All releases: [plugin](https://github.com/Sea-For-Friends/chartgrabber_pi/releases), [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli/releases).
 
-Sources that need a key are not in this repository. They live in a separate folder outside it, one folder
-with a short README per source. To add one, put its `.source.json` file (with your own key where the file says `KEY`) into a
-folder of your own (by default `Charts/Chart sources` in your home folder) and, if you use another folder, choose it in
-Preferences, row "Chart sources"; it is read after the bundled sources.
+</details>
+
+<details>
+<summary><b>Updating from 2026.10.4 or older</b></summary>
+
+Import the new plugin file over the old one. The plugin then uses the Chart Grabber CLI in its own folder. You do not need the Chart Grabber CLI that you installed separately. Keep it if your scripts use it.
+
+Exception: maybe you chose a CLI yourself in Settings > Advanced > **Chart Grabber CLI**. Then the plugin continues to use that CLI. Click **Use default** in that row to use the CLI in the plugin.
+
+</details>
+
+The plugin keeps the Chart Grabber CLI in the OpenCPN plugin folder. If you choose a CLI yourself in the plugin's Settings, the plugin uses that CLI.
+
+## Help
+
+- **First steps:** [First chart in 2 minutes](docs/user-guide.md#first-chart-in-2-minutes).
+- **Problems:** [Troubleshooting](docs/user-guide.md#troubleshooting).
+- **Report a problem:** [open an issue](https://github.com/Sea-For-Friends/chartgrabber_pi/issues). Attach the log file (Settings > Advanced > **Log file** > **Open**) and the **Details** text of the strip.
+- **Chart sources:** the [Chart source navigator](https://sea-for-friends.github.io/chartgrabber_pi/) shows every bundled source on a world chart.
+- **What is new:** [Changelog](CHANGELOG.md).
+
+## Credits
+
+A separate program downloads the charts: the [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli). The Chart Grabber CLI is an independent port of SAS.Planet ([sasgis/sas.planet.src](https://github.com/sasgis/sas.planet.src)) to C++ and Qt. It is not an official SAS.Planet project. Thanks to the SAS.Planet authors.
 
 [![OSS hosting by cloudsmith](https://img.shields.io/badge/OSS%20hosting%20by-cloudsmith-blue)](https://cloudsmith.com)
 
@@ -115,9 +168,9 @@ Package repository hosting is graciously provided by [Cloudsmith](https://clouds
 
 ## Licence
 
-GPL-3.0-or-later, see `LICENSE`. `api/ocpn_plugin.h` is OpenCPN's own header (GPL-2.0-or-later). The chart source
-definitions in `data/sources` are CC0-1.0; see `data/sources/LICENSE`, `NOTICE` and `PROVENANCE.md`.
+GPL-3.0-or-later, see [LICENSE](LICENSE). `api/ocpn_plugin.h` is the header of OpenCPN (GPL-2.0-or-later). The chart source definitions in `data/sources` are CC0-1.0. See [data/sources/LICENSE](data/sources/LICENSE), [NOTICE](data/sources/NOTICE) and [PROVENANCE.md](data/sources/PROVENANCE.md).
 
 ## For developers
 
-How to build the plugin: [docs/build.md](docs/build.md).
+- How to build the plugin: [docs/build.md](docs/build.md).
+- The bundled chart sources are `*.source.json` files in [data/sources](data/sources). The [sources reference of the Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli/blob/main/docs/user/sources-reference.md) defines the format.
