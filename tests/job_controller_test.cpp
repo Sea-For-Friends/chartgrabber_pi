@@ -6097,9 +6097,8 @@ TEST_F(QueueTest, P0345StopAndStartNextInterruptsTheChartDropsItsFollowUpAndStar
     EXPECT_EQ(runs(f.id), 1);
     EXPECT_EQ(order(), (std::vector<std::string>{d.id}));
     EXPECT_EQ(stripText(), "2 charts added: " + e.name + ", " + f.name + ".");
-    EXPECT_EQ(detailsText().rfind(d.name + ": failed - Stopped. Resume any time from My charts.\n" + e.name +
-                                      ": chart added.\n" + f.name + ": chart added.\n",
-                                  0),
+    EXPECT_EQ(detailsText().rfind(
+                  d.name + ": stopped.\n" + e.name + ": chart added.\n" + f.name + ": chart added.\n", 0),
               0u)
         << detailsText();
     const std::size_t calls = busyCalls_.size();
@@ -6126,10 +6125,7 @@ TEST_F(QueueTest, P0345StopAndStartNextDuringTheVersionCheckStartsTheNextChart) 
     EXPECT_EQ(runs(a.id), 0);
     EXPECT_EQ(runs(b.id), 1);
     EXPECT_EQ(stripText(), "Chart added: " + b.name + ".");
-    EXPECT_EQ(detailsText().rfind(a.name + ": failed - Stopped. Resume any time from My charts.\n" + b.name +
-                                      ": chart added.\n",
-                                  0),
-              0u)
+    EXPECT_EQ(detailsText().rfind(a.name + ": stopped.\n" + b.name + ": chart added.\n", 0), 0u)
         << detailsText();
 }
 

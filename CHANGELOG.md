@@ -2,12 +2,16 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
+## 2026.12.6
+
+- Fixed: Details shows "Name: stopped." for a chart that you stopped. Before, it showed "failed".
+
 ## 2026.12.5
 
 - Fixed: the macOS build.
 - Download queue: while a chart downloads, **Download** on New chart reads **Add to queue**, and **Resume** in My charts adds a stopped chart to the queue. The charts start one after another. At most 20 charts wait. My charts shows **Waiting in queue** and **Not started**.
 - While charts wait, the strip shows a **Next** line with the name of the next chart and the number of charts after it. Open **Details** to see the queue list. Each row has a name, a source and a size.
-- To remove a waiting chart, press its **X**. You can also right-click the row and choose **Remove from queue**. Or select the row and press the Delete key (Backspace on macOS). The **X** on the running row stops that chart and starts the next one.
+- To remove a waiting chart, press its **X**. You can also right-click the row and choose **Remove from queue**. The **X** on the running row stops that chart and starts the next one.
 - When you remove a waiting chart that you added on New chart, the plugin deletes it. It leaves no row in My charts.
 - **Stop** stops the running chart and removes all waiting charts. The charts that did not start stay in My charts as **Not started**.
 - The strip gives one summary for the whole run, for example "2 of 3 charts added. Failed: ... See Details."

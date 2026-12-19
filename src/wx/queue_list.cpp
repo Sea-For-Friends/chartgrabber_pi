@@ -59,12 +59,10 @@ QueueList::QueueList(wxWindow* parent, const Look& look)
         dc.Clear();
     });
     SetSizer(new wxBoxSizer(wxVERTICAL));
-    Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent& e) { cg::guarded("queue key", [&] { onKey(e); }); });
     Bind(wxEVT_CONTEXT_MENU, [this](wxContextMenuEvent& e) {
         cg::guarded("queue menu", [&] {
-            // a right click comes from a row's window; the Menu key from the list itself (the selected row)
-            const int at =
-                e.GetEventObject() == this ? selected_ : indexOf(wxDynamicCast(e.GetEventObject(), wxWindow));
+            // a right click comes from a row's window
+            const int at = indexOf(wxDynamicCast(e.GetEventObject(), wxWindow));
             if (at >= 0)
                 showMenu(at);
         });
@@ -102,14 +100,7 @@ void QueueList::applyColours(Ui& ui) {
 }
 
 void QueueList::setRows(std::vector<QueueRow> rows) {
-    std::string keep;
-    if (selected_ >= 0 && selected_ < static_cast<int>(rows_.size()))
-        keep = rows_[selected_].id;
     rows_ = std::move(rows);
-    selected_ = -1;
-    for (size_t i = 0; i < rows_.size(); ++i)
-        if (!keep.empty() && rows_[i].id == keep)
-            selected_ = static_cast<int>(i);
     rebuild();
 }
 
@@ -151,23 +142,11 @@ void QueueList::rebuild() {
         row->Add(x, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRESERVE_SPACE_EVEN_IF_HIDDEN, 6);
         ui.panel->SetSizer(row);
         ui.panel->SetMinSize(wxSize(-1, rowHeight_));
-        const int index = static_cast<int>(i);
-        ui.panel->Bind(wxEVT_PAINT, [panel = ui.panel, this, index](wxPaintEvent&) {
+        ui.panel->Bind(wxEVT_PAINT, [panel = ui.panel](wxPaintEvent&) {
             wxPaintDC dc(panel);
             dc.SetBackground(wxBrush(panel->GetBackgroundColour()));
             dc.Clear();
-            if (index == selected_) { // the Look's text colour, never the system selection colour
-                dc.SetPen(wxPen(panel->GetForegroundColour()));
-                dc.SetBrush(*wxTRANSPARENT_BRUSH);
-                dc.DrawRectangle(panel->GetClientRect());
-            }
         });
-        for (wxWindow* w : {static_cast<wxWindow*>(ui.panel), static_cast<wxWindow*>(ui.name),
-                            static_cast<wxWindow*>(ui.source), static_cast<wxWindow*>(ui.size)})
-            w->Bind(wxEVT_LEFT_DOWN, [this, index](wxMouseEvent&) {
-                select(index);
-                SetFocus();
-            });
         applyColours(ui);
         column->Add(ui.panel, 0, wxEXPAND);
         ui_.push_back(ui);
@@ -194,26 +173,7 @@ void QueueList::layoutRows() {
     GetSizer()->FitInside(this);
 }
 
-void QueueList::select(int index) {
-    if (index == selected_)
-        return;
-    const int old = selected_;
-    selected_ = index;
-    for (int i : {old, index})
-        if (i >= 0 && i < static_cast<int>(ui_.size()))
-            ui_[i].panel->Refresh();
-    if (index < 0 || index >= static_cast<int>(ui_.size()))
-        return;
-    int first = 0, unused = 0;
-    GetViewStart(&unused, &first); // scroll units are rows
-    const int visible = std::max(GetClientSize().y / std::max(rowHeight_, 1), 1);
-    if (index < first)
-        Scroll(0, index);
-    else if (index >= first + visible)
-        Scroll(0, index - visible + 1);
-}
-
-// The X, the menu item and Delete: after the event, because the rows are rebuilt by what they call.
+// The X and the menu item: after the event, because the rows are rebuilt by what they call.
 void QueueList::activate(const QueueRow& row) {
     if (row.running && !row.removable)
         return; // a running "Update all weather charts": its own Stop applies
@@ -235,7 +195,6 @@ void QueueList::showMenu(int index) {
     const QueueRow row = rows_[index];
     if (row.running && !row.removable)
         return;
-    select(index);
     wxMenu menu;
     wxMenuItem* item = menu.Append(wxID_ANY, row.running ? stopAndStartNextText() : removeFromQueueText());
     menu.Bind(
@@ -245,27 +204,6 @@ void QueueList::showMenu(int index) {
         menuForTest(menu);
     else
         PopupMenu(&menu);
-}
-
-void QueueList::onKey(wxKeyEvent& e) {
-    const int count = static_cast<int>(rows_.size());
-    switch (e.GetKeyCode()) {
-    case WXK_UP:
-        select(selected_ < 0 ? count - 1 : std::max(selected_ - 1, 0));
-        return;
-    case WXK_DOWN:
-        select(std::min(selected_ + 1, count - 1));
-        return;
-    case WXK_DELETE:
-#ifdef __WXOSX__
-    case WXK_BACK:
-#endif
-        if (selected_ >= 0 && selected_ < count && !rows_[selected_].running) // stopping stays deliberate
-            activate(rows_[selected_]);
-        return;
-    default:
-        e.Skip();
-    }
 }
 
 int QueueList::indexOf(wxWindow* from) const {
