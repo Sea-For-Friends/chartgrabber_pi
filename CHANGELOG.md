@@ -4,35 +4,30 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 
 ## 2026.12.7
 
-- Fixed: Windows: a chart download sometimes stopped near the end with "The chart could not be written". Fixed in the bundled Chart Grabber CLI 2026.12.2.
+### Added
 
-## 2026.12.6
-
-- Fixed: Details shows "Name: stopped." for a chart that you stopped. Before, it showed "failed".
-
-## 2026.12.5
-
-- Fixed: the macOS build.
-- Download queue: while a chart downloads, **Download** on New chart reads **Add to queue**, and **Resume** in My charts adds a stopped chart to the queue. The charts start one after another. At most 20 charts wait. My charts shows **Waiting in queue** and **Not started**.
+- Download queue: while a chart downloads, **Download** on New chart reads **Add to queue**. **Resume** in My charts adds a stopped chart to the queue. The charts start one after another. At most 20 charts wait. My charts shows **Waiting in queue** and **Not started**.
 - While charts wait, the strip shows a **Next** line with the name of the next chart and the number of charts after it. Open **Details** to see the queue list. Each row has a name, a source and a size.
-- To remove a waiting chart, press its **X**. You can also right-click the row and choose **Remove from queue**. The **X** on the running row stops that chart and starts the next one.
-- When you remove a waiting chart that you added on New chart, the plugin deletes it. It leaves no row in My charts.
-- **Stop** stops the running chart and removes all waiting charts. The charts that did not start stay in My charts as **Not started**.
+- To remove a waiting chart, press its **X**, or right-click the row and choose **Remove from queue**. When you remove a chart that you added on New chart, the plugin deletes it. It leaves no row in My charts.
 - The strip gives one summary for the whole run, for example "2 of 3 charts added. Failed: ... See Details."
-- The check of free disk space and of the data limit counts the new chart together with the waiting charts. The tile limit counts only the new chart.
-- A chart with a weather chart after it counts as added only when its base chart finished. The strip no longer reports a chart that you stopped as failed.
-- Weather on New chart: when you tick or untick **Weather**, the plugin checks the download state again at once.
-- A new Settings option, under Advanced, turns off the hatch outside the chosen source's coverage while you pick an area. Use it on a slow computer. The coverage edge line stays. The hatch is on by default. The option takes effect at once from every Settings entry.
+- New chart: while you pick the area, the plugin draws on the chart where the chosen source has data. Parts of the area outside that coverage are hatched, so you see before the download which part gets no chart. The coverage and the area outline are cut where the view wraps at the opposite side of the world, and the outline follows a rotated chart view.
+- A new Settings option, under Advanced, turns off the hatch while you pick an area. Use it on a slow computer. The coverage edge line stays. The hatch is on by default.
 - The user guide has a gallery of all bundled sources. Each source has a picture, its use and its credit.
 - **More sources** has a **Chart source navigator** link. It opens an online page that shows every bundled chart source on a world chart, with a sample picture of each.
-- Updating from 2026.12.3: Import the new file over the old one, or use Update in the Plugin Manager.
 
-## 2026.12.3
+### Changed
 
-- New chart: while you pick the area, the plugin draws on the chart where the chosen source has data. Parts of the area outside that coverage are hatched, so you see before the download which part gets no chart. The coverage and the area outline are cut where the view wraps at the opposite side of the world, and the outline follows a rotated chart view.
-- Windows: a chart file that OpenCPN still holds open and that cannot be removed is given up after six failed attempts, and the plugin writes the path of the file to its log. Before, it tried again without end. Only the timed retries after a chart list update count toward this limit.
+- **Stop** stops the running chart and removes all waiting charts. The charts that did not start stay in My charts as **Not started**.
+- The check of free disk space and of the data limit counts the new chart together with the waiting charts. The tile limit counts only the new chart.
+- A chart with a weather chart after it counts as added only when its base chart finished.
 - The plugin no longer probes network-share folders when it checks whether a chart folder is already in the OpenCPN chart list, so a slow or unreachable share cannot hold up that check. A folder that you write to through a link into a share is judged by its real path too, and gvfs mounts count as network shares.
-- Updating from 2026.12.2: Import the new file over the old one, or use Update in the Plugin Manager.
+
+### Fixed
+
+- Windows: a chart file that OpenCPN still holds open and that cannot be removed is given up after six failed attempts, and the plugin writes the path of the file to its log. Before, it tried again without end. Only the timed retries after a chart list update count toward this limit.
+- Windows: a chart download sometimes stopped near the end with "The chart could not be written". Fixed in the bundled Chart Grabber CLI 2026.12.2.
+
+Updating from 2026.12.2: Import the new file over the old one, or use Update in the Plugin Manager.
 
 ## 2026.12.2
 
