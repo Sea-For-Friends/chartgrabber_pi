@@ -2,6 +2,10 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
+## 2026.12.7
+
+- Fixed: Windows: a chart download sometimes stopped near the end with "The chart could not be written". Fixed in the bundled Chart Grabber CLI 2026.12.2.
+
 ## 2026.12.6
 
 - Fixed: Details shows "Name: stopped." for a chart that you stopped. Before, it showed "failed".

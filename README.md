@@ -110,30 +110,30 @@ To update, import the new file over the old one.
 **OpenCPN from Debian trixie-backports:** OpenCPN refuses the Import of the Debian 13 file. A refused Import also removes an installed Chart Grabber. Install from the catalog.
 
 <details>
-<summary><b>Plugin files of release 2026.12.6</b></summary>
+<summary><b>Plugin files of release 2026.12.7</b></summary>
 
 Each file contains the [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli) 2026.12.1.
 
 | System | Plugin file |
 |---|---|
-| Debian 12, 64-bit PC | [chartgrabber_pi-2026.12.6-debian-x86_64-12-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-debian-x86_64-12-x86_64.tar.gz) |
-| Debian 13, 64-bit PC | [chartgrabber_pi-2026.12.6-debian-x86_64-13-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-debian-x86_64-13-x86_64.tar.gz) |
-| Debian 12 and Raspberry Pi OS bookworm, ARM 64-bit | [chartgrabber_pi-2026.12.6-debian-arm64-12-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-debian-arm64-12-arm64.tar.gz) |
-| Debian 13 and Raspberry Pi OS trixie, ARM 64-bit | [chartgrabber_pi-2026.12.6-debian-arm64-13-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-debian-arm64-13-arm64.tar.gz) |
-| Ubuntu 24.04, 64-bit PC | [chartgrabber_pi-2026.12.6-debian-x86_64-12-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-debian-x86_64-12-x86_64.tar.gz) |
-| Ubuntu 24.04, ARM 64-bit | [chartgrabber_pi-2026.12.6-debian-arm64-12-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-debian-arm64-12-arm64.tar.gz) |
-| Ubuntu 26.04, 64-bit PC | [chartgrabber_pi-2026.12.6-ubuntu-x86_64-26.04-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-ubuntu-x86_64-26.04-x86_64.tar.gz) |
-| Ubuntu 26.04, ARM 64-bit | [chartgrabber_pi-2026.12.6-ubuntu-arm64-26.04-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-ubuntu-arm64-26.04-arm64.tar.gz) |
-| CachyOS, 64-bit PC | [chartgrabber_pi-2026.12.6-cachyos-x86_64-rolling-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-cachyos-x86_64-rolling-x86_64.tar.gz) |
-| Windows 10/11, 64-bit PC | [chartgrabber_pi-2026.12.6-windows-x86.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-windows-x86.tar.gz) |
-| Debian 12, 32-bit ARM (armhf) | [chartgrabber_pi-2026.12.6-debian-armhf-12-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-debian-armhf-12-armhf.tar.gz) |
-| Debian 13, 32-bit ARM (armhf) | [chartgrabber_pi-2026.12.6-debian-armhf-13-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-debian-armhf-13-armhf.tar.gz) |
-| Raspberry Pi OS 32-bit (trixie) | [chartgrabber_pi-2026.12.6-raspbian-armhf-13-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-raspbian-armhf-13-armhf.tar.gz) |
-| macOS 12 or newer, Apple and Intel | [chartgrabber_pi-2026.12.6-macos-universal.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-macos-universal.tar.gz) |
-| Flatpak OpenCPN 5.12, 64-bit PC | [chartgrabber_pi-2026.12.6-flatpak-x86_64-24.08-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-flatpak-x86_64-24.08-x86_64.tar.gz) |
-| Flatpak OpenCPN 5.12, ARM 64-bit | [chartgrabber_pi-2026.12.6-flatpak-aarch64-24.08-aarch64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-flatpak-aarch64-24.08-aarch64.tar.gz) |
-| Flatpak OpenCPN 5.14, 64-bit PC | [chartgrabber_pi-2026.12.6-flatpak-x86_64-25.08-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-flatpak-x86_64-25.08-x86_64.tar.gz) |
-| Flatpak OpenCPN 5.14, ARM 64-bit | [chartgrabber_pi-2026.12.6-flatpak-aarch64-25.08-aarch64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.6/chartgrabber_pi-2026.12.6-flatpak-aarch64-25.08-aarch64.tar.gz) |
+| Debian 12, 64-bit PC | [chartgrabber_pi-2026.12.7-debian-x86_64-12-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-debian-x86_64-12-x86_64.tar.gz) |
+| Debian 13, 64-bit PC | [chartgrabber_pi-2026.12.7-debian-x86_64-13-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-debian-x86_64-13-x86_64.tar.gz) |
+| Debian 12 and Raspberry Pi OS bookworm, ARM 64-bit | [chartgrabber_pi-2026.12.7-debian-arm64-12-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-debian-arm64-12-arm64.tar.gz) |
+| Debian 13 and Raspberry Pi OS trixie, ARM 64-bit | [chartgrabber_pi-2026.12.7-debian-arm64-13-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-debian-arm64-13-arm64.tar.gz) |
+| Ubuntu 24.04, 64-bit PC | [chartgrabber_pi-2026.12.7-debian-x86_64-12-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-debian-x86_64-12-x86_64.tar.gz) |
+| Ubuntu 24.04, ARM 64-bit | [chartgrabber_pi-2026.12.7-debian-arm64-12-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-debian-arm64-12-arm64.tar.gz) |
+| Ubuntu 26.04, 64-bit PC | [chartgrabber_pi-2026.12.7-ubuntu-x86_64-26.04-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-ubuntu-x86_64-26.04-x86_64.tar.gz) |
+| Ubuntu 26.04, ARM 64-bit | [chartgrabber_pi-2026.12.7-ubuntu-arm64-26.04-arm64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-ubuntu-arm64-26.04-arm64.tar.gz) |
+| CachyOS, 64-bit PC | [chartgrabber_pi-2026.12.7-cachyos-x86_64-rolling-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-cachyos-x86_64-rolling-x86_64.tar.gz) |
+| Windows 10/11, 64-bit PC | [chartgrabber_pi-2026.12.7-windows-x86.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-windows-x86.tar.gz) |
+| Debian 12, 32-bit ARM (armhf) | [chartgrabber_pi-2026.12.7-debian-armhf-12-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-debian-armhf-12-armhf.tar.gz) |
+| Debian 13, 32-bit ARM (armhf) | [chartgrabber_pi-2026.12.7-debian-armhf-13-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-debian-armhf-13-armhf.tar.gz) |
+| Raspberry Pi OS 32-bit (trixie) | [chartgrabber_pi-2026.12.7-raspbian-armhf-13-armhf.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-raspbian-armhf-13-armhf.tar.gz) |
+| macOS 12 or newer, Apple and Intel | [chartgrabber_pi-2026.12.7-macos-universal.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-macos-universal.tar.gz) |
+| Flatpak OpenCPN 5.12, 64-bit PC | [chartgrabber_pi-2026.12.7-flatpak-x86_64-24.08-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-flatpak-x86_64-24.08-x86_64.tar.gz) |
+| Flatpak OpenCPN 5.12, ARM 64-bit | [chartgrabber_pi-2026.12.7-flatpak-aarch64-24.08-aarch64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-flatpak-aarch64-24.08-aarch64.tar.gz) |
+| Flatpak OpenCPN 5.14, 64-bit PC | [chartgrabber_pi-2026.12.7-flatpak-x86_64-25.08-x86_64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-flatpak-x86_64-25.08-x86_64.tar.gz) |
+| Flatpak OpenCPN 5.14, ARM 64-bit | [chartgrabber_pi-2026.12.7-flatpak-aarch64-25.08-aarch64.tar.gz](https://github.com/Sea-For-Friends/chartgrabber_pi/releases/download/v2026.12.7/chartgrabber_pi-2026.12.7-flatpak-aarch64-25.08-aarch64.tar.gz) |
 
 The release page has the checksums. All releases: [plugin](https://github.com/Sea-For-Friends/chartgrabber_pi/releases), [Chart Grabber CLI](https://github.com/Sea-For-Friends/chart-grabber-cli/releases).
 
