@@ -29,6 +29,10 @@ Chart Grabber is an OpenCPN plugin that saves charts for offline use. It replace
 - **Your own sources.** Add a source file (`.source.json`) of your own, also a source that needs your own key. SAS.Planet sources (`.zmp` folders) also work.
 - **Nothing else to install.** The plugin file contains the Chart Grabber CLI, the program that downloads the charts.
 
+![Rain radar over Brittany and the Bay of Biscay, on top of a downloaded chart with depth shading.](docs/images/readme-weather-radar.png)
+
+Base chart: EMODnet Bathymetry (CC BY 4.0). Rain radar: RainViewer.
+
 ![One area in three views: a satellite image, depth shading from lidar data, and the two together.](docs/images/readme-three-layers.png)
 
 ![The download queue. The strip shows the running chart and the Next line, and Details shows the waiting charts.](docs/images/readme-download-queue.png)
