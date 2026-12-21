@@ -7,6 +7,7 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 ### Changed
 
 - **Seamarks on top** is off at the first start. Choosing another chart no longer ticks or unticks it. The plugin keeps your last choice.
+- The message "Not official charts" shows once for each OpenCPN run. After you click **OK**, it does not come back until you start OpenCPN again. Tick **Don't show again** to hide it for good.
 
 ## 2026.12.7
 
