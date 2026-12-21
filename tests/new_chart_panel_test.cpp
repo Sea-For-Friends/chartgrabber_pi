@@ -5143,6 +5143,7 @@ TEST_F(PanelWeatherTest, P0308_AChartKeptUnderAnotherFileNameIsTheOneReplaced) {
         useFixture();
         sources_->holdRun(true);
         store_->setDisclaimerShown();
+        saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
         makeDialog();
         waitEstimate();
         typeInto(nameField(), "T");
