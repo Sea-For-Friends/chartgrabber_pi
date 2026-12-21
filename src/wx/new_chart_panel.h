@@ -179,10 +179,9 @@ private:
     bool pendingReload_ = false;
     bool sourcesRunning_ = false;
     bool firstFill_ = true; // the first fill applies LastSeamarks
-    bool lastSeamarks_ = true;
+    bool lastSeamarks_ = false;
     bool sourceFailure_ = false; // sourceReason_ is a failure that offers Preferences
     wxString sourceReason_;      // why no source is usable yet (empty: a source is chosen)
-    std::string baseGuid_;       // the GUID selected after the last fill / choice
     std::string lastSource_;     // LastSource at creation, then the GUID the user picked in this session
     std::vector<std::string> choiceGuids_; // GUID of every choice entry
     // the weather row

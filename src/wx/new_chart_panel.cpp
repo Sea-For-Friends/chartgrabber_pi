@@ -1104,12 +1104,10 @@ void NewChartPanel::fillSources() {
     moreSources_->Enable(true);
     if (!entries.empty()) {
         sourceChoice_->SetSelection(selected);
-        const cg::SourceRecord* base = entries[selected];
-        const bool changed = firstFill_ || !sameGuid(base->guid, baseGuid_);
-        baseGuid_ = base->guid; // a preselection is not a pick: lastSource_ stays
+        // Only the saved choice sets the tick, once; a base change never touches it.
         const cg::SourceRecord* layer = findSource(favourites_.seamarks);
-        if (layer && layer->usable() && changed)
-            seamarks_->SetValue(firstFill_ ? lastSeamarks_ : isImagery(*base));
+        if (layer && layer->usable() && firstFill_)
+            seamarks_->SetValue(lastSeamarks_);
         firstFill_ = false;
     }
     updateSeamarks();
@@ -1127,9 +1125,7 @@ void NewChartPanel::chartChosen() {
     const int i = sourceChoice_->GetSelection();
     if (i == wxNOT_FOUND || std::size_t(i) >= choiceGuids_.size())
         return;
-    baseGuid_ = lastSource_ = choiceGuids_[i];
-    if (const cg::SourceRecord* base = selectedSource(); base && seamarks_->IsEnabled())
-        seamarks_->SetValue(isImagery(*base));
+    lastSource_ = choiceGuids_[i];
     updateImagery();
     updateCoverage();
     showRange(); // the source-limit note follows the base
