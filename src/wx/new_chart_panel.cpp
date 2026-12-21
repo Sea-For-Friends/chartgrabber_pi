@@ -67,11 +67,7 @@ constexpr std::string_view kTermsGuids[] = {"{7B743985-BC5F-4AB6-8915-AC5DBBB8F5
 constexpr cg::Band kBandOrder[] = {cg::Band::Passage, cg::Band::Coastal, cg::Band::Approach,
                                    cg::Band::Harbour};
 
-bool sameGuid(std::string_view a, std::string_view b) { // ASCII case-insensitive
-    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
-        return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-    });
-}
+using cg::sameGuid;
 
 bool needsTermsNote(const cg::SourceRecord& r) {
     return std::any_of(std::begin(kTermsGuids), std::end(kTermsGuids),
@@ -187,6 +183,7 @@ NewChartPanel::NewChartPanel(wxWindow* parent, ConfigStore& config, const Look& 
     const ConfigStore::LastChoice last = config.loadLastChoice();
     routeGuid_ = cg::fromUtf8(last.routeGuid);
     lastSource_ = last.sourceGuid;
+    recent_ = config.recentPicks();
     lastSeamarks_ = last.seamarks;
     weatherOn_ = last.weather;
     weatherPick_ = last.weatherGuid;
@@ -831,28 +828,33 @@ void NewChartPanel::openMoreSources() {
 
 void NewChartPanel::pickSource(const std::string& guid) {
     const cg::SourceRecord* pick = guid.empty() ? nullptr : findSource(guid);
-    if (!pick)
+    if (!pick || !pick->usable() || (pick->kind != "map" && !pick->isLayer()))
         return;
-    // The pick takes the last slot of the choice (the LastSource slot), replacing a previous pick; a curated
-    // source that is in the choice is simply selected.
+    // A curated source is only selected; any other pick goes to the front of the recent list and the
+    // entries are built again (curated rows, then the list in its new order).
+    if (!inChartList(pick->guid)) {
+        rememberPick(pick->guid);
+        setChoiceEntries(choiceEntries());
+    }
     int at = -1;
     for (std::size_t i = 0; i < choiceGuids_.size(); ++i)
         if (sameGuid(choiceGuids_[i], pick->guid))
             at = int(i);
-    if (at < 0) {
-        if (!choiceGuids_.empty() &&
-            !inChartList(choiceGuids_.back())) { // the previous LastSource / pick slot
-            choiceGuids_.pop_back();
-            sourceChoice_->Delete(sourceChoice_->GetCount() - 1);
-        }
-        choiceGuids_.push_back(pick->guid);
-        sourceChoice_->Append(cg::fromUtf8(cg::choiceLabel(pick->name)));
-        at = int(choiceGuids_.size()) - 1;
-    }
+    if (at < 0)
+        return; // not reachable: a curated row is listed when usable, a recent pick was just added
     sourceChoice_->SetSelection(at);
     sourceChoice_->Enable(true);
     sourceReason_.clear();
     chartChosen();
+}
+
+// A More-sources OK or the base of a Download: the source goes to the front of the recent list, which is
+// stored at once. A curated chart row is always listed and never takes a slot.
+void NewChartPanel::rememberPick(const std::string& guid) {
+    if (guid.empty() || inChartList(guid))
+        return;
+    recent_ = cg::pushRecentPick(recent_, guid);
+    config_.setRecentPicks(recent_);
 }
 
 // ---- Sources ----
@@ -1058,21 +1060,43 @@ const cg::SourceRecord* NewChartPanel::selectedSource() const {
     return findSource(choiceGuids_[i]);
 }
 
-// chart choice: curated chart sources present and usable, then LastSource, else one empty entry
-// "Choose in More sources..." (no source is chosen for the sailor) when some usable map exists.
-void NewChartPanel::fillSources() {
-    sourcesRunning_ = false;
+// The choice entries: the curated chart sources present and usable, then the recent picks that are present,
+// usable and a map or a layer. A pick that is absent or refused stays in recent_ and is just not listed.
+std::vector<const cg::SourceRecord*> NewChartPanel::choiceEntries() const {
     std::vector<const cg::SourceRecord*> entries;
-    auto add = [&](const cg::SourceRecord* r) {
-        if (r && (r->kind == "map" || (r->isLayer() && inChartList(r->guid))) && r->usable() &&
+    auto add = [&](const cg::SourceRecord* r, bool layerOk) {
+        if (r && (r->kind == "map" || (r->isLayer() && layerOk)) && r->usable() &&
             std::none_of(entries.begin(), entries.end(),
                          [&](const cg::SourceRecord* e) { return sameGuid(e->guid, r->guid); }))
             entries.push_back(r);
     };
-    for (const std::string& g : favourites_.chart)
-        add(findSource(g));
-    if (!lastSource_.empty())
-        add(findSource(lastSource_));
+    for (const std::string& g : favourites_.chart) {
+        const cg::SourceRecord* r = findSource(g);
+        add(r, r && inChartList(r->guid));
+    }
+    for (const std::string& g : recent_)
+        add(findSource(g), true);
+    return entries;
+}
+
+void NewChartPanel::setChoiceEntries(const std::vector<const cg::SourceRecord*>& entries) {
+    sourceChoice_->Clear();
+    choiceGuids_.clear();
+    for (const cg::SourceRecord* r : entries) {
+        sourceChoice_->Append(cg::fromUtf8(cg::choiceLabel(r->name)));
+        choiceGuids_.push_back(r->guid);
+    }
+}
+
+// chart choice: curated chart sources, then the recent picks, else one empty entry
+// "Choose in More sources..." (no source is chosen for the sailor) when some usable map exists.
+void NewChartPanel::fillSources() {
+    sourcesRunning_ = false;
+    std::vector<const cg::SourceRecord*> entries = choiceEntries();
+    auto add = [&](const cg::SourceRecord* r) {
+        if (r && r->kind == "map" && r->usable())
+            entries.push_back(r);
+    };
     bool placeholder = false; // a usable map exists but nothing is favourite or last used
     if (entries.empty()) {
         for (const std::size_t i : cg::sourcesDialogOrder(sources_)) {
@@ -1084,15 +1108,11 @@ void NewChartPanel::fillSources() {
             }
         }
     }
-    sourceChoice_->Clear();
-    choiceGuids_.clear();
+    setChoiceEntries(entries);
     int selected = 0;
-    for (const cg::SourceRecord* r : entries) {
-        if (!lastSource_.empty() && sameGuid(r->guid, lastSource_))
-            selected = int(choiceGuids_.size());
-        sourceChoice_->Append(cg::fromUtf8(cg::choiceLabel(r->name)));
-        choiceGuids_.push_back(r->guid);
-    }
+    for (std::size_t i = 0; i < entries.size(); ++i)
+        if (!lastSource_.empty() && sameGuid(entries[i]->guid, lastSource_))
+            selected = int(i);
     if (placeholder) {
         sourceChoice_->Append(uiText(UiText::ChooseInMoreSources));
         choiceGuids_.push_back(std::string()); // no record: selectedSource() is null, Download stays off
@@ -1911,6 +1931,7 @@ void NewChartPanel::beginDownload(bool overwrite) {
         config_.saveChart(followUp);
     }
     // 8
+    rememberPick(base->guid);
     ConfigStore::LastChoice last;
     last.sourceGuid = base->guid;
     last.seamarks = seamarks_->GetValue();

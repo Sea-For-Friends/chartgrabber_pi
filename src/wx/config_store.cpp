@@ -2,6 +2,7 @@
 #include "config_store.h"
 
 #include "geo_math.h"
+#include "plugin_conf.h"
 #include "plugin_log.h"
 #include "portable.h"
 #include "sources_folder.h"
@@ -286,6 +287,17 @@ bool ConfigStore::disclaimerShown() const {
 
 void ConfigStore::setDisclaimerShown() {
     writeFlag(config_, "DisclaimerShown", true);
+    config_->Flush();
+}
+
+std::vector<std::string> ConfigStore::recentPicks() const {
+    if (const std::optional<wxString> raw = readRaw(config_, "RecentSources"))
+        return cg::parseRecentPicks(cg::toUtf8(*raw));
+    return cg::parseRecentPicks(cg::toUtf8(readText(config_, "LastSource")));
+}
+
+void ConfigStore::setRecentPicks(const std::vector<std::string>& picks) {
+    writeText(config_, "RecentSources", cg::formatRecentPicks(picks));
     config_->Flush();
 }
 

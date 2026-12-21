@@ -5,6 +5,7 @@
 
 #include "types.h"
 
+#include <cstddef>
 #include <map>
 #include <string>
 #include <string_view>
@@ -32,6 +33,18 @@ ConfFile readConf(const std::string& utf8Path); // missing or unreadable: found 
 std::string confBesideSources(const std::string& bundledSourcesDir, std::string_view name);
 
 bool looksLikeGuid(std::string_view s); // '{' 8-4-4-4-12 hex digits (either case) '}'
+
+bool sameGuid(std::string_view a, std::string_view b); // ASCII case-insensitive
+
+// The sources the user picked last (More sources, or the base of a Download), most recent first; one list
+// for maps and layers together.
+inline constexpr std::size_t kRecentPicks = 3;
+// Text of the RecentSources key: GUIDs joined by ',' . Parts that are not GUIDs and repeats are dropped; the
+// first kRecentPicks stay.
+std::vector<std::string> parseRecentPicks(std::string_view text);
+std::string formatRecentPicks(const std::vector<std::string>& picks);
+// The GUID moves to the front (a repeat is moved, not doubled); the list is cut to kRecentPicks.
+std::vector<std::string> pushRecentPick(std::vector<std::string> picks, std::string_view guid);
 
 using SourceDescriptions = std::map<std::string, std::string>; // key: GUID, ASCII upper-cased
 

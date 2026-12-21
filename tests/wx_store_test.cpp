@@ -403,6 +403,24 @@ TEST_F(Store, DisclaimerIsFlushedToDisk) {
     EXPECT_NE(slurp(conf_).find("DisclaimerShown=1"), std::string::npos);
 }
 
+TEST_F(Store, RecentPicksReadTheKeyAndMigrateFromLastSourceOnlyWhenTheKeyIsAbsentP0375) {
+    const std::string a = "{11111111-AAAA-4AAA-8AAA-000000000001}";
+    const std::string b = "{22222222-BBBB-4BBB-8BBB-000000000002}";
+    EXPECT_TRUE(store_->recentPicks().empty()) << "no key, no LastSource";
+    config_->Write("/PlugIns/ChartGrabber/LastSource", wxString("not a guid"));
+    EXPECT_TRUE(store_->recentPicks().empty());
+    config_->Write("/PlugIns/ChartGrabber/LastSource", wxString(a));
+    EXPECT_EQ(store_->recentPicks(), std::vector<std::string>{a}) << "the migration";
+    config_->Write("/PlugIns/ChartGrabber/RecentSources", wxString());
+    EXPECT_TRUE(store_->recentPicks().empty()) << "a key that is present but empty does not fall back";
+    store_->setRecentPicks({b, a});
+    EXPECT_NE(slurp(conf_).find("RecentSources=" + b + "," + a), std::string::npos) << "written and flushed";
+    config_.reset();
+    open();
+    EXPECT_EQ(store_->recentPicks(), (std::vector<std::string>{b, a}));
+    EXPECT_EQ(store_->loadLastChoice().sourceGuid, a) << "LastSource is not touched";
+}
+
 TEST_F(Store, LastChoiceRoundTripAndBandLettersInSpecOrder) {
     ConfigStore::LastChoice c;
     c.sourceGuid = "GUID-\xC3\xA9";

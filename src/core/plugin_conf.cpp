@@ -102,6 +102,47 @@ bool looksLikeGuid(std::string_view s) {
     return true;
 }
 
+bool sameGuid(std::string_view a, std::string_view b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
+        return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+    });
+}
+
+std::vector<std::string> parseRecentPicks(std::string_view text) {
+    std::vector<std::string> out;
+    while (out.size() < kRecentPicks) {
+        const std::size_t comma = text.find(',');
+        const std::string_view part = text.substr(0, comma);
+        if (looksLikeGuid(part) &&
+            std::none_of(out.begin(), out.end(), [&](const std::string& g) { return sameGuid(g, part); }))
+            out.emplace_back(part);
+        if (comma == std::string_view::npos)
+            break;
+        text.remove_prefix(comma + 1);
+    }
+    return out;
+}
+
+std::string formatRecentPicks(const std::vector<std::string>& picks) {
+    std::string out;
+    for (const std::string& g : picks) {
+        if (!out.empty())
+            out.push_back(',');
+        out += g;
+    }
+    return out;
+}
+
+std::vector<std::string> pushRecentPick(std::vector<std::string> picks, std::string_view guid) {
+    picks.erase(
+        std::remove_if(picks.begin(), picks.end(), [&](const std::string& g) { return sameGuid(g, guid); }),
+        picks.end());
+    picks.insert(picks.begin(), std::string(guid));
+    if (picks.size() > kRecentPicks)
+        picks.resize(kRecentPicks);
+    return picks;
+}
+
 SourceDescriptions descriptionsFrom(const ConfFile& f, std::vector<std::string>& problems) {
     SourceDescriptions out;
     if (f.format > 1) {
