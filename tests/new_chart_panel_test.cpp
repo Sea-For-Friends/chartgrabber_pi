@@ -1972,6 +1972,21 @@ TEST_F(RecentPicksTest, ThreePicksOfMapsAndLayersAreListedNewestFirstAFourthDrop
 
 TEST_F(RecentPicksTest, APickDoesNotChangeTheSeamarksTickAndADropDownChoiceWritesNothingP0375) {
     useAllRecords();
+    // From the empty entry the first fill is not done yet (the saved tick is still to be applied): a pick
+    // must not run it. The saved tick is on, the tick shown is off.
+    std::ofstream(root_ / "data" / "favourite-sources.conf", std::ios::binary | std::ios::trunc)
+        << "format\t1\nseamarks\t" << kSeamarkLayer << "\n";
+    saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
+    makeDialog();
+    ASSERT_EQ(entries(), std::vector<std::string>{kChooseInMore});
+    ASSERT_TRUE(seamarks()->IsEnabled());
+    ASSERT_TRUE(seamarks()->GetValue());
+    seamarks()->SetValue(false);
+    pickMore("Gamma");
+    ASSERT_EQ(selected(), "Gamma");
+    EXPECT_FALSE(seamarks()->GetValue()) << "the pick did not apply the saved tick";
+    destroyDialog();
+    stub::installFavourites(root_);
     store_->setRecentPicks({kBeta, kDelta});
     makeDialog();
     ASSERT_EQ(entries(), (std::vector<std::string>{kNameEsri, kNameMapnik, "Beta layer", "Delta"}));
@@ -3263,6 +3278,9 @@ TEST_F(DownloadTest, TheBaseOfADownloadMovesToTheFrontOfTheRecentListACuratedBas
     saveLast([&](ConfigStore::LastChoice& c) { c.sourceGuid = kEsri; });
     sources_->holdRun(true);
     ready();
+    EXPECT_EQ(entries(),
+              (std::vector<std::string>{kNameEsri, kNameMapnik, "Delta", "Beta layer", kNameCyrillic}))
+        << "the page made again lists the new order";
     ASSERT_EQ(selected(), kNameEsri);
     {
         Answerer answers({});
