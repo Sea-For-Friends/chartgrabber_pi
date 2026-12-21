@@ -3330,7 +3330,7 @@ TEST_F(DownloadTest, P0373PlainOkSilencesTheNoticeUntilTheNextPluginRun) {
         click(labelled<wxButton>("Add to queue"));
         EXPECT_TRUE(runUntil([] { return !anyQuestion(); }));
         EXPECT_TRUE(answers.shown.empty()) << "no notice for the queued chart";
-        EXPECT_EQ(jobDirs().size(), 2u);
+        EXPECT_EQ(jobDirs().size(), 1u) << "the queued chart waits without a job folder";
     }
     const std::string bundled = store_->bundledSourcesDir();
     sources_->holdRun(false);
@@ -3427,6 +3427,9 @@ TEST_F(DownloadTest, TheThreeQuestionsComeInOrderAndTheLastAnswerDecidesTheStart
         fs::create_directories(chartFolder());
         std::ofstream(fs::path(chartFolder()) / "T.mbtiles") << "x";
         config_->DeleteAll(); // the disclaimer is asked again
+        const std::string bundled = store_->bundledSourcesDir();
+        store_ = std::make_unique<ConfigStore>(config_.get()); // a new run: the notice is asked again
+        store_->setBundledSourcesDir(bundled);
         setSettings([&](cg::Settings& s) {
             s.chartDir = chartFolder();
             s.slowConnection = true;
