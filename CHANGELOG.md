@@ -2,6 +2,12 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
+## Unreleased
+
+### Changed
+
+- **Seamarks on top** is off at the first start. Choosing another chart no longer ticks or unticks it. The plugin keeps your last choice.
+
 ## 2026.12.7
 
 ### Added

@@ -169,7 +169,8 @@ TEST_F(Store, DefaultsWhenNothingStored) {
     EXPECT_TRUE(s.hatchCoverage) << "HatchCoverage missing (older version): the hatch is on";
     EXPECT_FALSE(store_->disclaimerShown());
     const auto c = store_->loadLastChoice();
-    EXPECT_TRUE(c.seamarks);
+    EXPECT_FALSE(c.seamarks) << "LastSeamarks missing: unticked";
+    EXPECT_FALSE(c.weather) << "LastWeather missing: unticked";
     EXPECT_TRUE(c.bands.empty());
 }
 
@@ -365,9 +366,16 @@ TEST_F(Store, ValidValuesAreKeptAndLogNothing) {
 TEST_F(Store, AnInvalidFlagOfTheLastChoiceIsLoggedToo) {
     LogCapture log;
     config_->Write("/PlugIns/ChartGrabber/LastSeamarks", wxString("7"));
-    EXPECT_TRUE(store_->loadLastChoice().seamarks);
+    EXPECT_FALSE(store_->loadLastChoice().seamarks);
     EXPECT_EQ(log.lines,
-              std::vector<std::string>{"ChartGrabber: setting LastSeamarks=7 is invalid; using 1"});
+              std::vector<std::string>{"ChartGrabber: setting LastSeamarks=7 is invalid; using 0"});
+}
+
+TEST_F(Store, ASavedLastSeamarksIsKeptNotReplacedByTheDefault) {
+    config_->Write("/PlugIns/ChartGrabber/LastSeamarks", wxString("1"));
+    EXPECT_TRUE(store_->loadLastChoice().seamarks);
+    config_->Write("/PlugIns/ChartGrabber/LastSeamarks", wxString("0"));
+    EXPECT_FALSE(store_->loadLastChoice().seamarks);
 }
 
 TEST_F(Store, TheWeatherKeysRoundTripAndAnInvalidLastWeatherIsLoggedAndReadAsZero) {
@@ -398,19 +406,19 @@ TEST_F(Store, DisclaimerIsFlushedToDisk) {
 TEST_F(Store, LastChoiceRoundTripAndBandLettersInSpecOrder) {
     ConfigStore::LastChoice c;
     c.sourceGuid = "GUID-\xC3\xA9";
-    c.seamarks = false;
+    c.seamarks = true;
     c.bands = {cg::Band::Harbour, cg::Band::Passage, cg::Band::Approach}; // not in letter order
     c.advancedZooms = "8-10,12";
     c.routeGuid = "ROUTE-7";
     store_->saveLastChoice(c);
     const std::string file = slurp(conf_);
     EXPECT_NE(file.find("LastBands=P,A,H"), std::string::npos) << file;
-    EXPECT_NE(file.find("LastSeamarks=0"), std::string::npos) << file;
+    EXPECT_NE(file.find("LastSeamarks=1"), std::string::npos) << file;
     config_.reset();
     open();
     const auto r = store_->loadLastChoice();
     EXPECT_EQ(r.sourceGuid, c.sourceGuid);
-    EXPECT_FALSE(r.seamarks);
+    EXPECT_TRUE(r.seamarks);
     EXPECT_EQ(r.bands, c.bands);
     EXPECT_EQ(r.advancedZooms, "8-10,12");
     EXPECT_EQ(r.routeGuid, "ROUTE-7");

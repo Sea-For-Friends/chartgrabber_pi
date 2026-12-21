@@ -676,6 +676,7 @@ TEST_F(PanelTest, WithoutFavouritesTheEmptyEntrySelectsNoSourceKeepsDownloadOffA
 // ---- the sources run: loading, failures, Preferences, reload ----
 
 TEST_F(PanelTest, WhileTheRunLastsTheChoiceSaysLoadingAndIsDisabled) {
+    saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
     sources_->hold(true);
     makeDialog(false);
     EXPECT_EQ(entries(), std::vector<std::string>{kLoading});
@@ -683,7 +684,7 @@ TEST_F(PanelTest, WhileTheRunLastsTheChoiceSaysLoadingAndIsDisabled) {
     EXPECT_EQ(status(), kLoading);
     EXPECT_FALSE(moreSources()->IsEnabled());
     EXPECT_FALSE(seamarks()->IsEnabled());
-    EXPECT_TRUE(seamarks()->GetValue()) << "keeps its value (LastSeamarks default on)";
+    EXPECT_TRUE(seamarks()->GetValue()) << "keeps the saved value";
     EXPECT_FALSE(preferences()->IsShown());
     waitRuns(1);
     EXPECT_TRUE(loading()) << "still running";
@@ -1077,22 +1078,30 @@ TEST_F(PanelTest, TheImageryRuleIsTheGroupSatelliteOrAMapNameWithAnImageryWord) 
         int index;
         bool imagery;
     };
+    EXPECT_FALSE(seamarks()->GetValue()) << "fresh config: unticked";
     for (const Step& st : {Step{3, false}, Step{0, true}, Step{1, false}, Step{2, true}}) {
         choose(chart(), st.index);
         SCOPED_TRACE(selected());
         EXPECT_EQ(shows(kImagery), st.imagery);
-        EXPECT_EQ(seamarks()->GetValue(), st.imagery);
+        EXPECT_FALSE(seamarks()->GetValue()) << "a base change does not tick the box";
+    }
+    tick(seamarks());
+    for (const Step& st : {Step{3, false}, Step{0, true}, Step{1, false}, Step{2, true}}) {
+        choose(chart(), st.index);
+        SCOPED_TRACE(selected());
+        EXPECT_TRUE(seamarks()->GetValue()) << "a base change does not untick the user's tick";
     }
 }
 
 // ---- the seamarks checkbox ----
 
-TEST_F(PanelTest, TheFirstFillAppliesLastSeamarksAndEveryBaseChangeFollowsTheSatelliteSet) {
+TEST_F(PanelTest, TheFirstFillAppliesLastSeamarksAndNoBaseChangeTouchesTheTick) {
     struct Row {
         bool last;
         const char* base;
     };
-    for (const Row& row : {Row{false, kGoogle}, Row{true, kMapnik}}) {
+    for (const Row& row :
+         {Row{false, kGoogle}, Row{true, kMapnik}, Row{true, kGoogle}, Row{false, kMapnik}}) {
         SCOPED_TRACE(std::string("LastSeamarks ") + (row.last ? "on, " : "off, ") + row.base);
         saveLast([&](ConfigStore::LastChoice& c) {
             c.seamarks = row.last;
@@ -1102,31 +1111,30 @@ TEST_F(PanelTest, TheFirstFillAppliesLastSeamarksAndEveryBaseChangeFollowsTheSat
         EXPECT_EQ(seamarks()->GetValue(), row.last) << "first fill";
         EXPECT_TRUE(seamarks()->IsEnabled());
         EXPECT_FALSE(text(kSeamarksMissing));
-        // [Esri, Google, Bing, Mapnik]; satellite set = the first three.
-        const std::vector<std::pair<int, bool>> steps = {{3, false}, {0, true}, {2, true}, {1, true}};
-        for (const auto& [index, expected] : steps) {
+        // [Esri, Google, Bing, Mapnik]: imagery and not, the tick stays.
+        for (int index : {3, 0, 2, 1}) {
             choose(chart(), index);
-            EXPECT_EQ(seamarks()->GetValue(), expected) << selected();
+            EXPECT_EQ(seamarks()->GetValue(), row.last) << selected();
         }
         destroyDialog();
     }
 }
 
-TEST_F(PanelTest, AReloadFollowsTheBaseRuleOnlyWhenTheSelectedSourceChanged) {
+TEST_F(PanelTest, AReloadKeepsTheUsersTickWhateverTheBase) {
     saveLast([&](ConfigStore::LastChoice& c) { c.sourceGuid = kGoogle; });
     makeDialog();
     ASSERT_EQ(selected(), kNameGoogle);
-    ASSERT_TRUE(seamarks()->GetValue());
-    tick(seamarks()); // the user unticks
+    ASSERT_FALSE(seamarks()->GetValue());
+    tick(seamarks()); // the user ticks
     panel()->reloadSources();
     waitLoaded();
     EXPECT_EQ(selected(), kNameGoogle);
-    EXPECT_FALSE(seamarks()->GetValue()) << "same base after the reload: the user's choice stays";
+    EXPECT_TRUE(seamarks()->GetValue()) << "same base after the reload: the user's choice stays";
     sources_->records({map(kEsri, kNameEsri), map(kMapnik, kNameMapnik), layer(kSeamarkLayer, kNameSeamark)});
     panel()->reloadSources();
     waitLoaded();
     EXPECT_EQ(selected(), kNameEsri) << "Google is gone";
-    EXPECT_TRUE(seamarks()->GetValue()) << "another base: the satellite rule";
+    EXPECT_TRUE(seamarks()->GetValue()) << "another base: the user's choice stays";
 }
 
 TEST_F(PanelTest, APreselectionNeverReplacesTheSavedSourceButAUserPickDoes) {
@@ -1150,7 +1158,10 @@ TEST_F(PanelTest, APreselectionNeverReplacesTheSavedSourceButAUserPickDoes) {
 }
 
 TEST_F(PanelTest, TheSeamarksValueIsKeptAfterAFailedSourcesRun) {
-    saveLast([&](ConfigStore::LastChoice& c) { c.sourceGuid = kGoogle; });
+    saveLast([&](ConfigStore::LastChoice& c) {
+        c.sourceGuid = kGoogle;
+        c.seamarks = true;
+    });
     makeDialog();
     ASSERT_TRUE(seamarks()->GetValue());
     sources_->exitWith(1);
@@ -1161,6 +1172,7 @@ TEST_F(PanelTest, TheSeamarksValueIsKeptAfterAFailedSourcesRun) {
 }
 
 TEST_F(PanelTest, AMissingSeamarkLayerDisablesAndUnticksTheCheckboxWithItsNote) {
+    saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
     sources_->records({map(kEsri, kNameEsri), map(kMapnik, kNameMapnik)});
     makeDialog();
     EXPECT_FALSE(seamarks()->IsEnabled());
@@ -1169,7 +1181,7 @@ TEST_F(PanelTest, AMissingSeamarkLayerDisablesAndUnticksTheCheckboxWithItsNote) 
     ASSERT_NE(note, nullptr);
     EXPECT_GT(note->GetPosition().x, seamarks()->GetPosition().x) << "right of the checkbox";
     choose(chart(), 0);
-    EXPECT_FALSE(seamarks()->GetValue()) << "a satellite base does not tick a missing layer";
+    EXPECT_FALSE(seamarks()->GetValue()) << "a base change does not tick a missing layer";
 }
 
 // the note beside the check box breaks into lines inside the page width (800 DIP less the caption,
@@ -1764,8 +1776,7 @@ TEST_F(PanelTest, TheChoiceHoldsTheNineCuratedMapsInTableOrderAndTheShippedSeven
                                                    kNameEmodWorld, kNameEmodEurope}));
 }
 
-// the bundled group Satellite (not a GUID list) gives the imagery line and seamarks default
-// on.
+// the bundled group Satellite (not a GUID list) gives the imagery line; the seamarks tick stays off.
 TEST_F(PanelTest, SentinelAndUsgsAreSatelliteAndEmodnetAndOpenTopoMapAreNot) {
     sources_->records({map(kEmodEurope, kNameEmodEurope), map(kTopo, kNameTopo),
                        map(kUsgs, kNameUsgs, 3857, "ok", "Satellite"), layer(kSeamarkLayer, kNameSeamark),
@@ -1779,7 +1790,7 @@ TEST_F(PanelTest, SentinelAndUsgsAreSatelliteAndEmodnetAndOpenTopoMapAreNot) {
     for (const auto& [index, satellite] : steps) {
         choose(chart(), index);
         SCOPED_TRACE(selected());
-        EXPECT_EQ(seamarks()->GetValue(), satellite);
+        EXPECT_FALSE(seamarks()->GetValue());
         EXPECT_EQ(shows(kImagery), satellite);
     }
 }
@@ -2652,13 +2663,14 @@ protected:
 // ---- the estimate ----
 
 TEST_F(DownloadTest, TheEstimateLineShowsTheSumsAndTheCliGetsTheArgumentsOfSpec81) {
+    saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
     sources_->estimateOut(estimate1950());
     ready();
     EXPECT_TRUE(
         std::regex_match(estimateLine(), std::regex("About 1 950 tiles, 38 MB to download, 70 MB on disk "
                                                     "\\([0-9]+(\\.[0-9])? (MB|GB) free\\)")))
         << estimateLine();
-    // Base and seamarks (the satellite set ticks them), --maps / --cache, no network flag.
+    // Base and seamarks (saved ticked), --maps / --cache, no network flag.
     EXPECT_EQ(sources_->estimateArgv(),
               std::vector<std::string>{
                   "estimate --format=tsv --progress=lines --maps " + (root_ / "data" / "sources-x").string() +
@@ -2683,6 +2695,7 @@ TEST_F(DownloadTest, APickedMapsFolderIsPassedToTheEstimateAndTheRun) {
     std::ofstream(fs::path(maps) / "Sea" / "Extra" / "OpenSeaMap.zmp")
         << "x"; // --maps is passed only when the folder holds a source
     setSettings([&](cg::Settings& s) { s.mapsDir = maps; });
+    saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
     const std::string bundled = (root_ / "bundled d'x").string();
     useBundledDir(bundled);
     store_->setDisclaimerShown();
@@ -2805,6 +2818,7 @@ TEST_F(DownloadTest, ANewChangeCancelsTheRunningEstimateAndItsResultIsDiscarded)
 }
 
 TEST_F(DownloadTest, ARouteIsEstimatedAsACorridorFromTheGpxFileOfTheJobsFolder) {
+    saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
     useRoute();
     sources_->estimateOut(estimate1950());
     makeDialog();
@@ -3079,6 +3093,7 @@ TEST_F(DownloadTest, DownloadWritesTheJobFilesSavesTheChoiceStartsTheJobAndHides
             s.slowConnection = row.slow;
             s.dataBudgetMb = 100000;
         });
+        saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
         store_->setDisclaimerShown();
         sources_->estimateOut(estimate1950());
         ready();
@@ -3140,6 +3155,7 @@ TEST_F(DownloadTest, DownloadWritesTheJobFilesSavesTheChoiceStartsTheJobAndHides
 }
 
 TEST_F(DownloadTest, ARouteDownloadWritesRouteGpxAndTheCorridorAndSavesTheRouteChoice) {
+    saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
     useRoute();
     store_->setDisclaimerShown();
     sources_->holdRun(true);
@@ -4854,7 +4870,7 @@ TEST_F(PanelWeatherTest, TheWeatherPicturesAreBasesAfterTheCuratedMapsWithoutIma
                                                "NASA VIIRS NOAA-20 true colour (daily, clouds)"};
     ASSERT_EQ(entries(), expected);
     EXPECT_EQ(u(chart()->GetToolTipText()), "Esri World Imagery") << "a short name is its own tool tip";
-    EXPECT_TRUE(seamarks()->GetValue());
+    EXPECT_FALSE(seamarks()->GetValue()) << "fresh config: unticked";
     EXPECT_TRUE(shows(kImagery));
     EXPECT_TRUE(shows(kTermsNote));
     choose(chart(), 6);
@@ -4869,7 +4885,7 @@ TEST_F(PanelWeatherTest, TheWeatherPicturesAreBasesAfterTheCuratedMapsWithoutIma
     EXPECT_FALSE(shows(kTermsNote));
     EXPECT_FALSE(seamarks()->GetValue());
     choose(chart(), 0);
-    EXPECT_TRUE(seamarks()->GetValue());
+    EXPECT_FALSE(seamarks()->GetValue());
     EXPECT_TRUE(shows(kImagery));
 }
 
@@ -5127,6 +5143,7 @@ TEST_F(PanelWeatherTest, P0308_AChartKeptUnderAnotherFileNameIsTheOneReplaced) {
         useFixture();
         sources_->holdRun(true);
         store_->setDisclaimerShown();
+        saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
         makeDialog();
         waitEstimate();
         typeInto(nameField(), "T");
@@ -5291,8 +5308,9 @@ TEST_F(PanelWeatherTest, TheSeamarkLayersLimitAddsItsZoomAndTheEstimateAndJobIni
     });
     store_->setDisclaimerShown();
     sources_->holdRun(true);
+    saveLast([&](ConfigStore::LastChoice& c) { c.seamarks = true; });
     makeDialog();
-    ASSERT_TRUE(seamarks()->GetValue()) << "Esri is a satellite base: seamarks on";
+    ASSERT_TRUE(seamarks()->GetValue()) << "saved ticked";
     waitEstimate();
     EXPECT_NE(sources_->estimateArgv().back().find(" --zooms 6,8-14"), std::string::npos)
         << sources_->estimateArgv().back();

@@ -24,7 +24,7 @@ public:
 
     struct LastChoice {
         std::string sourceGuid;
-        bool seamarks = true;
+        bool seamarks = false;
         bool weather = false;    // LastWeather
         std::string weatherGuid; // LastWeatherSource
         std::set<cg::Band> bands;
