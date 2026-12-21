@@ -38,6 +38,10 @@ public:
 
     bool disclaimerShown() const;
     void setDisclaimerShown();
+    // OK on the notice without "Don't show again": the notice stays quiet until the plugin is loaded
+    // again. Kept in memory only, nothing is written to the config.
+    bool noticeAcknowledged() const { return noticeAcknowledged_; }
+    void acknowledgeNotice() { noticeAcknowledged_ = true; }
     void setWarnDetailLevels(bool on); // key WarnDetailLevels only, then Flush()
     bool firstSuccessShown() const;    // key FirstSuccessShown
     void setFirstSuccessShown();
@@ -87,5 +91,6 @@ public:
 private:
     wxFileConfig* config_; // owned by OpenCPN
     std::string bundledSourcesDir_;
+    bool noticeAcknowledged_ = false;
     mutable std::set<std::string> invalidLogged_; // keys whose invalid value was logged (once per session)
 };

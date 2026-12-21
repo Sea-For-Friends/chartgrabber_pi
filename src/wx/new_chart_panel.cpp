@@ -1719,7 +1719,7 @@ void NewChartPanel::continueDownload(int step) {
         return askDownload(Question::Buttons::YesNo,
                            overBudgetQuestion(in.totals.bytesToDownload, settings.dataBudgetMb), wxString(),
                            2);
-    if (step <= 2 && !config_.disclaimerShown()) // 2
+    if (step <= 2 && !config_.disclaimerShown() && !config_.noticeAcknowledged()) // 2
         return askDownload(Question::Buttons::OkCancel, disclaimerText(), dontShowAgainText(), 3);
     if (!selectedSource() ||
         !areaBox_) // unreachable: Download is enabled only with valid inputs (inputReason)
@@ -1742,6 +1742,8 @@ void NewChartPanel::askDownload(Question::Buttons buttons, const wxString& text,
                                   Enable(true);
                                   if (!yes)
                                       return;
+                                  if (next == 3) // OK on the notice (step 2 continues with step 3)
+                                      config_.acknowledgeNotice();
                                   if (ticked) // only the notice has a check box
                                       config_.setDisclaimerShown();
                                   folders_.clear(); // the question may have waited a long time

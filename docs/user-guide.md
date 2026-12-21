@@ -23,6 +23,8 @@ Chart Grabber is an OpenCPN plugin that downloads charts for offline use. You pi
 
 **Not official charts. Do not use for navigation alone. Respect the terms of use of each chart source.**
 
+Chart Grabber shows this message when you click **Download**. Click **OK** to continue. The message does not come back until you start OpenCPN again. To hide it for good, tick **Don't show again** before you click **OK**.
+
 ## What problems it solves
 
 Getting online charts into OpenCPN for offline use used to take several programs: download tiles with SAS.Planet or Mobile Atlas Creator (MOBAC), sometimes process them in QGIS, convert them to a format OpenCPN reads (MBTiles or KAP), then add the folder to OpenCPN. With Chart Grabber it is one dialog inside OpenCPN, and the chart appears in OpenCPN's chart list. Resuming, updating and refreshing weather are handled too.

@@ -3286,19 +3286,13 @@ TEST_F(DownloadTest, TheDisclaimerIsAskedOnceWithDontShowAgainAndCancelStartsNot
         EXPECT_TRUE(dialog_->IsShown());
     }
     {
-        Answerer answers(
-            std::vector<Answerer::Answer>{{true, false}}); // OK without the tick: asked again next time
+        Answerer answers(std::vector<Answerer::Answer>{{false}}); // Cancel again: still asked
         download();
         EXPECT_EQ(answers.shown.size(), 1u);
-        EXPECT_EQ(jobDirs().size(), 1u);
-        EXPECT_FALSE(store_->disclaimerShown());
+        EXPECT_EQ(jobDirs().size(), 0u);
     }
     sources_->holdRun(false);
-    destroyDialog();
-    fs::remove_all(jobsRoot());
     {
-        makeDialog();
-        waitEstimate();
         Answerer answers(std::vector<Answerer::Answer>{{true, true}}); // OK with the tick
         download();
         EXPECT_EQ(answers.shown.size(), 1u);
@@ -3317,6 +3311,56 @@ TEST_F(DownloadTest, TheDisclaimerIsAskedOnceWithDontShowAgainAndCancelStartsNot
         EXPECT_TRUE(answers.shown.empty()) << "ticked: never asked again";
         EXPECT_EQ(jobDirs().size(), 1u);
     }
+}
+
+TEST_F(DownloadTest, P0373PlainOkSilencesTheNoticeUntilTheNextPluginRun) {
+    sources_->holdRun(true);
+    ready();
+    {
+        Answerer answers(std::vector<Answerer::Answer>{{true, false}}); // OK without the tick
+        download();
+        EXPECT_EQ(answers.shown.size(), 1u);
+        EXPECT_EQ(answers.checkBoxLabel, "Don't show again");
+        EXPECT_EQ(jobDirs().size(), 1u);
+        EXPECT_FALSE(store_->disclaimerShown()) << "nothing is stored";
+        EXPECT_EQ(config_->Read("/PlugIns/ChartGrabber/DisclaimerShown", 7L), 7L) << "nothing is written";
+    }
+    {
+        Answerer answers({}); // the same run, a job is running: Add to queue
+        click(labelled<wxButton>("Add to queue"));
+        EXPECT_TRUE(runUntil([] { return !anyQuestion(); }));
+        EXPECT_TRUE(answers.shown.empty()) << "no notice for the queued chart";
+        EXPECT_EQ(jobDirs().size(), 2u);
+    }
+    const std::string bundled = store_->bundledSourcesDir();
+    sources_->holdRun(false);
+    ASSERT_TRUE(runUntil([&] { return !jobs_->busy(); }));
+    destroyDialog();
+    fs::remove_all(jobsRoot());
+    {
+        makeDialog(); // the dialog is opened again in the same run
+        waitEstimate();
+        Answerer answers({});
+        download();
+        EXPECT_TRUE(answers.shown.empty()) << "not asked after the dialog was closed and opened again";
+        EXPECT_EQ(jobDirs().size(), 1u);
+    }
+    ASSERT_TRUE(runUntil([&] { return !jobs_->busy(); }));
+    destroyDialog();
+    fs::remove_all(jobsRoot());
+    store_ = std::make_unique<ConfigStore>(config_.get()); // OpenCPN restarted: a new plugin object
+    store_->setBundledSourcesDir(bundled);
+    {
+        makeDialog();
+        waitEstimate();
+        Answerer answers(std::vector<Answerer::Answer>{{true, false}});
+        download();
+        EXPECT_EQ(answers.shown.size(), 1u) << "asked again after a restart";
+        EXPECT_EQ(answers.shown[0], kDisclaimer);
+    }
+    ASSERT_TRUE(runUntil([&] { return !jobs_->busy(); }));
+    destroyDialog();
+    fs::remove_all(jobsRoot());
 }
 
 TEST_F(DownloadTest, AnExistingChartFileAsksReplaceAndNoStartsNothingYesRunsWithOverwrite) {
