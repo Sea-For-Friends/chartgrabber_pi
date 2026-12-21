@@ -379,3 +379,30 @@ TEST(FavouriteSources, EverySatelliteSourceFileAndFixtureRecordHasTheGroupSatell
 
 } // namespace
 } // namespace cg
+
+TEST(RecentPicks, ParseDropsBadPartsRepeatsInAnotherCaseAndKeepsTheFirstThree) {
+    const std::string a = "{11111111-AAAA-4AAA-8AAA-000000000001}";
+    const std::string b = "{22222222-BBBB-4BBB-8BBB-00000000000b}";
+    const std::string c = "{33333333-CCCC-4CCC-8CCC-000000000003}";
+    const std::string d = "{44444444-DDDD-4DDD-8DDD-000000000004}";
+    EXPECT_EQ(
+        cg::parseRecentPicks(a + ",nonsense," + b + ",{11111111-aaaa-4aaa-8aaa-000000000001}," + c + "," + d),
+        (std::vector<std::string>{a, b, c}));
+    EXPECT_EQ(cg::parseRecentPicks(a + ", " + b + "," + b + "," + b), (std::vector<std::string>{a, b}))
+        << "a part with a space is not a GUID; the later repeats are dropped";
+    EXPECT_TRUE(cg::parseRecentPicks("").empty());
+    EXPECT_TRUE(cg::parseRecentPicks(",,").empty());
+    EXPECT_EQ(cg::formatRecentPicks({a, b}), a + "," + b);
+    EXPECT_EQ(cg::formatRecentPicks({}), "");
+}
+
+TEST(RecentPicks, PushMovesARepeatToTheFrontAndCutsToThree) {
+    const std::vector<std::string> list = {"{11111111-AAAA-4AAA-8AAA-000000000001}",
+                                           "{22222222-BBBB-4BBB-8BBB-000000000002}",
+                                           "{33333333-CCCC-4CCC-8CCC-000000000003}"};
+    EXPECT_EQ(cg::pushRecentPick(list, "{33333333-cccc-4ccc-8ccc-000000000003}"),
+              (std::vector<std::string>{"{33333333-cccc-4ccc-8ccc-000000000003}", list[0], list[1]}));
+    EXPECT_EQ(cg::pushRecentPick(list, "{44444444-DDDD-4DDD-8DDD-000000000004}"),
+              (std::vector<std::string>{"{44444444-DDDD-4DDD-8DDD-000000000004}", list[0], list[1]}));
+    EXPECT_EQ(cg::pushRecentPick({}, list[1]), std::vector<std::string>{list[1]});
+}

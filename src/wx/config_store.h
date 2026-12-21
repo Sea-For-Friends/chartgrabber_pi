@@ -36,6 +36,11 @@ public:
     LastChoice loadLastChoice() const;
     void saveLastChoice(const LastChoice& c);
 
+    // The recent picks of the Chart list (key RecentSources), most recent first. A config without the key
+    // starts from LastSource alone when that is a GUID.
+    std::vector<std::string> recentPicks() const;
+    void setRecentPicks(const std::vector<std::string>& picks); // that key only, then Flush()
+
     bool disclaimerShown() const;
     void setDisclaimerShown();
     // OK on the notice without "Don't show again": the notice stays quiet until the plugin is loaded

@@ -115,8 +115,11 @@ private:
     void updateCoverage();
     void loadFavourites();
     bool inChartList(std::string_view guid) const;
-    void fillSources();                       // the chart choice from sources_ after an exit-0 run
-    void sourceFailed(const wxString& text);  // status reason + Preferences button
+    void fillSources();                      // the chart choice from sources_ after an exit-0 run
+    void sourceFailed(const wxString& text); // status reason + Preferences button
+    std::vector<const cg::SourceRecord*> choiceEntries() const;
+    void setChoiceEntries(const std::vector<const cg::SourceRecord*>& entries);
+    void rememberPick(const std::string& guid);
     void pickSource(const std::string& guid); // the rest of openMoreSources: the pick into the choice
     void openPreferences();
     void chartChosen();    // wxEVT_CHOICE: base changed
@@ -182,7 +185,8 @@ private:
     bool lastSeamarks_ = false;
     bool sourceFailure_ = false; // sourceReason_ is a failure that offers Preferences
     wxString sourceReason_;      // why no source is usable yet (empty: a source is chosen)
-    std::string lastSource_;     // LastSource at creation, then the GUID the user picked in this session
+    std::string lastSource_;     // LastSource at creation, then the GUID chosen in the list in this session
+    std::vector<std::string> recent_;      // RecentSources: the last picks, most recent first
     std::vector<std::string> choiceGuids_; // GUID of every choice entry
     // the weather row
     std::vector<std::string> weatherGuids_; // GUID of every weather choice entry, CLI order

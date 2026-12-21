@@ -93,7 +93,7 @@ Chart Grabber does not run on OpenCPN for Android. Make the charts on a PC or a 
 
 1. Move the chart to the area you want.
 2. Click the **Chart Grabber** toolbar button, or right-click the chart and choose **Chart Grabber: new chart of this view...**. The **New chart** page opens with **Current view**.
-3. Pick a source under **Chart** (**More sources...** lists all of them).
+3. Pick a source under **Chart** (**More sources...** lists all of them). The list keeps the last three sources that you picked in **More sources...** or used for a download.
 4. The estimate appears by itself: "About ... tiles, ... to download, ... on disk (... free)".
 5. Press **Download**. A strip shows progress.
 6. At "Chart added", press **Show**. If the chart is not visible, click it in the chart bar at the bottom. MBTiles charts need OpenGL (Options > Display > Advanced).
@@ -376,7 +376,7 @@ OpenCPN, Options, Plugins, Chart Grabber, **Preferences**.
 | "OpenCPN from Flathub can only keep charts inside your home folder" | Flatpak OpenCPN cannot write outside your home folder: choose a chart folder inside it under Settings, Advanced, **Save charts in**. |
 | Import plugin refuses the tarball | Check the [system table](#install) and that you have OpenCPN 5.10.2 or newer. With OpenCPN from Debian trixie-backports, OpenCPN always refuses Import of the Debian 13 file: install from the [catalog](#install-from-the-opencpn-catalog). A refused Import also removes an installed Chart Grabber (OpenCPN uninstalls it by name), so install it again from the catalog. |
 | macOS asks "OpenCPN was prevented from modifying apps" or for local network access | Deny or ignore it: in our macOS test (OpenCPN 5.12.4) nothing broke. The local network prompt appears when OpenCPN is started from a terminal app. |
-| "The list of favourite chart sources is missing or damaged" | The first entries of **Chart** and the order of **Weather on top** come from the file `favourite-sources.conf` in the plugin's data folder; the warning shows its full path and the reason. Until it is repaired, Chart Grabber uses the lines it can read, your last source and **More sources...**; downloading works. To repair it with internet (a phone will do): click **Download a fresh copy** under the warning (it opens the file of your plugin version), download the file, save it over the old one under the same name, then press **Reload** in **More sources...**. Without internet: import the plugin tarball of your version again from your saved copy (Options, Plugins, **Import plugin...**, see [Install by Import](#install-by-import)); this puts back every file of the plugin. |
+| "The list of favourite chart sources is missing or damaged" | The first entries of **Chart** and the order of **Weather on top** come from the file `favourite-sources.conf` in the plugin's data folder; the warning shows its full path and the reason. Until it is repaired, Chart Grabber uses the lines it can read, your last sources and **More sources...**; downloading works. To repair it with internet (a phone will do): click **Download a fresh copy** under the warning (it opens the file of your plugin version), download the file, save it over the old one under the same name, then press **Reload** in **More sources...**. Without internet: import the plugin tarball of your version again from your saved copy (Options, Plugins, **Import plugin...**, see [Install by Import](#install-by-import)); this puts back every file of the plugin. |
 
 ### Uninstall
 

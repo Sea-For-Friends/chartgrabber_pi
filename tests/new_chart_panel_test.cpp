@@ -104,6 +104,7 @@ const char* const kNameSeamark = "OSM OpenSeaMap";
 const char* const kDelta = "{11111111-AAAA-4AAA-8AAA-000000000001}";
 const char* const kBeta = "{22222222-BBBB-4BBB-8BBB-000000000002}";
 const char* const kAlfa = "{33333333-CCCC-4CCC-8CCC-000000000003}";
+const char* const kGamma = "{44444444-DDDD-4DDD-8DDD-000000000004}";
 const char* const kYandex = "{5E04039A-331E-4D2C-B051-B00F8871BB39}";     // Yandex - Satellite, EPSG:3395
 const char* const kNameCyrillic = "\xD0\x90\xD0\xBB\xD1\x84\xD0\xB0 d'x"; // "Алфа d'x"
 
@@ -1868,11 +1869,11 @@ TEST_F(PanelTest, TheNavigationNoteFollowsTheSelectedBase) {
     EXPECT_FALSE(shows(kNavNote));
 }
 
-TEST_F(PanelTest, AMoreSourcesPickTakesTheLastSlotOfTheChoiceAndTheImageryLineFollowsItsName) {
+TEST_F(PanelTest, AMoreSourcesPickGoesToTheFrontOfTheRecentListAndTheImageryLineFollowsItsName) {
     sources_->records({map(kMapnik, kNameMapnik), map(kGoogle, kNameGoogle), map(kEsri, kNameEsri),
                        layer(kSeamarkLayer, kNameSeamark), map(kDelta, "Delta"), map(kBeta, "Beta Sat"),
                        map(kYandex, "Yandex - Satellite", 3395, "projection")});
-    saveLast([&](ConfigStore::LastChoice& c) { c.sourceGuid = kDelta; }); // LastSource holds the last slot
+    saveLast([&](ConfigStore::LastChoice& c) { c.sourceGuid = kDelta; }); // the one slot of an older version
     makeDialog();
     ASSERT_EQ(entries(), (std::vector<std::string>{kNameEsri, kNameGoogle, kNameMapnik, "Delta"}));
     ASSERT_EQ(selected(), "Delta");
@@ -1885,17 +1886,20 @@ TEST_F(PanelTest, AMoreSourcesPickTakesTheLastSlotOfTheChoiceAndTheImageryLineFo
         bool imagery;
     };
     const std::vector<Row> rows = {
-        // a pick replaces the previous pick / LastSource slot; "... Sat" shows the imagery line
-        {"a new pick replaces the last slot",
+        // "... Sat" shows the imagery line; the earlier pick stays listed behind it
+        {"a new pick is listed first among the recent ones",
          "Beta Sat",
-         {kNameEsri, kNameGoogle, kNameMapnik, "Beta Sat"},
+         {kNameEsri, kNameGoogle, kNameMapnik, "Beta Sat", "Delta"},
          true},
         // a pick that is already in the choice is only selected
         {"a curated pick is selected, nothing is added",
          kNameMapnik,
-         {kNameEsri, kNameGoogle, kNameMapnik, "Beta Sat"},
+         {kNameEsri, kNameGoogle, kNameMapnik, "Beta Sat", "Delta"},
          false},
-        {"a name without a satellite word", "Delta", {kNameEsri, kNameGoogle, kNameMapnik, "Delta"}, false},
+        {"a listed recent pick moves to the front",
+         "Delta",
+         {kNameEsri, kNameGoogle, kNameMapnik, "Delta", "Beta Sat"},
+         false},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.name);
@@ -1916,6 +1920,88 @@ TEST_F(PanelTest, AMoreSourcesPickTakesTheLastSlotOfTheChoiceAndTheImageryLineFo
     // The pick is the source of the estimate that followed it (Delta, the last pick).
     EXPECT_NE(sources_->estimateArgv().back().find(std::string(" --source ") + kDelta + " "),
               std::string::npos);
+}
+
+// Picks through More sources; the page waits for the estimate of each.
+class RecentPicksTest : public PanelTest {
+protected:
+    void pickMore(const char* name) {
+        const std::size_t runs = sources_->estimateArgv().size();
+        MoreSourcesDriver driver(
+            [&](SourcesDialog& dlg, wxListCtrl& list) { MoreSourcesDriver::pick(dlg, list, name); });
+        clickUntilFound(moreSources(), driver);
+        ASSERT_TRUE(driver.found);
+        waitEstimateRuns(runs + 1);
+        waitEstimate();
+        waitSourcesDialogGone();
+    }
+    void useAllRecords() {
+        sources_->records({map(kMapnik, kNameMapnik), map(kEsri, kNameEsri),
+                           layer(kSeamarkLayer, kNameSeamark), map(kDelta, "Delta"),
+                           layer(kBeta, "Beta layer"), map(kAlfa, kNameCyrillic), map(kGamma, "Gamma")});
+    }
+};
+
+TEST_F(RecentPicksTest, ThreePicksOfMapsAndLayersAreListedNewestFirstAFourthDropsTheOldestP0375) {
+    useAllRecords();
+    makeDialog();
+    ASSERT_EQ(entries(), (std::vector<std::string>{kNameEsri, kNameMapnik}));
+    pickMore("Delta");
+    pickMore("Beta layer");
+    pickMore(kNameCyrillic);
+    EXPECT_EQ(entries(),
+              (std::vector<std::string>{kNameEsri, kNameMapnik, kNameCyrillic, "Beta layer", "Delta"}));
+    EXPECT_EQ(store_->recentPicks(), (std::vector<std::string>{kAlfa, kBeta, kDelta}));
+    pickMore("Gamma");
+    EXPECT_EQ(entries(),
+              (std::vector<std::string>{kNameEsri, kNameMapnik, "Gamma", kNameCyrillic, "Beta layer"}));
+    EXPECT_EQ(store_->recentPicks(), (std::vector<std::string>{kGamma, kAlfa, kBeta}));
+    pickMore("Beta layer"); // moved to the front, not doubled
+    EXPECT_EQ(store_->recentPicks(), (std::vector<std::string>{kBeta, kGamma, kAlfa}));
+    EXPECT_EQ(entries(),
+              (std::vector<std::string>{kNameEsri, kNameMapnik, "Beta layer", "Gamma", kNameCyrillic}));
+    pickMore(kNameMapnik); // curated: selected, nothing stored
+    EXPECT_EQ(store_->recentPicks(), (std::vector<std::string>{kBeta, kGamma, kAlfa}));
+    EXPECT_EQ(selected(), kNameMapnik);
+    // the page made again on the same config: no Download in between, the layer is listed again
+    destroyDialog();
+    makeDialog();
+    EXPECT_EQ(entries(),
+              (std::vector<std::string>{kNameEsri, kNameMapnik, "Beta layer", "Gamma", kNameCyrillic}));
+}
+
+TEST_F(RecentPicksTest, APickDoesNotChangeTheSeamarksTickAndADropDownChoiceWritesNothingP0375) {
+    useAllRecords();
+    store_->setRecentPicks({kBeta, kDelta});
+    makeDialog();
+    ASSERT_EQ(entries(), (std::vector<std::string>{kNameEsri, kNameMapnik, "Beta layer", "Delta"}));
+    ASSERT_TRUE(seamarks()->IsEnabled());
+    seamarks()->SetValue(true);
+    pickMore("Gamma");
+    EXPECT_TRUE(seamarks()->GetValue());
+    store_->setRecentPicks({kBeta, kDelta});
+    destroyDialog();
+    makeDialog();
+    choose(chart(), 3); // Delta of [Esri, Mapnik, Beta layer, Delta]
+    ASSERT_EQ(selected(), "Delta");
+    choose(chart(), 0);
+    EXPECT_EQ(store_->recentPicks(), (std::vector<std::string>{kBeta, kDelta})) << "a choice is not a pick";
+}
+
+TEST_F(RecentPicksTest, ASourceThatIsAbsentOrRefusedKeepsItsSlotAndComesBackP0375) {
+    sources_->records({map(kMapnik, kNameMapnik), map(kEsri, kNameEsri), map(kDelta, "Delta", 3395),
+                       layer(kBeta, "Beta layer"), map(kAlfa, kNameCyrillic)});
+    store_->setRecentPicks({kDelta, kGamma, kBeta});
+    makeDialog();
+    ASSERT_EQ(entries(), (std::vector<std::string>{kNameEsri, kNameMapnik, "Beta layer"}));
+    pickMore(kNameCyrillic);
+    EXPECT_EQ(store_->recentPicks(), (std::vector<std::string>{kAlfa, kDelta, kGamma}))
+        << "the hidden ones keep their slots; the oldest, Beta, is pushed out";
+    destroyDialog();
+    sources_->records({map(kMapnik, kNameMapnik), map(kEsri, kNameEsri), map(kDelta, "Delta"),
+                       map(kGamma, "Gamma"), map(kAlfa, kNameCyrillic)});
+    makeDialog();
+    EXPECT_EQ(entries(), (std::vector<std::string>{kNameEsri, kNameMapnik, kNameCyrillic, "Delta", "Gamma"}));
 }
 
 TEST_F(PanelTest, AMoreSourcesPickReplacesTheEmptyEntryAndDownloadFollows) {
@@ -3152,6 +3238,39 @@ TEST_F(DownloadTest, DownloadWritesTheJobFilesSavesTheChoiceStartsTheJobAndHides
         sources_->holdRun(false);
         destroyDialog();
     }
+}
+
+TEST_F(DownloadTest, TheBaseOfADownloadMovesToTheFrontOfTheRecentListACuratedBaseChangesNothingP0375) {
+    store_->setDisclaimerShown();
+    sources_->estimateOut(estimate1950());
+    sources_->records({map(kMapnik, kNameMapnik), map(kEsri, kNameEsri), layer(kSeamarkLayer, kNameSeamark),
+                       map(kDelta, "Delta"), layer(kBeta, "Beta layer"), map(kAlfa, kNameCyrillic)});
+    store_->setRecentPicks({kBeta, kAlfa, kDelta});
+    saveLast([&](ConfigStore::LastChoice& c) { c.sourceGuid = kDelta; });
+    sources_->holdRun(true);
+    ready();
+    ASSERT_EQ(selected(), "Delta");
+    {
+        Answerer answers({});
+        download();
+    }
+    EXPECT_EQ(store_->recentPicks(), (std::vector<std::string>{kDelta, kBeta, kAlfa}));
+    EXPECT_EQ(store_->loadLastChoice().sourceGuid, kDelta);
+    sources_->holdRun(false);
+    ASSERT_TRUE(runUntil([&] { return !jobs_->busy(); }));
+    destroyDialog();
+    // Esri is curated: it is the base of the Download, the regional picks stay as they are
+    saveLast([&](ConfigStore::LastChoice& c) { c.sourceGuid = kEsri; });
+    sources_->holdRun(true);
+    ready();
+    ASSERT_EQ(selected(), kNameEsri);
+    {
+        Answerer answers({});
+        download();
+    }
+    EXPECT_EQ(store_->recentPicks(), (std::vector<std::string>{kDelta, kBeta, kAlfa}));
+    EXPECT_EQ(store_->loadLastChoice().sourceGuid, kEsri);
+    sources_->holdRun(false);
 }
 
 TEST_F(DownloadTest, ARouteDownloadWritesRouteGpxAndTheCorridorAndSavesTheRouteChoice) {
