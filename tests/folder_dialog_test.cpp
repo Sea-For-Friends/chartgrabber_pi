@@ -14,12 +14,16 @@
 
 namespace {
 
-// A folder with a space, a quote and a non-ASCII name; it exists, as GTK needs for a folder chooser.
-wxString testFolder() {
-    const wxString dir = wxFileName::GetTempDir() + "/cg folder d'x " + wxString::FromUTF8("Балтика");
-    wxFileName::Mkdir(dir, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
-    return dir;
-}
+// A folder with a space, a quote and a non-ASCII name; GTK needs it to exist. Each test has its own, as
+// the tests run side by side.
+struct TestFolder {
+    explicit TestFolder(const wxString& test)
+        : path(wxFileName::GetTempDir() + "/cg " + test + " d'x " + wxString::FromUTF8("Балтика")) {
+        wxFileName::Mkdir(path, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+    }
+    ~TestFolder() { wxFileName::Rmdir(path); }
+    const wxString path;
+};
 
 #ifdef __WXGTK__
 // GTK opens the start folder from its event loop, also for a dialog that is not shown; wx reports no path
@@ -40,7 +44,8 @@ wxString openFolder(GtkFileChooser* chooser) {
 #endif
 
 TEST(FolderDialog, TheUserCanCreateAFolderInTheChooser) {
-    const wxString start = testFolder();
+    const TestFolder folder("chooser");
+    const wxString start = folder.path;
     const std::unique_ptr<wxDirDialog> dialog(cg::newFolderDialog(nullptr, "Pick one", start));
     EXPECT_FALSE(dialog->HasFlag(wxDD_DIR_MUST_EXIST));
     EXPECT_EQ(dialog->GetMessage(), wxString("Pick one"));
@@ -69,7 +74,8 @@ private:
 };
 
 TEST(FolderDialog, TheChooserSetsThePathOnlyOnOk) {
-    const wxString start = testFolder();
+    const TestFolder folder("answer");
+    const wxString start = folder.path;
     wxString path = "untouched";
     {
         AnswerModal hook(wxID_CANCEL);
