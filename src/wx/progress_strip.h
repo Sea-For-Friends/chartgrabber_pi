@@ -17,6 +17,7 @@
 #include <wx/weakref.h>
 
 #include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -50,6 +51,9 @@ public:
     // The Details fold's text is: the drag line (Job with a store, until the first drop), the headline when
     // it was cut to three lines, then `details`.
     void setDetails(const wxString& details);
+    // Test seams: how often setDetails ran and how often the strip was placed.
+    int detailsPushesForTest() const { return detailsPushes_; }
+    int placementsForTest() const { return placements_; }
     void openDetails(bool open); // the fold opened or closed by code (first success)
     // The download queue: the running chart, then the waiting ones (empty = nothing waits). While charts wait
     // the strip shows one "Next:" line under its row and, in the Details fold, the list above the log.
@@ -70,6 +74,19 @@ public:
     static inline std::function<wxRect()> workAreaForTest;
 
 private:
+    // What a placement depends on and can change without a call into the strip. Text, buttons and the fold
+    // change only through calls that place the strip themselves.
+    struct PlaceInputs {
+        wxSize canvas;
+        wxPoint origin; // the canvas on the screen (window host)
+        wxRect self;    // the strip (window host: its frame): something else may move it
+        wxRect work;    // the display's work area (window host), else empty
+        int chartbar = 0, dip = 0, charHeight = 0;
+        bool operator==(const PlaceInputs&) const = default;
+    };
+    PlaceInputs placeInputs() const; // needs canvas_
+    void placeIfChanged();           // the timer: place() only when the inputs differ from the last placement
+    wxRect workArea() const;
     void place();
     void logPlaced(); // the `placed` line
     wxString logName() const { return role_ == Role::Job ? "job" : "hint"; }
@@ -130,7 +147,9 @@ private:
     wxPoint
         lastSet_; // window host: where place() left the frame; another position = moved by the system menu
     bool haveSet_ = false;
-    wxPoint pressPoint_, pressPos_; // canvas client pixels
-    bool placedSinceShow_ = false;  // the log's `placed` line of this show was written
-    wxString lastPlaced_;           // the last `placed` text written
+    wxPoint pressPoint_, pressPos_;       // canvas client pixels
+    std::optional<PlaceInputs> placedAt_; // at the last placement; empty = the next tick places
+    int placements_ = 0, detailsPushes_ = 0;
+    bool placedSinceShow_ = false; // the log's `placed` line of this show was written
+    wxString lastPlaced_;          // the last `placed` text written
 };

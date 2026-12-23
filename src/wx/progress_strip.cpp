@@ -201,7 +201,7 @@ ProgressStrip::ProgressStrip(wxWindow* canvas, const Look& look, Role role, Conf
     Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
         cg::guarded("strip timer", [&] {
             trackWindowDrop();
-            place();
+            placeIfChanged();
         });
     });
     Bind(wxEVT_SHOW, [this](wxShowEvent& e) {
@@ -209,6 +209,7 @@ ProgressStrip::ProgressStrip(wxWindow* canvas, const Look& look, Role role, Conf
             if (e.IsShown()) {
                 timer_.Start(kTimerMs);
                 placedSinceShow_ = false;
+                placedAt_.reset();
             } else {
                 timer_.Stop();
             }
@@ -243,6 +244,7 @@ bool ProgressStrip::Show(bool show) {
         place(); // the frame is placed before it appears
         if (!frame_->IsShown())
             frame_->ShowWithoutActivating(); // never takes the keyboard focus (wx gtk/toplevel.h:57)
+        placedAt_.reset(); // sizes may settle once the frame is up: the first tick places once more
         logPlaced();
     } else {
         frame_->Hide();
@@ -294,6 +296,7 @@ void ProgressStrip::applyLook() {
         b->SetBackgroundColour(controlBg);
         b->SetForegroundColour(controlFg);
     }
+    placedAt_.reset();
     Refresh();
 }
 
@@ -319,6 +322,7 @@ bool ProgressStrip::syncDetails() {
     if (t == detailsText_->GetValue())
         return false;
     detailsText_->ChangeValue(t);
+    detailsText_->ShowPosition(detailsText_->GetLastPosition()); // the log stays at its end
     return true;
 }
 
@@ -400,6 +404,33 @@ int ProgressStrip::minStripWidth() const {
     return std::max(FromDIP(cg::kStripMinWidth), fixed + FromDIP(cg::kStripMinTextWidth));
 }
 
+wxRect ProgressStrip::workArea() const {
+    wxRect work; // window host, not Wayland: the display's work area (screen pixels), else empty
+    if (frame_ && !onWayland() && workAreaForTest) {
+        work = workAreaForTest();
+    } else if (frame_ && !onWayland()) {
+        const wxPoint mid = frame_->GetPosition() + wxPoint(frame_->GetSize().x / 2, frame_->GetSize().y / 2);
+        int d = wxDisplay::GetFromPoint(moved_ ? mid : canvas_->ClientToScreen(wxPoint(0, 0)));
+        work = wxDisplay(d == wxNOT_FOUND ? 0u : static_cast<unsigned>(d)).GetClientArea();
+    }
+    return work;
+}
+
+ProgressStrip::PlaceInputs ProgressStrip::placeInputs() const {
+    return {canvas_->GetClientSize(),
+            frame_ ? canvas_->ClientToScreen(wxPoint(0, 0)) : wxPoint(), // the chart host is inside it
+            frame_ ? frame_->GetRect() : GetRect(),
+            workArea(),
+            GetChartbarHeight(),
+            FromDIP(100),
+            text_->GetCharHeight()};
+}
+
+void ProgressStrip::placeIfChanged() {
+    if (!canvas_ || placedAt_ != placeInputs())
+        place();
+}
+
 void ProgressStrip::place() {
     if (dragging_) // the pointer places the strip until the drop
         return;
@@ -424,14 +455,7 @@ void ProgressStrip::place() {
         if (!changed)
             break;
     }
-    wxRect work; // window host, not Wayland: the display's work area (screen pixels), else empty
-    if (frame_ && !onWayland() && workAreaForTest) {
-        work = workAreaForTest();
-    } else if (frame_ && !onWayland()) {
-        const wxPoint mid = frame_->GetPosition() + wxPoint(frame_->GetSize().x / 2, frame_->GetSize().y / 2);
-        int d = wxDisplay::GetFromPoint(moved_ ? mid : canvas_->ClientToScreen(wxPoint(0, 0)));
-        work = wxDisplay(d == wxNOT_FOUND ? 0u : static_cast<unsigned>(d)).GetClientArea();
-    }
+    const wxRect work = workArea();
     const bool list = listShown();
     const int fullDetails = (list ? kDetailRowsWithList : kDetailRows) * detailsText_->GetCharHeight() + 8;
     detailsText_->SetMinSize(wxSize(-1, fullDetails));
@@ -474,6 +498,8 @@ void ProgressStrip::place() {
         SetSize(r.x, r.y, r.width, r.height);
     }
     Layout();
+    ++placements_;
+    placedAt_ = placeInputs();
     logPlaced();
 }
 
@@ -713,6 +739,7 @@ void ProgressStrip::showResult(const wxString& headline, const wxString& details
 }
 
 void ProgressStrip::setDetails(const wxString& details) {
+    ++detailsPushes_;
     details_ = details;
     syncDetails();
     detailsText_->ShowPosition(detailsText_->GetLastPosition());

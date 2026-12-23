@@ -952,8 +952,15 @@ void JobController::addMessage(std::string line) {
     messages_.push_back(std::move(line));
     if (messages_.size() > kMaxMessages)
         messages_.pop_front();
-    if (phase_ != Phase::Idle && strip_)
-        strip_->setDetails(detailsText());
+    detailsDirty_ = true;
+}
+
+// A burst of lines from the child must not rebuild the Details text once per line.
+void JobController::pushDetails() {
+    if (!detailsDirty_ || !strip_)
+        return;
+    detailsDirty_ = false;
+    strip_->setDetails(detailsText());
 }
 
 // Every Resume continues an unfinished update with the same date; a weather chart is
@@ -980,6 +987,7 @@ void JobController::start(cg::ChartRecord record, cg::RunKind kind, bool overwri
         restoreState_ = record_.state;
         argv_.clear();
         messages_.clear();
+        detailsDirty_ = false;
         progress_.clear();
         runBytes_.clear();
         fills_.clear();
@@ -1084,7 +1092,8 @@ void JobController::continueStart(const std::string& cli, const cg::Settings& cl
     strip().showProgress(
         phaseLine(kind != cg::RunKind::BuildFromSaved ? "download" : "export", sourceLabel(first)), -1,
         stopButtonText());
-    strip().setDetails(detailsText());
+    detailsDirty_ = true;
+    pushDetails();
     tick_.Start(1000);
     beginRun();
 }
@@ -1162,8 +1171,7 @@ void JobController::addPictureLine(const std::string& guid, std::string line) {
         return;
     }
     *it = std::move(line);
-    if (phase_ != Phase::Idle && strip_)
-        strip_->setDetails(detailsText());
+    detailsDirty_ = true;
 }
 
 void JobController::onStderr(const cg::StderrLine& l) {
@@ -1210,8 +1218,7 @@ void JobController::onStderr(const cg::StderrLine& l) {
             strip().showProgress(progressLine(sourceLabel(p->guid), *p),
                                  p->total > 0 ? static_cast<int>(p->processed * 1000 / p->total) : -1,
                                  stopButtonText());
-        if (strip_)
-            strip_->setDetails(detailsText());
+        detailsDirty_ = true;
         // the sum over the finished runs and the current one against the budget.
         std::int64_t total = queueBytes_ + finishedBytes_;
         for (const auto& [guid, bytes] : runBytes_)
@@ -1294,6 +1301,7 @@ void JobController::onTick(wxTimerEvent&) {
     cg::guarded("job timer", [&] {
         if (closing_)
             return;
+        pushDetails(); // before a retry below empties the progress lines
         if (phase_ == Phase::Running && kind_ != cg::RunKind::BuildFromSaved && ++quietTicks_ >= 60) {
             // a power cut leaves a value at most a minute old; no onChartsChanged (it rebuilds every row)
             quietTicks_ = 0;
@@ -1363,6 +1371,7 @@ JobController::Buttons JobController::buttonsFor(cg::Outcome o) {
 // The result of a job whose child ended: record update, registration, hints, strip.
 void JobController::finishJob(cg::Outcome outcome) {
     tick_.Stop();
+    pushDetails(); // the lines since the last tick: a next job may start before any result shows them
     if (!userStopped_ && (outcome == cg::Outcome::Stalled || outcome == cg::Outcome::StorageError ||
                           outcome == cg::Outcome::Killed))
         dropQueue(); // the link, the disk or the child: every next chart would hit it
