@@ -2801,6 +2801,7 @@ TEST_F(WeatherTest, AnOverlayOnlyRecordNamesItsSourceAndItsChart) {
              0, "wait");
     start(r);
     ASSERT_TRUE(waitText("Building the chart North Sea - Weather: 45 %")) << stripText();
+    tick(1); // the Details follow at the job's tick
     EXPECT_NE(detailsText().find(kRainName + ": z7 3/10"), std::string::npos) << detailsText();
     jc().stop();
     ASSERT_TRUE(waitIdle(10000));
