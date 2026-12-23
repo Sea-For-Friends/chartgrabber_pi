@@ -4,6 +4,7 @@
 #include "area_tool.h"
 #include "cli_runner.h"
 #include "config_store.h"
+#include "folder_dialog.h"
 #include "guard.h"
 #include "job_files.h"
 #include "look.h"
@@ -98,14 +99,14 @@ SettingsDialog::SettingsDialog(wxWindow* parent, ConfigStore& config, const Look
         int rc = wxID_CANCEL;
         switch (kind) {
         case PathKind::Sources:
-            rc = PlatformDirSelectorDialog(
+            rc = cg::folderChooser()(
                 this, &path, _("Choose the folder with your chart sources (.zmp or .source.json)"), current);
             break;
         case PathKind::Charts:
-            rc = PlatformDirSelectorDialog(this, &path, _("Choose the folder for new charts"), current);
+            rc = cg::folderChooser()(this, &path, _("Choose the folder for new charts"), current);
             break;
         case PathKind::Cache:
-            rc = PlatformDirSelectorDialog(this, &path, _("Choose where to keep saved tiles"), current);
+            rc = cg::folderChooser()(this, &path, _("Choose where to keep saved tiles"), current);
             break;
         case PathKind::Cli:
             rc = PlatformFileSelectorDialog(this, &path, _("Choose Chart Grabber CLI"),

@@ -2,6 +2,9 @@
 // The ONE definition per test binary of the OpenCPN API functions the code under test calls (see the rule in
 // wx_env.h). cg_tests and cg_gui_tests both compile this file; a test file never defines these itself.
 #include "ocpn_fakes.h"
+#ifdef CG_WX_GUI_TESTS
+#include "folder_dialog.h"
+#endif
 
 #include <wx/arrstr.h>
 #include <wx/colour.h>
@@ -13,6 +16,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <ocpn_plugin.h>
@@ -89,12 +93,27 @@ int fileResult = 0;
 wxString fileSelected, fileInit, fileTitle, fileWildcard;
 } // namespace ocpn_fake
 
-int PlatformDirSelectorDialog(wxWindow*, wxString* file_spec, wxString title, wxString initDir) {
-    ocpn_fake::dirTitle = title;
-    ocpn_fake::dirInit = initDir;
-    *file_spec = ocpn_fake::dirSelected;
-    return ocpn_fake::dirResult;
-}
+namespace ocpn_fake {
+std::function<int(wxWindow*, wxString*, const wxString&, const wxString&)> nativeFolderChooser;
+} // namespace ocpn_fake
+
+#ifdef CG_WX_GUI_TESTS // only the window tests build the folder chooser
+namespace {
+// Installed before any test runs, so that no test opens a real modal chooser.
+const struct FakeFolderChooser {
+    FakeFolderChooser() {
+        ocpn_fake::nativeFolderChooser =
+            std::exchange(cg::folderChooser(),
+                          [](wxWindow*, wxString* path, const wxString& title, const wxString& initDir) {
+                              ocpn_fake::dirTitle = title;
+                              ocpn_fake::dirInit = initDir;
+                              *path = ocpn_fake::dirSelected;
+                              return ocpn_fake::dirResult;
+                          });
+    }
+} fakeFolderChooser;
+} // namespace
+#endif
 
 int PlatformFileSelectorDialog(wxWindow*, wxString* file_spec, wxString title, wxString initDir, wxString,
                                wxString wildcard) {

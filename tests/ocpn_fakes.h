@@ -76,10 +76,12 @@ struct Route {
 extern std::vector<Route> routes;
 extern wxString selectedRoute, activeRoute;
 extern int waypointsCreated, waypointsDeleted;
-// PlatformDirSelectorDialog(parent, &spec, title, initDir): sets spec = dirSelected, keeps initDir in
-// dirInit, returns dirResult (a test sets wxID_OK or wxID_CANCEL).
+// cg::folderChooser() of the window tests(parent, &path, title, initDir): sets path = dirSelected, keeps
+// initDir in dirInit, returns dirResult (a test sets wxID_OK or wxID_CANCEL).
 extern int dirResult;
 extern wxString dirSelected, dirInit, dirTitle;
+// The chooser the plugin ships, kept when the fake took its place.
+extern std::function<int(wxWindow*, wxString*, const wxString&, const wxString&)> nativeFolderChooser;
 // PlatformFileSelectorDialog(parent, &spec, title, initDir, suggestedName, wildcard): the same for files.
 extern int fileResult;
 extern wxString fileSelected, fileInit, fileTitle, fileWildcard;

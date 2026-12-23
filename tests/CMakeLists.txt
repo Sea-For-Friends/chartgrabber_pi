@@ -53,6 +53,7 @@ set(CG_GUI_TEST_SOURCES
     close_during_job_test.cpp
     open_folder_test.cpp
     frame_timer_revive_test.cpp
+    folder_dialog_test.cpp
 )
 
 if(CG_TEST_SOURCES)
@@ -113,6 +114,7 @@ if(CG_GUI_TEST_SOURCES)
         ${CMAKE_SOURCE_DIR}/src/wx/stall_watch.cpp
         ${CMAKE_SOURCE_DIR}/src/wx/frame_timer_revive.cpp
         ${CMAKE_SOURCE_DIR}/src/wx/queue_list.cpp
+        ${CMAKE_SOURCE_DIR}/src/wx/folder_dialog.cpp
     )
     target_include_directories(cg_gui_tests SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/api ${wxWidgets_INCLUDE_DIRS})
     target_include_directories(cg_gui_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/wx)

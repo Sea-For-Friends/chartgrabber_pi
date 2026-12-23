@@ -52,7 +52,7 @@ public:
     std::function<void(bool saved)> onDone;
 
     // What "Change..." opens; tests replace it (no modal in a test). `current` = the path shown in the field.
-    // Returns the chosen path, nullopt on Cancel. Default: PlatformDirSelectorDialog for the folders,
+    // Returns the chosen path, nullopt on Cancel. Default: cg::folderChooser() for the folders,
     // PlatformFileSelectorDialog for the program.
     enum class PathKind { Sources, Charts, Cache, Cli };
     std::function<std::optional<wxString>(PathKind kind, const wxString& current)> choosePath;

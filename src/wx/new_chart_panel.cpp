@@ -4,6 +4,7 @@
 #include "area_tool.h"
 #include "cli_runner.h"
 #include "config_store.h"
+#include "folder_dialog.h"
 #include "guard.h"
 #include "job_controller.h"
 #include "job_files.h"
@@ -1680,8 +1681,7 @@ void NewChartPanel::updateDownloadState() {
 
 void NewChartPanel::chooseOutputFolder() {
     wxString dir = outputFolder();
-    if (PlatformDirSelectorDialog(this, &dir, _("Choose the chart folder"), outputFolder()) != wxID_OK ||
-        closing_)
+    if (cg::folderChooser()(this, &dir, _("Choose the chart folder"), outputFolder()) != wxID_OK || closing_)
         return;
     outputDir_ = dir; // for this chart only, never saved
     folders_.clear();
