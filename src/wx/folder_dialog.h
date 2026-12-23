@@ -8,7 +8,7 @@
 
 namespace cg {
 
-// The native folder chooser with "create folder". OpenCPN's PlatformDirSelectorDialog sets
+// The native folder chooser with "create folder". OpenCPN's own folder chooser helper sets
 // wxDD_DIR_MUST_EXIST, which hides that button on GTK and macOS. The caller owns the dialog (not shown).
 wxDirDialog* newFolderDialog(wxWindow* parent, const wxString& title, const wxString& initDir);
 
