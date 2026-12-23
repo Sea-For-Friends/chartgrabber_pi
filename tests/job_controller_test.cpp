@@ -1394,6 +1394,41 @@ TEST_F(JobTest, DetailsKeepThePrefixesOfErrorsWarningsAndPlainLines) {
     EXPECT_NE(d.find("\nerror: e1\nwarning: w1\nplain note\n"), std::string::npos) << d;
 }
 
+// A burst of lines rebuilds the Details once, at the next tick; the job end pushes what no tick saw.
+TEST_F(JobTest, ABurstOfMessageLinesPushesTheDetailsOnceAtTheTickAndAtTheJobEnd) {
+    auto r = makeRecord("20261224-030000");
+    std::string err;
+    for (int i = 1; i <= 50; ++i) {
+        char line[32];
+        std::snprintf(line, sizeof line, "warning: line %03d\n", i);
+        err += line;
+    }
+    scenario(r.id, 1, "", err, 0, "wait");
+    spit(jobDir(r.id) / "hook.1",
+         "while [ ! -f \"$dir/more\" ]; do sleep 0.05; done\necho 'warning: last line' >&2\n");
+    start(r);
+    ASSERT_TRUE(runUntil([&] { return jc().tick_.IsRunning(); }));
+    jc().tick_.Stop(); // ticks by hand from here
+    const int before = strip()->detailsPushesForTest();
+    ASSERT_TRUE(runUntil([&] { return jc().messages_.size() == 50; }));
+    EXPECT_EQ(strip()->detailsPushesForTest(), before);
+    EXPECT_EQ(detailsText().find("warning: line"), std::string::npos) << detailsText();
+    tick(1);
+    EXPECT_EQ(strip()->detailsPushesForTest(), before + 1);
+    EXPECT_NE(detailsText().find("warning: line 001\n"), std::string::npos) << detailsText();
+    EXPECT_NE(detailsText().find("warning: line 050\n"), std::string::npos) << detailsText();
+    tick(1);
+    EXPECT_EQ(strip()->detailsPushesForTest(), before + 1) << "nothing new";
+
+    spit(jobDir(r.id) / "more", "");
+    ASSERT_TRUE(runUntil([&] { return jc().messages_.size() == 51; }));
+    EXPECT_EQ(strip()->detailsPushesForTest(), before + 1);
+    jc().stop();
+    ASSERT_TRUE(waitIdle(10000));
+    EXPECT_EQ(strip()->detailsPushesForTest(), before + 2) << "the job end";
+    EXPECT_NE(detailsText().find("warning: last line\n"), std::string::npos) << detailsText();
+}
+
 // ------------------------------------------------------------------------------------ StartFailed, job file
 
 // Proof 8: a wrong CliPath -> the headline, a working Preferences... button, Close hides the strip; a new
@@ -1748,6 +1783,7 @@ TEST_F(JobTest, TheDetailsStartWithTheProgressLines) {
     scenario(r.id, 1, "", fixtureNew("run-continued.stderr"), 0, "wait");
     start(r);
     ASSERT_TRUE(waitText("Building the chart " + kName + " - Seamarks: 100 %")) << stripText();
+    tick(1); // the Details follow at the job's tick
     EXPECT_EQ(
         detailsText(),
         kSource + ": z13 243/243\nSeamarks: z13 243/243\n\n" +
@@ -1814,6 +1850,7 @@ TEST_F(JobTest, AResumeShapedStreamShowsTheProgressRecordForItsGuidAsGiven) {
     scenario(r.id, 1, "", fixtureNew("resume-refused-b.stderr"), 0, "wait");
     start(r);
     ASSERT_TRUE(waitText(kSource + ", Passage: 7 %  0.3 MB  about 11 s left")) << stripText();
+    tick(1);                     // the Details follow at the job's tick
     EXPECT_EQ(gaugeValue(), 78); // 19 * 1000 / 243
     EXPECT_EQ(detailsText(),
               kSource + ": z11 19/243\n\n" +
@@ -1884,6 +1921,7 @@ TEST_F(JobTest, AProgressRecordWithAnEmptyGuidKeepsTheJobRunningAndTheNextRecord
     scenario(n.id, 1, "", err, 0, "wait");
     start(n);
     ASSERT_TRUE(waitText(kSource + ", Passage: 7 %  0.3 MB  about 23 s left")) << stripText();
+    tick(1); // the Details follow at the job's tick
     EXPECT_EQ(detailsText().substr(0, detailsText().find("\n\n")), ": z3 5/243\n" + kSource + ": z11 19/243");
     EXPECT_TRUE(jc().busy());
     jc().stop();

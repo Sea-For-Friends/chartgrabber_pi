@@ -556,6 +556,30 @@ TEST_F(StripPlaceTest, TheDefaultPlaceIs8FromTheLeftAnd32AboveTheChartBarOrTheCa
     EXPECT_TRUE(pump([&] { return rect().GetBottom() + 1 == 600 - 32; }));
 }
 
+// The 500 ms timer leaves an unchanged strip alone and still follows a resized canvas.
+TEST_F(StripPlaceTest, TheTimerDoesNotPlaceAnUnchangedStripAgain) {
+    makeStrip();
+    run();
+    const auto ticks = [] {
+        wxStopWatch watch;
+        while (watch.Time() < 1300) { // two timer ticks
+            wxTheApp->Yield(true);
+            wxMilliSleep(20);
+        }
+    };
+    ticks();
+    const int settled = strip_->placementsForTest();
+    const wxRect at = rect();
+    ticks();
+    EXPECT_EQ(settled, strip_->placementsForTest());
+    EXPECT_EQ(at, rect());
+    setClient(800, 500);
+    EXPECT_TRUE(pump([&] { return rect().GetBottom() + 1 == 500 - 40 - 32; }));
+    EXPECT_EQ(settled + 1, strip_->placementsForTest());
+    strip_->Move(100, 100); // moved by something else: put back
+    EXPECT_TRUE(pump([&] { return rect().GetBottom() + 1 == 500 - 40 - 32 && rect().x == at.x; }));
+}
+
 TEST_F(StripPlaceTest, ASmallCanvasPushesTheStripInsideAndTheTimerBringsItBack) {
     makeStrip();
     run();
@@ -1142,6 +1166,25 @@ TEST_F(StripWorkAreaTest, AnAnchoredStripOnACanvasBelowTheWorkAreaIsPulledInside
     EXPECT_TRUE(pump([&] { return frame()->GetRect().GetBottom() <= work.GetBottom() - 8; }));
     expectInside(work, "anchored");
     canvas_->Move(20, 20);
+}
+
+TEST_F(StripWorkAreaTest, AWorkAreaThatShrinksUnderAnUnchangedStripMovesItInside) {
+    makeDraggable(false);
+    const auto ticks = [] {
+        wxStopWatch watch;
+        while (watch.Time() < 1300) {
+            wxTheApp->Yield(true);
+            wxMilliSleep(20);
+        }
+    };
+    ticks();
+    const int settled = strip_->placementsForTest();
+    ticks();
+    EXPECT_EQ(settled, strip_->placementsForTest()) << "unchanged: the frame is left alone";
+    const wxRect at = frame()->GetRect();
+    ProgressStrip::workAreaForTest = [at] { return wxRect(0, 0, 2000, at.GetBottom() - 100); };
+    EXPECT_TRUE(pump([&] { return frame()->GetRect().GetBottom() <= at.GetBottom() - 108; }))
+        << "no call into the strip: the timer sees the work area";
 }
 
 TEST_F(StripWorkAreaTest, ATooLowWorkAreaCapsTheFrameShortensDetailsAndClosingGivesTheEightRowsBack) {

@@ -141,6 +141,7 @@ private:
     void startFailed(const std::string& why, const wxString& headline = wxString(), bool keepQueue = false);
     void saveRecord();
     void addMessage(std::string line); // one Details line (the last 200 are kept)
+    void pushDetails();                // Details of the strip, when they changed since the last push
     void addPictureLine(const std::string& guid,
                         std::string line); // addMessage, or replace this GUID's earlier picture line
     void stampDone();                      // record_.done before a save
@@ -209,6 +210,7 @@ private:
     std::vector<std::pair<std::string, cg::DownloadProgress>> progress_; // latest per GUID, first seen first
     std::vector<cg::FillRecord> fills_;
     std::vector<cg::WrittenRecord> written_;
+    bool detailsDirty_ = false;                       // Details changed; the tick or the job end pushes
     std::deque<std::string> messages_;                // last 200 message lines, prefixed
     std::map<std::string, std::string> pictureLines_; // GUID -> its "Weather picture:" line in messages_
     std::string lastError_;
