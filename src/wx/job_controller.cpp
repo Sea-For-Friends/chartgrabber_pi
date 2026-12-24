@@ -377,7 +377,8 @@ void JobController::onRescanTimer(wxTimerEvent&) {
 }
 
 // ONE UpdateChartDBInplace over OpenCPN's chart folders plus the remembered folders (a per-file add hangs
-// OpenCPN 5.14+). On 5.14+ no update is made while a chart group exists and the folders hold no chart file:
+// OpenCPN 5.14+). On 5.14+ no update is made while the config names a chart group and the folders hold no
+// chart file:
 // OpenCPN then finishes inside the call, shows its group notice twice, nested, and the hidden first box
 // keeps every window disabled. The next update with a chart file drops the deleted chart from the list.
 void JobController::doRescan() {

@@ -89,7 +89,8 @@ public:
     // OpenCPN's saved chart folders ([ChartDirectories]): the text of each entry before the first '^', in
     // file order.
     std::vector<std::string> openCpnChartDirs() const;
-    // True when OpenCPN's saved config ([Groups] GroupCount) names at least one chart group.
+    // True when OpenCPN's config names at least one chart group ([Groups] GroupCount) or a canvas that
+    // shows one (ActiveChartGroup of CanvasConfig1 / 2).
     bool hasChartGroup() const;
     // Appends `dir` as the next ChartDir<N> entry and saves; the caller has checked that it is not listed.
     void appendOpenCpnChartDir(const std::string& dir);

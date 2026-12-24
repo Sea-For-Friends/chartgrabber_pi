@@ -555,7 +555,10 @@ std::vector<std::string> ConfigStore::openCpnChartDirs() const {
 }
 
 bool ConfigStore::hasChartGroup() const {
-    return config_->ReadLong("/Groups/GroupCount", 0) > 0;
+    // The canvas keys only add to the answer: a saved 0 says nothing about a group chosen since.
+    return config_->ReadLong("/Groups/GroupCount", 0) > 0 ||
+           config_->ReadLong("/Canvas/CanvasConfig1/ActiveChartGroup", 0) != 0 ||
+           config_->ReadLong("/Canvas/CanvasConfig2/ActiveChartGroup", 0) != 0;
 }
 
 void ConfigStore::appendOpenCpnChartDir(const std::string& dir) {

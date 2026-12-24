@@ -6,7 +6,7 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 
 ### Fixed
 
-- OpenCPN 5.14 with a chart group: **Delete** of the last chart file no longer leaves OpenCPN blocked by a hidden "Group Notice" box. OpenCPN keeps the deleted chart in its chart list until your next download.
+- If you use **Delete** on your last chart file with OpenCPN 5.14 and chart groups, OpenCPN no longer stops behind a hidden "Group Notice" box. OpenCPN still lists that chart until your next download or chart database update.
 
 ### Changed
 

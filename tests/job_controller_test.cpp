@@ -3951,6 +3951,8 @@ TEST_F(RescanTest, P0277ADeleteRightAfterAJobIsMergedAndMadeAtThirtySeconds) {
 // pending; the next request with a chart file calls at once, with the folder remembered meanwhile.
 TEST_F(RescanTest, P0377NoCallWithAChartGroupAndNoChartFileLeft) {
     config_->Write("/Groups/GroupCount", 1L);
+    config_->Write("/Canvas/CanvasConfig1/ActiveChartGroup", 0L);
+    config_->Write("/Canvas/CanvasConfig2/ActiveChartGroup", 0L);
     int updated = 0;
     jc().onChartListUpdated = [&] { ++updated; };
     const std::string dir = (root_ / "my charts").string();
@@ -3979,6 +3981,25 @@ TEST_F(RescanTest, P0377NoCallWithAChartGroupAndNoChartFileLeft) {
     EXPECT_EQ(ocpn_fake::updates.size(), 1u);
     EXPECT_FALSE(jc().rescanTimer_.IsRunning());
     EXPECT_FALSE(jc().throttle_.pending());
+}
+
+// A group that a canvas shows may not be in [Groups] yet: either canvas key alone stops the call.
+TEST_F(RescanTest, P0377NoCallWhenACanvasShowsAChartGroup) {
+    const std::string dir = (root_ / "charts").string();
+    ASSERT_TRUE(fs::create_directories(dir));
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(dir));
+    config_->Write("/Groups/GroupCount", 0L);
+    for (const char* canvas : {"CanvasConfig1", "CanvasConfig2"}) {
+        const wxString key = wxString::Format("/Canvas/%s/ActiveChartGroup", canvas);
+        config_->Write(key, 1L);
+        clock_.advance(31000);
+        jc().requestRescan();
+        EXPECT_TRUE(ocpn_fake::updates.empty()) << canvas;
+        config_->Write(key, 0L);
+    }
+    clock_.advance(31000);
+    jc().requestRescan();
+    EXPECT_EQ(ocpn_fake::updates.size(), 1u);
 }
 
 // The call is made as before with no chart group, with a chart file left, and below 5.14.
