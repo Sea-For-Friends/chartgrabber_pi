@@ -773,6 +773,26 @@ TEST_F(ChartsTest, DeleteAsksThenRemovesTheFilesAndTheDirectoryThenRescansOnce) 
     EXPECT_EQ(pageButton(), "My charts (1)");
 }
 
+// 5.14+ with a chart group: Delete of the only chart makes no chart-list update, and the chart leaves My
+// charts all the same.
+TEST_F(ChartsTest, P0377DeleteOfTheOnlyChartWithAChartGroupLeavesNoRowAndMakesNoCall) {
+    const fs::path charts = root_ / "my charts";
+    const std::string a = (charts / "\xD0\x9A \x27q.mbtiles").string();
+    spit(a, "a");
+    auto doomed = save("20261015-090000", kCyr, cg::ChartState::Complete);
+    doomed.files = {a};
+    store_->saveChart(doomed);
+    config_->Write("/Groups/GroupCount", 1L);
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(charts.string()));
+    makeDialog();
+    panel()->confirmDelete = [&](const wxString&, std::function<void(bool)> done) { done(true); };
+    panel()->act(MyChartsPanel::Action::Delete, doomed.id);
+    EXPECT_FALSE(fs::exists(a));
+    EXPECT_TRUE(ocpn_fake::updates.empty());
+    EXPECT_EQ(rows().size(), 0u);
+    EXPECT_EQ(pageButton(), "My charts (0)");
+}
+
 // A stale file whose size or time changed since it was left is the sailor's own: Delete keeps it.
 TEST_F(ChartsTest, P0308DeleteKeepsAStaleFileThatChangedSinceItWasLeft) {
     const fs::path charts = root_ / "my charts";

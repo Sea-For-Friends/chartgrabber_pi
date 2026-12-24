@@ -554,6 +554,10 @@ std::vector<std::string> ConfigStore::openCpnChartDirs() const {
     return dirs;
 }
 
+bool ConfigStore::hasChartGroup() const {
+    return config_->ReadLong("/Groups/GroupCount", 0) > 0;
+}
+
 void ConfigStore::appendOpenCpnChartDir(const std::string& dir) {
     const wxConfigPathChanger path(config_, "/ChartDirectories/ChartDir");
     long next = 1;

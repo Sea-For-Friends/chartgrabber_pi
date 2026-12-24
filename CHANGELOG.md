@@ -4,6 +4,10 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 
 ## Unreleased
 
+### Fixed
+
+- OpenCPN 5.14 with a chart group: **Delete** of the last chart file no longer leaves OpenCPN blocked by a hidden "Group Notice" box. OpenCPN keeps the deleted chart in its chart list until your next download.
+
 ### Changed
 
 - **Seamarks on top** is off at the first start. Choosing another chart no longer ticks or unticks it. The plugin keeps your last choice.

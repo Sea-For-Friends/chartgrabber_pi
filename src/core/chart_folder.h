@@ -39,4 +39,9 @@ enum class FolderVerdict { Ok, CannotWrite, FlatpakOutsideHome };
 FolderVerdict checkChartFolder(const std::string& folder, bool isDefault, bool exists, bool writable,
                                const Sandbox& sandbox);
 
+// True when one of `dirs` (UTF-8, subfolders and symlinked folders included) holds a file that OpenCPN
+// certainly loads as a chart: *.mbtiles, *.kap (extension all lower or all upper case, as OpenCPN matches
+// it) or *.000. Stops at the first one.
+bool holdsChartFile(const std::vector<std::string>& dirs);
+
 } // namespace cg

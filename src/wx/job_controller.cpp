@@ -2,6 +2,7 @@
 #include "job_controller.h"
 
 #include "area_tool.h"
+#include "chart_folder.h"
 #include "config_store.h"
 #include "geo_math.h"
 #include "guard.h"
@@ -376,7 +377,9 @@ void JobController::onRescanTimer(wxTimerEvent&) {
 }
 
 // ONE UpdateChartDBInplace over OpenCPN's chart folders plus the remembered folders (a per-file add hangs
-// OpenCPN 5.14+).
+// OpenCPN 5.14+). On 5.14+ no update is made while a chart group exists and the folders hold no chart file:
+// OpenCPN then finishes inside the call, shows its group notice twice, nested, and the hidden first box
+// keeps every window disabled. The next update with a chart file drops the deleted chart from the list.
 void JobController::doRescan() {
     rescanTimer_.Stop();
     holdLogged_ = false;
@@ -388,6 +391,11 @@ void JobController::doRescan() {
             listed = listed || cg::sameDir(cg::toUtf8(d), dir);
         if (!listed)
             dirs.Add(cg::fromUtf8(dir));
+    }
+    if (!staleDropAllowed() && config_.hasChartGroup() && !cg::holdsChartFile(utf8List(dirs))) {
+        throttle_.skipped(); // rescanDirs_ stays for the next update
+        cg::logLine("chart list update skipped (no chart file, chart group set)");
+        return;
     }
     rescanDirs_.clear();
     throttle_.called(rescanClockMs()()); // before the call: a request made during it stays pending

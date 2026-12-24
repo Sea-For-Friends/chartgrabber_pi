@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "chart_folder.h"
 
+#include "portable.h"
+
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -111,6 +114,24 @@ FolderVerdict checkChartFolder(const std::string& folder, bool isDefault, bool e
     if (!exists)
         return isDefault ? FolderVerdict::Ok : FolderVerdict::CannotWrite;
     return writable ? FolderVerdict::Ok : FolderVerdict::CannotWrite;
+}
+
+bool holdsChartFile(const std::vector<std::string>& dirs) {
+    static constexpr std::u8string_view kEnds[] = {u8".mbtiles", u8".MBTILES", u8".kap", u8".KAP", u8".000"};
+    const auto options =
+        fs::directory_options::follow_directory_symlink | fs::directory_options::skip_permission_denied;
+    for (const std::string& dir : dirs) {
+        std::error_code ec; // an unreadable or missing folder holds nothing
+        for (fs::recursive_directory_iterator it(fsPath(dir), options, ec), end; !ec && it != end;
+             it.increment(ec)) {
+            const std::u8string name = it->path().filename().u8string();
+            std::error_code entry;
+            if (std::ranges::any_of(kEnds, [&](std::u8string_view e) { return name.ends_with(e); }) &&
+                !it->is_directory(entry))
+                return true;
+        }
+    }
+    return false;
 }
 
 } // namespace cg
