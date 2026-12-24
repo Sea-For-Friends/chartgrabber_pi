@@ -282,7 +282,7 @@ NOAA NCCOS seabed habitat map (Saipan) colours: pale yellow bare sand, olive san
 ![The detail bands and the estimate line for a small area, with Approach switched on](images/detail-estimate.png)
 
 - **Seamarks on top (OpenSeaMap)** adds buoys and lights over the chart. The box is off at the first start. Chart Grabber keeps your choice, and a change of the chart does not change the box.
-- **My charts** lists your charts with detail, size, date and state. **Show** displays one; **More...** offers **Top up**, **Update...**, **Build from saved tiles**, **Delete** and **Show in folder**.
+- **My charts** lists your charts with detail, size, date and state. **Show** displays one; **More...** offers **Top up**, **Update...**, **Build from saved tiles**, **Delete** and **Show in folder**. If you use **Delete** on your last chart file with chart groups, OpenCPN 5.14 still lists it until your next download or chart database update.
 - **Stop** saves progress ("Stopped. Resume any time from My charts."); **Resume** continues.
 - **Download queue**: Chart Grabber downloads one chart at a time. While one chart downloads, **Download** on New chart reads **Add to queue**. **Resume** in My charts adds a stopped chart in the same way. The charts start one after another. At most 20 charts wait.
 - **Next line**: while charts wait, the strip shows a **Next** line. It names the next chart and tells how many charts follow. Open **Details** to see the queue list. Each row shows a name, a source and a size.

@@ -22,6 +22,8 @@ public:
     Decision request(std::int64_t nowMs, bool asyncDb, bool hold);
     // The wait timer fired: CallNow when a request is pending and the gap and the host allow it, else Wait.
     Decision due(std::int64_t nowMs, bool asyncDb, bool hold);
+    // The pending request needs no call (the gap since the last call stays).
+    void skipped() { pending_ = false; }
     void called(std::int64_t nowMs); // the caller made the call: pending cleared, the gap starts
     bool pending() const { return pending_; }
     // Milliseconds to arm the one-shot timer while the answer is Wait; 0 when nothing is pending or a call is

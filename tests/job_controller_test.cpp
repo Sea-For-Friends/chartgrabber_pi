@@ -3947,6 +3947,85 @@ TEST_F(RescanTest, P0277ADeleteRightAfterAJobIsMergedAndMadeAtThirtySeconds) {
     EXPECT_EQ(count(log, "chart list updated (1 folders)"), 2);
 }
 
+// 5.14+, a chart group and no chart file left: the merged call after a Delete is not made and nothing stays
+// pending; the next request with a chart file calls at once, with the folder remembered meanwhile.
+TEST_F(RescanTest, P0377NoCallWithAChartGroupAndNoChartFileLeft) {
+    config_->Write("/Groups/GroupCount", 1L);
+    config_->Write("/Canvas/CanvasConfig1/ActiveChartGroup", 0L);
+    config_->Write("/Canvas/CanvasConfig2/ActiveChartGroup", 0L);
+    int updated = 0;
+    jc().onChartListUpdated = [&] { ++updated; };
+    const std::string dir = (root_ / "my charts").string();
+    ASSERT_TRUE(fs::create_directories(dir));
+    LogCollector log;
+    jc().requestRescan({dir});
+    EXPECT_TRUE(ocpn_fake::updates.empty());
+    EXPECT_EQ(updated, 0);
+    EXPECT_EQ(count(log, "chart list update skipped (no chart file, chart group set)"), 1);
+    EXPECT_FALSE(jc().rescanTimer_.IsRunning());
+    EXPECT_FALSE(jc().throttle_.pending()) << "else the next start would make the update";
+
+    spit(dir + "/a.mbtiles", "a");
+    jc().requestRescan();
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_EQ(dirs(0), (std::vector<std::string>{dir}));
+    EXPECT_EQ(updated, 1);
+
+    // inside the 30 s gap: the walk is made when the call is due, not when it is asked
+    ocpn_fake::chartDirs = ocpn_fake::updates[0].dirs;
+    jc().requestRescan();
+    ASSERT_TRUE(jc().rescanTimer_.IsRunning());
+    fs::remove(dir + "/a.mbtiles");
+    clock_.advance(30000);
+    fireRescanTimer();
+    EXPECT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_FALSE(jc().rescanTimer_.IsRunning());
+    EXPECT_FALSE(jc().throttle_.pending());
+}
+
+// A group that a canvas shows may not be in [Groups] yet: either canvas key alone stops the call.
+TEST_F(RescanTest, P0377NoCallWhenACanvasShowsAChartGroup) {
+    const std::string dir = (root_ / "charts").string();
+    ASSERT_TRUE(fs::create_directories(dir));
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(dir));
+    config_->Write("/Groups/GroupCount", 0L);
+    for (const char* canvas : {"CanvasConfig1", "CanvasConfig2"}) {
+        const wxString key = wxString::Format("/Canvas/%s/ActiveChartGroup", canvas);
+        config_->Write(key, 1L);
+        clock_.advance(31000);
+        jc().requestRescan();
+        EXPECT_TRUE(ocpn_fake::updates.empty()) << canvas;
+        config_->Write(key, 0L);
+    }
+    clock_.advance(31000);
+    jc().requestRescan();
+    EXPECT_EQ(ocpn_fake::updates.size(), 1u);
+}
+
+// The call is made as before with no chart group, with a chart file left, and below 5.14.
+TEST_F(RescanTest, P0377OtherwiseTheCallIsMade) {
+    const std::string dir = (root_ / "charts").string();
+    ASSERT_TRUE(fs::create_directories(dir));
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(dir));
+    const struct {
+        const char* what;
+        long groups;
+        bool file, below514;
+    } cases[] = {{"no group", 0, false, false}, {"a chart left", 2, true, false}, {"5.12", 3, false, true}};
+    std::size_t calls = 0;
+    for (const auto& c : cases) {
+        config_->Write("/Groups/GroupCount", c.groups);
+        if (c.file)
+            spit(dir + "/b.kap", "b");
+        else
+            fs::remove(dir + "/b.kap");
+        staleDropAllowed() = c.below514;
+        clock_.advance(31000);
+        jc().requestRescan();
+        EXPECT_EQ(ocpn_fake::updates.size(), ++calls) << c.what;
+    }
+}
+
 // The folder of a new file is saved at once and is in the merged call, once however it is spelled.
 TEST_F(RescanTest, P0277TheFolderOfANewFileIsSavedAtOnceAndIsInTheMergedCall) {
     ocpn_fake::chartDirs.Add("/x");

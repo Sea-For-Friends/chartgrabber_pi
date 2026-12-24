@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "chart_folder.h"
+#include "portable.h"
 
 #include <gtest/gtest.h>
 
@@ -19,6 +20,54 @@ cg::Sandbox flatpak(std::vector<std::string> granted = {}) {
 }
 
 } // namespace
+
+// One file name each, two levels down in the second folder; only OpenCPN's certain chart names count.
+TEST(ChartFolder, P0377OnlyACertainChartFileCounts) {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "cg-holds-chart-test";
+    const struct {
+        const char* name;
+        bool chart;
+    } cases[] = {{"\xD0\x9A 'q.mbtiles", true},
+                 {"a.MBTILES", true},
+                 {"b.kap", true},
+                 {"c.KAP", true},
+                 {"US5.000", true},
+                 {"a.Mbtiles", false},
+                 {"b.Kap", false},
+                 {"b.kap.xz", false},
+                 {"a.mbtiles.part", false},
+                 {"US5.001", false},
+                 {"mbtiles", false}};
+    for (const auto& c : cases) {
+        fs::remove_all(root);
+        const fs::path deep = root / "two" / "sub \xD0\x96" / "deeper";
+        fs::create_directories(deep);
+        fs::create_directories(root / "one" / "folder.mbtiles"); // a folder is not a chart
+        std::ofstream(cg::fsPath((deep / "").string() + c.name)) << "x";
+        const std::vector<std::string> dirs{(root / "one").string(), (root / "missing").string(),
+                                            (root / "two").string()};
+        EXPECT_EQ(cg::holdsChartFile(dirs), c.chart) << c.name;
+    }
+    EXPECT_FALSE(cg::holdsChartFile({}));
+    fs::remove_all(root);
+}
+
+// OpenCPN follows a linked folder, so the walk does too.
+TEST(ChartFolder, P0377AChartBehindALinkedFolderCounts) {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "cg-holds-link-test";
+    fs::remove_all(root);
+    fs::create_directories(root / "real");
+    fs::create_directories(root / "charts");
+    std::ofstream(root / "real" / "a.kap") << "x";
+    std::error_code ec;
+    fs::create_directory_symlink(root / "real", root / "charts" / "link", ec);
+    if (ec)
+        GTEST_SKIP() << "no symbolic links here";
+    EXPECT_TRUE(cg::holdsChartFile({(root / "charts").string()}));
+    fs::remove_all(root);
+}
 
 TEST(ChartFolder, ParsesOnlyReadWriteAbsoluteGrantsOfTheContextSection) {
     // "xdg-documents", "host-os", ":ro", "!" and the [Instance] section give nothing; "~/" is under home
