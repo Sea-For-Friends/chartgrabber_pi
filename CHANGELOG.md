@@ -2,7 +2,7 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
-## Unreleased
+## 2026.12.8
 
 ### Fixed
 
@@ -13,6 +13,8 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 - **Seamarks on top** is off at the first start. Choosing another chart no longer ticks or unticks it. The plugin keeps your last choice.
 - The message "Not official charts" shows once for each OpenCPN run. After you click **OK**, it does not come back until you start OpenCPN again. Tick **Don't show again** to hide it for good.
 - The **Chart** list keeps the last three sources you picked in **More sources...**, or used for a download. They stay in the list after you close the page. Charts and overlay layers count together.
+- When you choose a folder for charts, in New chart or in Settings, the folder chooser can now create a new folder.
+- The progress strip uses less CPU, which helps a slow computer. It is laid out again only when something changes, and the text in **Details** updates once a second.
 
 ## 2026.12.7
 
@@ -86,7 +88,7 @@ Updating from 2026.12.2: Import the new file over the old one, or use Update in 
 
 ## 2026.11.1
 
-- 81 chart sources are bundled: Canadian Hydrographic Service charts and NONNA-10 depths, national orthophotos of France (IGN), Spain (PNOA) and the Netherlands (PDOK), French and Portuguese coast, depth, seamark, tide, current and satellite layers, and sources for Uruguay, Argentina and other Latin American countries.
+- 81 chart sources are bundled: Canadian Hydrographic Service charts and NONNA-10 depths, national orthophotos of France (IGN), Spain (PNOA) and the Netherlands (PDOK), French and Portuguese coast, depth, seamark, tide, current and satellite layers, and sources for Uruguay and Argentina.
 - **More sources** says in a line what each source is for, and the search finds sources by that text.
 - The default **Chart** and **Weather on top** lists come from the file `favourite-sources.conf` in the plugin's data folder. If the file is missing or damaged, the New chart page warns and shows a **Download a fresh copy** link; the Chart list then shows **Choose in More sources...** until you pick a source.
 - **Update all weather charts** (My charts): one click updates every weather chart one after another, then refreshes OpenCPN's chart list once. A reason line says why a batch ended early.
