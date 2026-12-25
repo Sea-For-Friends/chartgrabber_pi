@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "guid": "{65AE37B9-54B4-4DE8-B853-07A4E2E1743E}",
+  "name": "SHOM lidar depth, Roches-Douvres and Barnouic 2022",
+  "group": "Depth",
+  "layer": true,
+  "url": "https://services.data.shom.fr/INSPIRE/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=L3D_LIDAR_ROCHES_DOUVRES_BARNOUIC_2022_WMTS_3857&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=3857&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Depth_SHOM_Lidar_Roches_Douvres",
+  "license": "© Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation",
+  "maxConnections": 2,
+  "maxZoom": 17,
+  "navigationWarning": true
+}

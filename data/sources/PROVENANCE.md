@@ -336,3 +336,25 @@ Five new files, written by this repository from the service pages and their meta
     b71118ccdb17b788b3c76bfc29910e3d88ecce56a6189287929b226efa4c9787  Satellite/Sardinia-Coast-Ortho-2022.source.json
     74e9362300fd1396dadbd7043b63fd5126d3cca32e92a1e0764260f6d8374ec1  Satellite/AGEA-Ortho-2022-Puglia.source.json
     46e4a52e440ce439de79781a22ed580b12bcc3a010d2933d9f3bacb6351f1df9  Satellite/AGEA-Ortho-2022-Abruzzo.source.json
+
+## 2026-12-25: SHOM coastal depth models and lidar layers
+
+Seventeen new files, written by this repository from the SHOM WMTS capabilities and the dataset pages on data.gouv.fr (read 2026-12-25), in the same `.source.json` format as the others. Downloaded each with the CLI 2026.11.3 (two connections, one or two zoom levels of a small box per source). sha256:
+
+    4c11217264d02bcbb595ef54c513a66d78a2d28a3d19ea58350e16f3a643a119  Depth/SHOM-DEM-Saint-Malo-5m.source.json
+    184fc02bcf93e8d37ac58f033c1bfad7004ccf2cd2c9d2fe9608a43b7a1fe896  Depth/SHOM-DEM-Pertuis-20m.source.json
+    6ae026189bd953947a17fc059250926b2dc2128748d077d2f5d885fae689b6d0  Depth/SHOM-Litto3D-Bretagne.source.json
+    b5aebfeb72206567ebf24fcde95afde7c2a9fc408de6caa6369727c89480758e  Depth/SHOM-Litto3D-Finistere.source.json
+    ed7b7fdc532352121138aa10b1ff982e9f4b5c18ee58693668dba602ca8f6587  Depth/SHOM-Litto3D-Nouvelle-Aquitaine.source.json
+    caa4465f1bfc9c8a3d8a1de78b7c885271c0ec605c17e62aabe013253a19e249  Depth/SHOM-Litto3D-PACA.source.json
+    106ddcb82dc0c5094f66e0d3787d75ce0e4322342e42da18bf7ae17aca912244  Depth/SHOM-Litto3D-Languedoc-Roussillon-2009.source.json
+    5dc82f8adfa1eddb6e58c024dc6f338a6b6fcf9bdd1f73ed086de764658fd57e  Depth/SHOM-Litto3D-Languedoc-Roussillon-2011.source.json
+    47d6a5bee561e8fb1a75063538fcec5a2c7cd12d10345b67d21cf2015f84d4f2  Depth/SHOM-Litto3D-Languedoc-Roussillon-2014-2015.source.json
+    6114446fb7ecb91ca3f95ff21e2fa3980e894d01cce3f9f4914093b268bc634a  Depth/SHOM-Litto3D-Normandie-Hauts-de-France.source.json
+    119705a7b223e77c9d96b7553a0556abb5999eb01c3a8b250857a8ba37a1940d  Depth/SHOM-Litto3D-Iroise.source.json
+    8d4183d257847f82e40998cbdb78c44b185e9643452f86cb5c4b52f4fc8a8163  Depth/SHOM-Litto3D-Saint-Pierre-Miquelon.source.json
+    41f9888c476f519aecfe62226a5fd2cd2ac5ed3d112e106f723a820242a9da26  Depth/SHOM-Lidar-Rance.source.json
+    691c79fcc6ecfcdd854311b1ab4a95400b6debd4e25d71a656f9d0a100ef4630  Depth/SHOM-Lidar-Roches-Douvres.source.json
+    c726063355729baccebbf5cfe42300ce5038d2a27a97c66c0a9c0955934ca845  Depth/SHOM-Lidar-Tahiti.source.json
+    39dc09a32521d4803e20cd4a25e29bb9cdec3cbc6c08ebe48ef30e330728ce0c  Depth/SHOM-Lidar-Moorea.source.json
+    068564a534fedcf064e41bd6d7603399521d2ebc5c36934a59047078be042456  Depth/SHOM-Lidar-Taharuu.source.json

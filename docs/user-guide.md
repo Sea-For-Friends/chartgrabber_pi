@@ -120,7 +120,7 @@ While the download runs, a strip at the bottom of the chart shows the part, the 
 
 ## Bundled charts
 
-116 sources come with the plugin, in seven groups (the menus under **Chart**).
+133 sources come with the plugin, in seven groups (the menus under **Chart**).
 
 To see what each one looks like, open the [gallery of all bundled sources](sources-gallery.md): a small picture, what it is for, its area and its credit. Two to start with in each group:
 
@@ -133,7 +133,7 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 - Weather now: [NASA GOES-East GeoColor](sources-gallery.md#nasa-gibs-goes-east-geocolor), [NOAA nowCOAST radar](sources-gallery.md#noaa-nowcoast-radar-conus)
 
 <details>
-<summary><h3>Click to show the list of 116 sources</h3></summary>
+<summary><h3>Click to show the list of 133 sources</h3></summary>
 
 | Group | Source | What it is for | Area |
 |---|---|---|---|
@@ -171,6 +171,23 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Depth | SHOM coastal depth model, Moorea | Coastal depth model of the lagoon and passes; not for navigation | Moorea |
 | Depth | SHOM 100 m depth, Tahiti and Moorea | Offshore depth model on a 100 m grid; not for navigation | Tahiti, Moorea |
 | Depth | SHOM 100 m depth, New Caledonia | Offshore depth model on a 100 m grid; not for navigation | New Caledonia |
+| Depth | SHOM coastal depth model, Saint-Malo (5 m) | Coastal seabed relief model; not for navigation | Saint-Malo |
+| Depth | SHOM coastal depth model, Pertuis Charentais (20 m) | Coastal seabed relief model; not for navigation | Pertuis Charentais |
+| Depth | SHOM Litto3D lidar depth, Brittany 2018-2021 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Brittany |
+| Depth | SHOM Litto3D lidar depth, Finistère 2014 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Finistère |
+| Depth | SHOM Litto3D lidar depth, Nouvelle-Aquitaine 2020-2022 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Nouvelle-Aquitaine |
+| Depth | SHOM Litto3D lidar depth, Provence-Alpes-Côte d'Azur 2015 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Provence-Alpes-Côte d'Azur |
+| Depth | SHOM Litto3D lidar depth, Languedoc-Roussillon 2009 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Languedoc-Roussillon |
+| Depth | SHOM Litto3D lidar depth, Languedoc-Roussillon 2011 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Languedoc-Roussillon |
+| Depth | SHOM Litto3D lidar depth, Languedoc-Roussillon 2014-2015 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Languedoc-Roussillon |
+| Depth | SHOM Litto3D lidar depth, Normandy and Hauts-de-France 2016-2018 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Normandy, Hauts-de-France |
+| Depth | SHOM Litto3D lidar depth, Iroise 2012 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Iroise (Ushant, Molène, Sein) |
+| Depth | SHOM Litto3D lidar depth, Saint-Pierre-et-Miquelon 2023 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Saint-Pierre-et-Miquelon |
+| Depth | SHOM lidar depth, Rance 2019 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Rance estuary |
+| Depth | SHOM lidar depth, Roches-Douvres and Barnouic 2022 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Roches-Douvres, Barnouic |
+| Depth | SHOM lidar depth, Tahiti 2015 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Tahiti |
+| Depth | SHOM lidar depth, Moorea 2015 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Moorea |
+| Depth | SHOM lidar depth, Taharuu 2015 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Taharuu (Tahiti south coast) |
 | Depth | SHOM seabed type (France) | Sand, mud or rock: the holding ground for anchoring; not for navigation | French coasts |
 | Depth | EMODnet seabed type (European seas) | Sand, mud or rock: the holding ground for anchoring; detailed only in some bays; not for navigation | European seas |
 | Depth | Geological Survey Ireland seabed type (Irish waters) | Sand, mud or rock: the holding ground for anchoring, from multibeam surveys; grey where not classified; not for navigation | Irish waters |
@@ -320,7 +337,7 @@ Many charts on the chart bar of OpenCPN? Keep the charts of one trip in one fold
 
 ## Your own sources
 
-The 116 sources that come with the plugin are listed under [Bundled charts](#bundled-charts). You can add more.
+The 133 sources that come with the plugin are listed under [Bundled charts](#bundled-charts). You can add more.
 
 A source is one `.source.json` file. It is the JSON source format of the Chart Grabber CLI. The bundled sources use the same format.
 
