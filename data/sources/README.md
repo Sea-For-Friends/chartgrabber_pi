@@ -1,6 +1,6 @@
 # Shipped chart-source definitions
 
-One hundred and thirty-three JSON source files (`<group>/<name>.source.json`, format 1 of the CLI's sources guide), written by us from each service's public documentation. Nothing is
+One hundred and thirty-six JSON source files (`<group>/<name>.source.json`, format 1 of the CLI's sources guide), written by us from each service's public documentation. Nothing is
 copied from the SAS.Planet map catalogue; the GUID and `NameInCache` are reused only for the three services the
 catalogue also has (OpenSeaMap seamarks, Esri World Imagery, OpenTopoMap), so an existing tile cache stays valid.
 The folder name is the menu group (the `group` value of the definitions); seven groups, below. The definition
@@ -460,7 +460,7 @@ SHOM serves each survey as its own WMTS layer and its WMS refuses layer lists, s
 
 ## Satellite
 
-Imagery of all thirty-eight below. Google, Bing and Esri high-resolution imagery cannot be shipped (see "Not shipped"):
+Imagery of all forty-one below. Google, Bing and Esri high-resolution imagery cannot be shipped (see "Not shipped"):
 Sentinel-2 at 10 m and USGS show reef edges, banks and pass entrances, not single coral heads; the national orthophotos (France, Spain, the Netherlands, Germany, Flanders, Estonia, Gothenburg, Helsinki, Turku, Uruguay, Argentina, Japan, Hong Kong, Madeira, the Caribbean Netherlands, Portugal, Emilia-Romagna, Abruzzo, Albania, Sicily, Croatia, Liguria, Sardinia, Puglia) are far sharper but cover only their own waters.
 
 ### Sentinel-2 Cloudless 2025 (EOX)
@@ -491,6 +491,27 @@ Sentinel-2 at 10 m and USGS show reef edges, banks and pass entrances, not singl
 - Attribution: IGN France, BD ORTHO 20 cm, https://data.geopf.fr (Licence Ouverte Etalab 2.0). Max zoom 19.
 - Coverage: mainland France, Corsica, Guadeloupe, Martinique, Saint-Martin, Saint-Barthélemy, Guyane, Réunion, Mayotte,
   Saint-Pierre-et-Miquelon (20 cm), Wallis-et-Futuna (50 cm); NOT French Polynesia or New Caledonia.
+
+### France coast at low water 2000-2002 (Ortho Littorale)
+- GUID `{6B80660D-AED8-4FC3-92EF-7C416386F60A}` (base chart)
+- Service: WMTS `https://data.geopf.fr/wmts`, layer `ORTHOIMAGERY.ORTHOPHOTOS.COAST2000` ("Ortholittorale 2000"), matrix set `PM_6_18` (levels 6-18, XYZ-compatible), PNG, two connections
+- Terms: dataset "Ortho littorale v1 (2000)" (https://www.data.gouv.fr/datasets/ortho-littorale-v1-2000-1): its licence field says `notspecified`, its metadata text names Licence Ouverte 2.0 and the credit; cartes.gouv.fr CGU as for IGN orthophoto 20 cm. Read 2026-12-25.
+- Attribution: Source: © Ortho Littorale 2000 - Ministère en charge de l'environnement, 2000-2002, https://data.geopf.fr (Licence Ouverte 2.0). Max zoom 18.
+- Coverage: the coasts of the North Sea, the Channel and the Atlantic; photos of 2000-2002, taken at low water on spring tides. No Mediterranean: the server answers HTTP 404 there, which the CLI counts as "not on the server", not a failure.
+
+### IGN Ortho Express 2025 (parts of France)
+- GUID `{290D7027-1094-4A0C-907F-D9B5C5BCDECA}` (base chart)
+- Service: WMTS `https://data.geopf.fr/wmts`, layer `ORTHOIMAGERY.ORTHOPHOTOS.ORTHO-EXPRESS.2025`, matrix set `PM_0_19` (XYZ-compatible), JPEG, two connections
+- Terms: capabilities `Fees` and `AccessConstraints` as for IGN orthophoto 20 cm (cartes.gouv.fr CGU); dataset "Ortho Express" (https://www.data.gouv.fr/datasets/ortho-express), Licence Ouverte / Open Licence Etalab 2.0. Read 2026-12-25.
+- Attribution: IGN France, Ortho Express 2025, https://data.geopf.fr (Licence Ouverte Etalab 2.0). Max zoom 19.
+- Coverage: only some departments. On the coast: Nord (Dunkirk), Seine-Maritime, the Seine estuary in Eure, Manche, Côtes-d'Armor, Loire-Atlantique, Vendée, Réunion and the coast of French Guiana. Outside the covered departments the server answers HTTP 404, or HTTP 200 with a white tile, so a chart there is missing or white.
+
+### IGN Ortho Express 2026 (parts of France)
+- GUID `{20840A25-863A-4F29-AA70-A17AF5775A9B}` (base chart)
+- Service: WMTS `https://data.geopf.fr/wmts`, layer `ORTHOIMAGERY.ORTHOPHOTOS.RVB-EXPRESS.2026`, matrix set `PM_0_19` (XYZ-compatible), JPEG, two connections
+- Terms: capabilities `Fees` and `AccessConstraints` as for IGN orthophoto 20 cm (cartes.gouv.fr CGU); dataset "Ortho Express" (https://www.data.gouv.fr/datasets/ortho-express), Licence Ouverte / Open Licence Etalab 2.0. Read 2026-12-25.
+- Attribution: IGN France, Ortho Express 2026, https://data.geopf.fr (Licence Ouverte Etalab 2.0). Max zoom 19.
+- Coverage: only some departments. On the coast: Calvados, Ille-et-Vilaine, Côtes-d'Armor, Bouches-du-Rhône and Var. Outside the covered departments the server answers HTTP 404, or HTTP 200 with a white tile, so a chart there is missing or white.
 
 ### PNOA orthophoto (Spain, Balearics, Canaries)
 - GUID `{094D4409-B58E-424F-ADD0-499AF513ED82}`

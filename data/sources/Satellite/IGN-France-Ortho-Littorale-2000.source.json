@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "guid": "{6B80660D-AED8-4FC3-92EF-7C416386F60A}",
+  "name": "France coast at low water 2000-2002 (Ortho Littorale)",
+  "group": "Satellite",
+  "url": "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS.COAST2000&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM_6_18&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Satellite_IGN_France_Ortho_Littorale_2000",
+  "license": "Source: © Ortho Littorale 2000 - Ministère en charge de l'environnement, 2000-2002, https://data.geopf.fr (Licence Ouverte 2.0)",
+  "maxConnections": 2,
+  "maxZoom": 18
+}

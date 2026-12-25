@@ -230,8 +230,8 @@ TEST(SourceBounds, EveryBundledSourceIsInTheShippedFileAndEveryRowOfTheFileParse
         EXPECT_EQ(listed.count(g), 1u) << "bundled source without bounds or a global row: " << g;
     for (const std::string& g : listed)
         EXPECT_EQ(s.guids.count(g), 1u) << "bounds for a source that is not bundled: " << g;
-    EXPECT_EQ(listed.size(), 133u);
-    EXPECT_EQ(s.lines, 198u) << "every row of the file is used: none skipped, none repeated";
+    EXPECT_EQ(listed.size(), 136u);
+    EXPECT_EQ(s.lines, 211u) << "every row of the file is used: none skipped, none repeated";
 }
 
 TEST(SourceBounds, TheShippedKindsAndBoxCountsMatchTheirClasses) {
@@ -265,10 +265,10 @@ TEST(SourceBounds, TheShippedKindsAndBoxCountsMatchTheirClasses) {
     }
     EXPECT_EQ(single, 75u);
     EXPECT_EQ(multi, 13u);
-    EXPECT_EQ(patchy, 12u);
-    EXPECT_EQ(strip, 17u);
+    EXPECT_EQ(patchy, 14u);
+    EXPECT_EQ(strip, 18u);
     EXPECT_EQ(global, 16u);
-    EXPECT_EQ(boxes, 198u - 16u);
+    EXPECT_EQ(boxes, 211u - 16u);
 }
 
 TEST(SourceBounds, EveryShippedBoxIsInsideTheMapAndHasAreaAndNoLatitudeIsBeyondTheWebMercatorLimit) {

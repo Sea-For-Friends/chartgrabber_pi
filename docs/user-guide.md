@@ -120,7 +120,7 @@ While the download runs, a strip at the bottom of the chart shows the part, the 
 
 ## Bundled charts
 
-133 sources come with the plugin, in seven groups (the menus under **Chart**).
+136 sources come with the plugin, in seven groups (the menus under **Chart**).
 
 To see what each one looks like, open the [gallery of all bundled sources](sources-gallery.md): a small picture, what it is for, its area and its credit. Two to start with in each group:
 
@@ -133,7 +133,7 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 - Weather now: [NASA GOES-East GeoColor](sources-gallery.md#nasa-gibs-goes-east-geocolor), [NOAA nowCOAST radar](sources-gallery.md#noaa-nowcoast-radar-conus)
 
 <details>
-<summary><h3>Click to show the list of 133 sources</h3></summary>
+<summary><h3>Click to show the list of 136 sources</h3></summary>
 
 | Group | Source | What it is for | Area |
 |---|---|---|---|
@@ -196,6 +196,9 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Satellite | Sentinel-2 Cloudless 2025 (EOX) | Reef edges, banks, passes where charts are poor | Worldwide |
 | Satellite | USGS Imagery (USA) | Reef edges, banks and pass entrances in US waters, not Alaska | USA, not Alaska |
 | Satellite | IGN orthophoto 20 cm (France and overseas) | Anchorages, sand and weed patches, harbour approaches | France, Corsica, French Antilles and other overseas departments |
+| Satellite | France coast at low water 2000-2002 (Ortho Littorale) | Photo at low water on spring tides, 2000-2002, Channel, North Sea and Atlantic; things changed since, check against the chart | France: North Sea, Channel and Atlantic coasts |
+| Satellite | IGN Ortho Express 2025 (parts of France) | New aerial photo; on the coast only Dunkirk, Seine-Maritime, Manche, Côtes-d'Armor, Loire-Atlantique, Vendée, Réunion, French Guiana; outside these coasts the chart is white or not made | Parts of France, Réunion, French Guiana |
+| Satellite | IGN Ortho Express 2026 (parts of France) | New aerial photo; on the coast only Calvados, Ille-et-Vilaine, Côtes-d'Armor, Bouches-du-Rhône, Var; outside these coasts the chart is white or not made | Parts of France |
 | Satellite | PNOA orthophoto (Spain, Balearics, Canaries) | Calas and anchorages, harbour layout | Spain, Balearics, Canaries |
 | Satellite | PDOK aerial photo (Netherlands) | Wadden shoals and gullies, harbour entrances; two flights a year | Netherlands |
 | Satellite | Satellite mosaic 2025 (Pacific islands, DEP) | Cloud-free satellite picture of islands and reefs, 10 m | Pacific islands |
@@ -337,7 +340,7 @@ Many charts on the chart bar of OpenCPN? Keep the charts of one trip in one fold
 
 ## Your own sources
 
-The 133 sources that come with the plugin are listed under [Bundled charts](#bundled-charts). You can add more.
+The 136 sources that come with the plugin are listed under [Bundled charts](#bundled-charts). You can add more.
 
 A source is one `.source.json` file. It is the JSON source format of the Chart Grabber CLI. The bundled sources use the same format.
 

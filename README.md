@@ -17,7 +17,7 @@ Chart Grabber is an OpenCPN plugin that saves charts for offline use. It replace
 
 ![A downloaded chart in OpenCPN, with OpenSeaMap buoys and lights on top.](docs/images/readme-chart-seamarks.png)
 
-- **133 chart sources** in seven groups: nautical charts, seamarks and traffic, depth, satellite, coast and land, weather now, and ocean.
+- **136 chart sources** in seven groups: nautical charts, seamarks and traffic, depth, satellite, coast and land, weather now, and ocean.
 - **Coverage on the chart.** While you pick an area, the plugin hatches the part where the source has no data.
 - **Estimate first.** Before the download, you see the number of tiles, the download size, the disk space and the free space.
 - **Detail for sailors.** Pick the bands Passage, Coastal, Approach and Harbour. Each band shows its chart scale.
@@ -39,7 +39,7 @@ Base chart: EMODnet Bathymetry (CC BY 4.0). Rain radar: RainViewer.
 
 ## Chart sources
 
-The plugin has 133 chart sources in seven groups. The groups are the menus on the New chart page. We tested each source with a real small download.
+The plugin has 136 chart sources in seven groups. The groups are the menus on the New chart page. We tested each source with a real small download.
 
 | Group | What it gives a sailor |
 |---|---|
