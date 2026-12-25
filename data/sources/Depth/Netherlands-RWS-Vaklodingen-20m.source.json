@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "guid": "{6AD4528D-8847-4812-8325-1AC4342B3938}",
+  "name": "Netherlands coast depth 20 m (Rijkswaterstaat)",
+  "group": "Depth",
+  "layer": true,
+  "url": "https://geo.rijkswaterstaat.nl/services/ogc/gdr/bodemhoogte_20mtr/ows?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=bodemhoogte_20mtr&STYLES=&CRS=EPSG:3857&BBOX={bbox}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=TRUE",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Depth_Netherlands_RWS_Vaklodingen_20m",
+  "license": "Rijkswaterstaat, bodemhoogte 20 m (CC0). NAP heights, not chart datum",
+  "maxConnections": 2,
+  "maxZoom": 13,
+  "navigationWarning": true
+}

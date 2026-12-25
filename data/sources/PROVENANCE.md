@@ -366,3 +366,9 @@ Three new files, written by this repository from the IGN Géoplateforme WMTS cap
     5811ace16b99e8a13d5c689177e22fcc46ef722c3eb3d03dc7f91f980c168796  Satellite/IGN-France-Ortho-Littorale-2000.source.json
     b28c0ba08fb728b28f9fa8fb338dee859bba48b7addae62a1027a0f597617c54  Satellite/IGN-Ortho-Express-2025.source.json
     4d53a9948d223d0bc337a55160f05527855709e6be318222d8ca4d7f80970fad  Satellite/IGN-Ortho-Express-2026.source.json
+
+## 2026-12-25: Rijkswaterstaat 20 m depth
+
+One new file, written by this repository from the Rijkswaterstaat WMS capabilities and the dataset page on data.overheid.nl (read 2026-12-25), in the same `.source.json` format as the others. Downloaded with the CLI 2026.11.3 (two connections, two zoom levels of a small box). sha256:
+
+    1eb83898af4e10b734321e68ac8a17a8b312b8ea802a2fb5b73c1a0c93d29a43  Depth/Netherlands-RWS-Vaklodingen-20m.source.json
