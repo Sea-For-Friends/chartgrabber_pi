@@ -113,4 +113,4 @@ captured on 2026-10-21 (their text names no group).
 files exist, so a recapture does not churn the test literals. `--all` rewrites them (then the tests' literals must be re-read).
 The first refetch run's exit code is saved as `run-weather-refetch.first-exit`; a non-zero code stops the script.
 
-`sources-bundled-all` is re-captured with the case's own command whenever the bundled set changes (136 rows now); its `.stderr` and `.exit` stay. The other network cases stay as captured before (their text names no group; tests read literals from them).
+`sources-bundled-all` is re-captured with the case's own command whenever the bundled set changes (137 rows now); its `.stderr` and `.exit` stay. The other network cases stay as captured before (their text names no group; tests read literals from them).

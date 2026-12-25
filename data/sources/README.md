@@ -1,6 +1,6 @@
 # Shipped chart-source definitions
 
-One hundred and thirty-six JSON source files (`<group>/<name>.source.json`, format 1 of the CLI's sources guide), written by us from each service's public documentation. Nothing is
+One hundred and thirty-seven JSON source files (`<group>/<name>.source.json`, format 1 of the CLI's sources guide), written by us from each service's public documentation. Nothing is
 copied from the SAS.Planet map catalogue; the GUID and `NameInCache` are reused only for the three services the
 catalogue also has (OpenSeaMap seamarks, Esri World Imagery, OpenTopoMap), so an existing tile cache stays valid.
 The folder name is the menu group (the `group` value of the definitions); seven groups, below. The definition
@@ -137,6 +137,13 @@ by. Kartverket and Traficom say "not for navigation" themselves. Sources outside
 - GUID `{91D4F1B4-A7CD-4FC8-95F1-637609068FB2}`
 - Service: `https://tiles.emodnet-bathymetry.eu/latest/mean_atlas_land/web_mercator/{z}/{x}/{y}.png`
 - Terms: as above. Attribution: EMODnet Bathymetry Consortium
+
+### Netherlands coast depth 20 m (Rijkswaterstaat)
+- GUID `{6AD4528D-8847-4812-8325-1AC4342B3938}` (overlay layer), `"navigationWarning": true`
+- Service: WMS 1.3.0 `https://geo.rijkswaterstaat.nl/services/ogc/gdr/bodemhoogte_20mtr/ows`, layer `bodemhoogte_20mtr`, EPSG:3857, PNG, two connections
+- Terms: capabilities `Fees` "NONE", `AccessConstraints` "NONE"; dataset "Bathymetrie Nederland - kust en vaklodingen 20 mtr" (https://data.overheid.nl/dataset/61446-bathymetrie-nederland---kust-en-vaklodingen-20-mtr), CC0 1.0. The dataset record in the Nationaal Georegister (https://nationaalgeoregister.nl/geonetwork?uuid=a025743c-2db7-4537-a7eb-c8b2921a3d82) says not to use the data to navigate. Read 2026-12-25.
+- Attribution: Rijkswaterstaat, bodemhoogte 20 m (CC0). NAP heights, not chart datum. Max zoom 13.
+- Coverage: the Dutch coast, the Wadden Sea, the IJsselmeer and the Westerschelde; elsewhere the tile is transparent. Heights from NAP, not chart datum. The server is slow (about 1 to 5 s a tile).
 
 ### CHS NONNA-10 bathymetry (Canadian waters)
 - GUID `{B645CE30-A8D2-4B40-9E04-6823908F8EF3}` (base chart), `"navigationWarning": true`

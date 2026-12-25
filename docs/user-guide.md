@@ -120,7 +120,7 @@ While the download runs, a strip at the bottom of the chart shows the part, the 
 
 ## Bundled charts
 
-136 sources come with the plugin, in seven groups (the menus under **Chart**).
+137 sources come with the plugin, in seven groups (the menus under **Chart**).
 
 To see what each one looks like, open the [gallery of all bundled sources](sources-gallery.md): a small picture, what it is for, its area and its credit. Two to start with in each group:
 
@@ -133,7 +133,7 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 - Weather now: [NASA GOES-East GeoColor](sources-gallery.md#nasa-gibs-goes-east-geocolor), [NOAA nowCOAST radar](sources-gallery.md#noaa-nowcoast-radar-conus)
 
 <details>
-<summary><h3>Click to show the list of 136 sources</h3></summary>
+<summary><h3>Click to show the list of 137 sources</h3></summary>
 
 | Group | Source | What it is for | Area |
 |---|---|---|---|
@@ -153,6 +153,7 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Depth | GEBCO bathymetry (world) | Coarse ocean depth: shelf edge, seamounts; not for navigation | Worldwide |
 | Depth | NOAA BlueTopo bathymetry (US coast) | Nearshore depths for approaches and anchoring; not for navigation | US coast |
 | Depth | CHS NONNA-10 bathymetry (Canadian waters) | Surveyed depths for Canadian anchorages and approaches; patchy inshore; not for navigation | Canadian waters |
+| Depth | Netherlands coast depth 20 m (Rijkswaterstaat) | Dutch coast, Wadden and Westerschelde; heights from NAP, not chart datum; not for navigation | Dutch coast, Wadden, Westerschelde |
 | Depth | SHOM Litto3D lidar depth, Martinique 2016 | Lidar depths of shallows, reefs and anchorages; not for navigation | Martinique |
 | Depth | SHOM Litto3D lidar depth, Guadeloupe 2016 | Lidar depths of shallows, reefs and anchorages; not for navigation | Guadeloupe |
 | Depth | SHOM Litto3D lidar depth, Saint-Martin 2019 | Lidar depths of shallows, reefs and anchorages; not for navigation | Saint-Martin |
@@ -340,7 +341,7 @@ Many charts on the chart bar of OpenCPN? Keep the charts of one trip in one fold
 
 ## Your own sources
 
-The 136 sources that come with the plugin are listed under [Bundled charts](#bundled-charts). You can add more.
+The 137 sources that come with the plugin are listed under [Bundled charts](#bundled-charts). You can add more.
 
 A source is one `.source.json` file. It is the JSON source format of the Chart Grabber CLI. The bundled sources use the same format.
 

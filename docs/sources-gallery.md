@@ -10,7 +10,7 @@ What the pictures are:
 - The pictures are for looking, not for navigation. Navigate by official charts.
 - Where a source has no picture, the reason stands in its place.
 
-All 136 sources are listed; the credit in the last column is the one the provider asks for. Read the terms of a source before you use it: [terms and credits per source](../data/sources/README.md).
+All 137 sources are listed; the credit in the last column is the one the provider asks for. Read the terms of a source before you use it: [terms and credits per source](../data/sources/README.md).
 
 ## Nautical charts
 
@@ -42,6 +42,7 @@ All 136 sources are listed; the credit in the last column is the one the provide
 | <img src="images/sources/GEBCO-Bathymetry.jpg" width="160" height="160" alt="GEBCO bathymetry (world)"> | <a id="gebco-bathymetry"></a><b>GEBCO bathymetry (world)</b><br>Coarse ocean depth: shelf edge, seamounts; not for navigation<br>Area: Worldwide | GEBCO Compilation Group, GEBCO_LATEST grid (public domain, attribution required). |
 | <img src="images/sources/NOAA-BlueTopo-US.jpg" width="160" height="160" alt="NOAA BlueTopo bathymetry (US coast)"> | <a id="noaa-bluetopo-us"></a><b>NOAA BlueTopo bathymetry (US coast)</b><br>Nearshore depths for approaches and anchoring; not for navigation<br>Area: US coast | NOAA National Bathymetric Source, BlueTopo via nowCOAST (US government, public domain). |
 | <img src="images/sources/CHS-NONNA-10-Canada.jpg" width="160" height="160" alt="CHS NONNA-10 bathymetry (Canadian waters)"> | <a id="chs-nonna-10-canada"></a><b>CHS NONNA-10 bathymetry (Canadian waters)</b><br>Surveyed depths for Canadian anchorages and approaches; patchy inshore; not for navigation<br>Area: Canadian waters | Contains intellectual property of the Canadian Hydrographic Service (CHS), Fisheries and Oceans Canada; CHS NONNA Licence and Open Government Licence - Canada. Not for navigation. |
+| <img src="images/sources/Netherlands-RWS-Vaklodingen-20m.jpg" width="160" height="160" alt="Netherlands coast depth 20 m (Rijkswaterstaat)"> | <a id="netherlands-rws-vaklodingen-20m"></a><b>Netherlands coast depth 20 m (Rijkswaterstaat)</b><br>Dutch coast, Wadden and Westerschelde; heights from NAP, not chart datum; not for navigation<br>Area: Dutch coast, Wadden, Westerschelde | Rijkswaterstaat, bodemhoogte 20 m (CC0). NAP heights, not chart datum. |
 | <img src="images/sources/SHOM-Litto3D-Martinique.jpg" width="160" height="160" alt="SHOM Litto3D lidar depth, Martinique 2016"> | <a id="shom-litto3d-martinique"></a><b>SHOM Litto3D lidar depth, Martinique 2016</b><br>Lidar depths of shallows, reefs and anchorages; not for navigation<br>Area: Martinique | © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. |
 | <img src="images/sources/SHOM-Litto3D-Guadeloupe.jpg" width="160" height="160" alt="SHOM Litto3D lidar depth, Guadeloupe 2016"> | <a id="shom-litto3d-guadeloupe"></a><b>SHOM Litto3D lidar depth, Guadeloupe 2016</b><br>Lidar depths of shallows, reefs and anchorages; not for navigation<br>Area: Guadeloupe | © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. |
 | <img src="images/sources/SHOM-Litto3D-Saint-Martin.jpg" width="160" height="160" alt="SHOM Litto3D lidar depth, Saint-Martin 2019"> | <a id="shom-litto3d-saint-martin"></a><b>SHOM Litto3D lidar depth, Saint-Martin 2019</b><br>Lidar depths of shallows, reefs and anchorages; not for navigation<br>Area: Saint-Martin | © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. |
@@ -183,4 +184,4 @@ All 136 sources are listed; the credit in the last column is the one the provide
 | <img src="images/sources/FMI-Radar-Finland.jpg" width="160" height="160" alt="FMI weather radar (Finland)"> | <a id="fmi-radar-finland"></a><b>FMI weather radar (Finland)</b><br>Rain showers coming your way, new every 5 min<br>Area: Finnish coasts<br>Picture taken 2026-12-17; the layer changes, yours will differ. | Source: Finnish Meteorological Institute, CC BY 4.0. |
 | <img src="images/sources/KNMI-Radar-Netherlands.jpg" width="160" height="160" alt="KNMI weather radar (Netherlands)"> | <a id="knmi-radar-netherlands"></a><b>KNMI weather radar (Netherlands)</b><br>Rain showers coming your way, new every 5 min<br>Area: Dutch coasts<br>Picture taken 2026-12-17; the layer changes, yours will differ. Light rain near the German border. | Source: KNMI, CC BY 4.0. |
 
-The gallery lists 136 sources.
+The gallery lists 137 sources.
