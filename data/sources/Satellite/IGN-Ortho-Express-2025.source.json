@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "guid": "{290D7027-1094-4A0C-907F-D9B5C5BCDECA}",
+  "name": "IGN Ortho Express 2025 (parts of France)",
+  "group": "Satellite",
+  "url": "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS.ORTHO-EXPRESS.2025&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM_0_19&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+  "contentType": "image/jpeg",
+  "ext": ".jpg",
+  "nameInCache": "Satellite_IGN_Ortho_Express_2025",
+  "license": "IGN France, Ortho Express 2025, https://data.geopf.fr (Licence Ouverte Etalab 2.0)",
+  "maxConnections": 2,
+  "maxZoom": 19
+}

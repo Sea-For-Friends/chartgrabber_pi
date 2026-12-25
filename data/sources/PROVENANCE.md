@@ -358,3 +358,11 @@ Seventeen new files, written by this repository from the SHOM WMTS capabilities 
     c726063355729baccebbf5cfe42300ce5038d2a27a97c66c0a9c0955934ca845  Depth/SHOM-Lidar-Tahiti.source.json
     39dc09a32521d4803e20cd4a25e29bb9cdec3cbc6c08ebe48ef30e330728ce0c  Depth/SHOM-Lidar-Moorea.source.json
     068564a534fedcf064e41bd6d7603399521d2ebc5c36934a59047078be042456  Depth/SHOM-Lidar-Taharuu.source.json
+
+## 2026-12-25: IGN coast photo and Ortho Express photos
+
+Three new files, written by this repository from the IGN Géoplateforme WMTS capabilities and the dataset pages on data.gouv.fr (read 2026-12-25), in the same `.source.json` format as the others. Downloaded each with the CLI 2026.11.3 (two connections, two zoom levels of a small box per source). sha256:
+
+    5811ace16b99e8a13d5c689177e22fcc46ef722c3eb3d03dc7f91f980c168796  Satellite/IGN-France-Ortho-Littorale-2000.source.json
+    b28c0ba08fb728b28f9fa8fb338dee859bba48b7addae62a1027a0f597617c54  Satellite/IGN-Ortho-Express-2025.source.json
+    4d53a9948d223d0bc337a55160f05527855709e6be318222d8ca4d7f80970fad  Satellite/IGN-Ortho-Express-2026.source.json
