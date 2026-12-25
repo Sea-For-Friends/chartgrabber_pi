@@ -147,7 +147,7 @@ TEST(Records, NavigationWarningOfThePinnedReleaseSources) {
         return out;
     };
     const auto all = flags("sources-bundled-all.stdout");
-    ASSERT_EQ(all.size(), 116u);
+    ASSERT_EQ(all.size(), 133u);
     const std::set<std::string> flagged = {
         "{25DBA489-D484-4A13-B65D-ABA8967FF3DA}", // Norway sea chart
         "{8A9C3A53-0512-4401-A6D3-050E08934949}", // Finland sea chart
@@ -180,6 +180,24 @@ TEST(Records, NavigationWarningOfThePinnedReleaseSources) {
         "{00B62B3C-C5E1-4F2D-BB60-78B330D9C4AF}", // SHOM coastal depth model, Moorea
         "{75AD4560-CDA0-4C4B-B185-CBB90795FAB1}", // SHOM 100 m depth, Tahiti and Moorea
         "{9441ED23-4236-4D96-BF7D-FDFB4C8BCF4C}", // SHOM 100 m depth, New Caledonia
+        "{ECAC458E-200A-4661-A8A0-52017FD9D283}", // SHOM coastal depth model, Saint-Malo (5 m)
+        "{391C041C-D563-4064-8784-34C73EA27C71}", // SHOM coastal depth model, Pertuis Charentais (20 m)
+        "{10D77777-265D-4D7F-8CAE-9A77B97B81E9}", // SHOM Litto3D lidar depth, Brittany 2018-2021
+        "{337532FD-F42B-473B-81FE-313042EAD14F}", // SHOM Litto3D lidar depth, Finistere 2014
+        "{C86DBA4D-6334-46C0-BCAA-7C98DEFB5B25}", // SHOM Litto3D lidar depth, Nouvelle-Aquitaine 2020-2022
+        "{3A2124BF-365B-4347-B0B2-015A2F09FF9A}", // SHOM Litto3D lidar depth, Provence-Alpes-Cote d'Azur 2015
+        "{87534069-D259-4836-A104-9B450763E589}", // SHOM Litto3D lidar depth, Languedoc-Roussillon 2009
+        "{86EB5948-5468-42B6-B0BE-C46F43A3E95F}", // SHOM Litto3D lidar depth, Languedoc-Roussillon 2011
+        "{5D57CDFB-2ECF-4AA1-9148-23DD0F1A5BF0}", // SHOM Litto3D lidar depth, Languedoc-Roussillon 2014-2015
+        "{94B783AB-F90F-4B09-9B03-A07B73317184}", // SHOM Litto3D lidar depth, Normandy and Hauts-de-France
+                                                  // 2016-2018
+        "{B1C89070-0788-431F-BB2E-C21FBD598D98}", // SHOM Litto3D lidar depth, Iroise 2012
+        "{B355F6AB-4882-48CA-9C89-91E62146CA78}", // SHOM Litto3D lidar depth, Saint-Pierre-et-Miquelon 2023
+        "{92A30CA7-A600-464D-BC89-994143DDE9BC}", // SHOM lidar depth, Rance 2019
+        "{65AE37B9-54B4-4DE8-B853-07A4E2E1743E}", // SHOM lidar depth, Roches-Douvres and Barnouic 2022
+        "{5F5E985B-D636-4177-A849-E8372AC6E431}", // SHOM lidar depth, Tahiti 2015
+        "{DCCF0EE7-792E-4DBB-99FA-6BDECDC8BA7E}", // SHOM lidar depth, Moorea 2015
+        "{B1F6678E-5079-4C6D-BCC2-10C5AC32EF7E}", // SHOM lidar depth, Taharuu 2015
         "{8BC59B43-9257-40CA-B59C-807A2652EAE5}", // SHOM seabed type (France)
         "{A6633591-1547-41BF-A6C3-6F8B74112EBE}", // EMODnet seabed type (European seas)
         "{32A5CE5D-0FE1-4AD0-A14C-E0B147B3E392}", // Geological Survey Ireland seabed type (Irish waters)
@@ -207,7 +225,7 @@ TEST(Records, NavigationWarningOfThePinnedReleaseSources) {
 }
 
 // the regrouped bundled set as the pinned CLI lists it. Seven groups with these counts
-// (Nautical charts 5, Seamarks and traffic 6, Depth 28, Satellite 38,
+// (Nautical charts 5, Seamarks and traffic 6, Depth 45, Satellite 38,
 // Coast and land 7, Weather now 18, Ocean 14 with eight
 // snapshots (NASA sea surface temperature and sea ice, NOAA RTOFS east and west, NOAA OFS, three Copernicus)
 // and the six static SHOM layers, and every snapshot is in Weather now or Ocean (twenty-six); the six static
@@ -238,9 +256,9 @@ TEST(Records, BundledSetGroupsAndSnapshots) {
         }
     }
     const std::map<std::string, int> expected = {
-        {"Nautical charts", 5}, {"Seamarks and traffic", 6}, {"Depth", 28}, {"Satellite", 38},
+        {"Nautical charts", 5}, {"Seamarks and traffic", 6}, {"Depth", 45}, {"Satellite", 38},
         {"Coast and land", 7},  {"Weather now", 18},         {"Ocean", 14}};
-    EXPECT_EQ(rows, 116);
+    EXPECT_EQ(rows, 133);
     EXPECT_EQ(groups, expected);
     EXPECT_EQ(snapshots, 26);
 }
@@ -652,7 +670,7 @@ TEST(Records, NorthSeaAndBalticOrthophotosOfThePinnedRelease) {
     }
 }
 
-// the shipped folder holds the 116 bundled definitions; the removed INEGI file is gone. Each definition has
+// the shipped folder holds the 133 bundled definitions; the removed INEGI file is gone. Each definition has
 // its own GUID and cache folder name: a repeated one would make two sources share a menu entry or a tile
 // cache.
 TEST(Records, ShippedSourceFiles) {
@@ -676,9 +694,9 @@ TEST(Records, ShippedSourceFiles) {
         }
         inegi = inegi || name == "Mexico-INEGI-Ortho.source.json";
     }
-    EXPECT_EQ(shipped, 116);
+    EXPECT_EQ(shipped, 133);
     EXPECT_FALSE(inegi);
-    EXPECT_EQ(guids.size(), 116u);
+    EXPECT_EQ(guids.size(), 133u);
     for (const auto& kv : guids)
         EXPECT_EQ(kv.second, 1) << "GUID " << kv.first;
     for (const auto& kv : caches)

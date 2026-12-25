@@ -1,11 +1,11 @@
 # Shipped chart-source definitions
 
-One hundred and sixteen JSON source files (`<group>/<name>.source.json`, format 1 of the CLI's sources guide), written by us from each service's public documentation. Nothing is
+One hundred and thirty-three JSON source files (`<group>/<name>.source.json`, format 1 of the CLI's sources guide), written by us from each service's public documentation. Nothing is
 copied from the SAS.Planet map catalogue; the GUID and `NameInCache` are reused only for the three services the
 catalogue also has (OpenSeaMap seamarks, Esri World Imagery, OpenTopoMap), so an existing tile cache stays valid.
 The folder name is the menu group (the `group` value of the definitions); seven groups, below. The definition
-files are CC0-1.0 (see `LICENSE`). The terms of each source were read before it was added (between 2026-10-15 and 2026-11-06; the
-date is given where a section needs it), and every source was downloaded once with the Chart Grabber CLI (2026.10.8 to 2026.11.3; one connection, a few tiles,
+files are CC0-1.0 (see `LICENSE`). The terms of each source were read before it was added (between 2026-10-15 and 2026-12-25; the
+date is given where a section needs it), and every source was downloaded once with the Chart Grabber CLI (2026.10.8 to 2026.11.3; one or two connections, a few tiles,
 one or two zoom levels) to check that it works. The folder `data/sources` is passed to the CLI first; a sailor's own
 folder (Preferences) is passed after it.
 
@@ -302,6 +302,125 @@ SHOM serves each survey as its own WMTS layer and its WMS refuses layer lists, s
 - Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found.
 - Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 13.
 - Coverage: New Caledonia (on SHOM's `/INSPIRE/` service).
+
+### SHOM coastal depth model, Saint-Malo (5 m)
+- GUID `{ECAC458E-200A-4661-A8A0-52017FD9D283}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `MNT_COTIER_PORT_SM_PAPI_SM_5m_PBMA_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "MNT topo-bathymétrique côtier du port de Saint-Malo et ses abords" (https://www.data.gouv.fr/datasets/mnt-topo-bathymetrique-cotier-du-port-de-saint-malo-et-ses-abords-1): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: the port of Saint-Malo and its approaches, 5 m grid.
+
+### SHOM coastal depth model, Pertuis Charentais (20 m)
+- GUID `{391C041C-D563-4064-8784-34C73EA27C71}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `MNT_COTIER_PERTUIS_HOMONIM_20m_PBMA_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "MNT topo-bathymétrique côtier des Pertuis Charentais (Projet HOMONIM)" (https://www.data.gouv.fr/datasets/mnt-topo-bathymetrique-cotier-des-pertuis-charentais-projet-homonim-1): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 15.
+- Coverage: the Pertuis Charentais, 20 m grid; levels 3-15.
+
+### SHOM Litto3D lidar depth, Brittany 2018-2021
+- GUID `{10D77777-265D-4D7F-8CAE-9A77B97B81E9}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_BZH_2018_2021_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Litto3D - Bretagne 2018-2021" (https://www.data.gouv.fr/datasets/litto3d-bretagne-2018-2021): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: coasts of Brittany (surveys 2018-2021).
+
+### SHOM Litto3D lidar depth, Finistère 2014
+- GUID `{337532FD-F42B-473B-81FE-313042EAD14F}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_FINISTR_2014_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Litto3D Finistère 2014" (https://www.data.gouv.fr/datasets/litto3d-finistere-2014): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: coasts of Finistère (survey 2014).
+
+### SHOM Litto3D lidar depth, Nouvelle-Aquitaine 2020-2022
+- GUID `{C86DBA4D-6334-46C0-BCAA-7C98DEFB5B25}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_NAQ_2020_2022_PYR_PNG_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Litto3D - Nouvelle-Aquitaine 2020-2022" (https://www.data.gouv.fr/datasets/litto3d-nouvelle-aquitaine-2020-2022): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: coast of Nouvelle-Aquitaine (surveys 2020-2022).
+
+### SHOM Litto3D lidar depth, Provence-Alpes-Côte d'Azur 2015
+- GUID `{3A2124BF-365B-4347-B0B2-015A2F09FF9A}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_PACA_2015_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Litto3D PACA 2015" (https://www.data.gouv.fr/datasets/litto3d-paca-2015): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: coasts of Provence-Alpes-Côte d'Azur (survey 2015).
+
+### SHOM Litto3D lidar depth, Languedoc-Roussillon 2009
+- GUID `{87534069-D259-4836-A104-9B450763E589}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_LR_2009_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Litto3D Languedoc Roussillon 2009" (https://www.data.gouv.fr/datasets/litto3d-languedoc-roussillon-2009): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: coast of Languedoc-Roussillon (survey 2009).
+
+### SHOM Litto3D lidar depth, Languedoc-Roussillon 2011
+- GUID `{86EB5948-5468-42B6-B0BE-C46F43A3E95F}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `L3D_MAR_LR_2011_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Litto3D Partie maritime Languedoc Roussillon 2011" (https://www.data.gouv.fr/datasets/litto3d-partie-maritime-languedoc-roussillon-2011): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: sea part of the Languedoc-Roussillon coast (survey 2011).
+
+### SHOM Litto3D lidar depth, Languedoc-Roussillon 2014-2015
+- GUID `{5D57CDFB-2ECF-4AA1-9148-23DD0F1A5BF0}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `L3D_MAR_LR_2014_2015_WMTS_3857`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Litto3D Partie maritime Languedoc Roussillon 2014-2015" (https://www.data.gouv.fr/datasets/litto3d-partie-maritime-languedoc-roussillon-2014-2015): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: sea part of the Languedoc-Roussillon coast (surveys 2014-2015).
+
+### SHOM Litto3D lidar depth, Normandy and Hauts-de-France 2016-2018
+- GUID `{94B783AB-F90F-4B09-9B03-A07B73317184}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `L3D_MAR_NHDF_2016_2018_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Litto3D Partie maritime - Normandie et Hauts-De-France 2016-2018" (https://www.data.gouv.fr/datasets/litto3d-partie-maritime-normandie-et-hauts-de-france-2016-2018): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: sea part of the Normandy and Hauts-de-France coasts (surveys 2016-2018).
+
+### SHOM Litto3D lidar depth, Iroise 2012
+- GUID `{B1C89070-0788-431F-BB2E-C21FBD598D98}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `L3D_MAR_PNMI_2012_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Litto3D Partie maritime Parc Naturel Marin d'Iroise 2012" (https://www.data.gouv.fr/datasets/litto3d-partie-maritime-parc-naturel-marin-diroise-2012): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: Iroise marine nature park (survey 2012).
+
+### SHOM Litto3D lidar depth, Saint-Pierre-et-Miquelon 2023
+- GUID `{B355F6AB-4882-48CA-9C89-91E62146CA78}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_SPM_2023_PYR_PNG_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Litto3D Saint-Pierre-et-Miquelon 2023" (https://www.data.gouv.fr/datasets/litto3d-saint-pierre-et-miquelon-2023): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: Saint-Pierre-et-Miquelon (survey 2023).
+
+### SHOM lidar depth, Rance 2019
+- GUID `{92A30CA7-A600-464D-BC89-994143DDE9BC}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `L3D_LIDAR_RANCE_2019_WMTS_3857`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Lidar - Rance 2019" (https://www.data.gouv.fr/datasets/lidar-rance-2019): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: the Rance estuary (survey 2019).
+
+### SHOM lidar depth, Roches-Douvres and Barnouic 2022
+- GUID `{65AE37B9-54B4-4DE8-B853-07A4E2E1743E}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `L3D_LIDAR_ROCHES_DOUVRES_BARNOUIC_2022_WMTS_3857`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Lidar - Roches Douvres - Barnouic 2022" (https://www.data.gouv.fr/datasets/lidar-roches-douvres-barnouic-2022): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: the Roches-Douvres and Barnouic reefs (survey 2022).
+
+### SHOM lidar depth, Tahiti 2015
+- GUID `{5F5E985B-D636-4177-A849-E8372AC6E431}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `L3D_LIDAR_POLYNESIE_TAHITI_2015_WMTS_3857`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Lidar Polynésie française 2015 - Tahiti SAU V. 20160630" (https://www.data.gouv.fr/datasets/lidar-polynesie-francaise-2015-tahiti-sau-v-20160630): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: part of Tahiti (survey 2015).
+
+### SHOM lidar depth, Moorea 2015
+- GUID `{DCCF0EE7-792E-4DBB-99FA-6BDECDC8BA7E}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `L3D_LIDAR_POLYNESIE_MOO_2015_WMTS_3857`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Lidar Polynésie française 2015 - Moorea V.20171015" (https://www.data.gouv.fr/datasets/lidar-polynesie-francaise-2015-moorea-v-20171015): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: Moorea (survey 2015).
+
+### SHOM lidar depth, Taharuu 2015
+- GUID `{B1F6678E-5079-4C6D-BCC2-10C5AC32EF7E}` (overlay layer), `"navigationWarning": true`
+- Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `L3D_LIDAR_POLYNESIE_TAHARUU_2015_WMTS_3857`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
+- Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; the data.shom.fr CGU was not found. Dataset "Lidar Polynésie française 2015 - Taharuu DEQ V. 20160630" (https://www.data.gouv.fr/datasets/lidar-polynesie-francaise-2015-taharuu-deq-v-20160630): Licence Ouverte 2.0 (read 2026-12-25).
+- Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
+- Coverage: the Taharuu area of Tahiti (survey 2015).
 
 ### SHOM seabed type (France)
 - GUID `{8BC59B43-9257-40CA-B59C-807A2652EAE5}` (overlay layer), `"navigationWarning": true`

@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "guid": "{10D77777-265D-4D7F-8CAE-9A77B97B81E9}",
+  "name": "SHOM Litto3D lidar depth, Brittany 2018-2021",
+  "group": "Depth",
+  "layer": true,
+  "url": "https://services.data.shom.fr/INSPIRE/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=LITTO3D_BZH_2018_2021_PYR_3857_WMTS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=3857&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Depth_SHOM_Litto3D_Bretagne",
+  "license": "© Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation",
+  "maxConnections": 2,
+  "maxZoom": 17,
+  "navigationWarning": true
+}

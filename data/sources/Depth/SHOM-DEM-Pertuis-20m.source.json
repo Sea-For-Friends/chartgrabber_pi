@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "guid": "{391C041C-D563-4064-8784-34C73EA27C71}",
+  "name": "SHOM coastal depth model, Pertuis Charentais (20 m)",
+  "group": "Depth",
+  "layer": true,
+  "url": "https://services.data.shom.fr/INSPIRE/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=MNT_COTIER_PERTUIS_HOMONIM_20m_PBMA_3857_WMTS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=3857&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Depth_SHOM_DEM_Pertuis_20m",
+  "license": "© Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation",
+  "maxConnections": 2,
+  "maxZoom": 15,
+  "navigationWarning": true
+}

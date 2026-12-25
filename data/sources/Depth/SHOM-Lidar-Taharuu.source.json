@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "guid": "{B1F6678E-5079-4C6D-BCC2-10C5AC32EF7E}",
+  "name": "SHOM lidar depth, Taharuu 2015",
+  "group": "Depth",
+  "layer": true,
+  "url": "https://services.data.shom.fr/INSPIRE/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=L3D_LIDAR_POLYNESIE_TAHARUU_2015_WMTS_3857&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=3857&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Depth_SHOM_Lidar_Taharuu",
+  "license": "© Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation",
+  "maxConnections": 2,
+  "maxZoom": 17,
+  "navigationWarning": true
+}

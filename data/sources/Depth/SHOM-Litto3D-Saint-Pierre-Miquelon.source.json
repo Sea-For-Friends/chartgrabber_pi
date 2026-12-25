@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "guid": "{B355F6AB-4882-48CA-9C89-91E62146CA78}",
+  "name": "SHOM Litto3D lidar depth, Saint-Pierre-et-Miquelon 2023",
+  "group": "Depth",
+  "layer": true,
+  "url": "https://services.data.shom.fr/INSPIRE/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=LITTO3D_SPM_2023_PYR_PNG_3857_WMTS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=3857&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Depth_SHOM_Litto3D_Saint_Pierre_Miquelon",
+  "license": "© Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation",
+  "maxConnections": 2,
+  "maxZoom": 17,
+  "navigationWarning": true
+}

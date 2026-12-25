@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "guid": "{87534069-D259-4836-A104-9B450763E589}",
+  "name": "SHOM Litto3D lidar depth, Languedoc-Roussillon 2009",
+  "group": "Depth",
+  "layer": true,
+  "url": "https://services.data.shom.fr/INSPIRE/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=LITTO3D_LR_2009_PYR_3857_WMTS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=3857&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Depth_SHOM_Litto3D_Languedoc_Roussillon_2009",
+  "license": "© Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation",
+  "maxConnections": 2,
+  "maxZoom": 17,
+  "navigationWarning": true
+}
