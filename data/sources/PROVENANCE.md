@@ -372,3 +372,12 @@ Three new files, written by this repository from the IGN Géoplateforme WMTS cap
 One new file, written by this repository from the Rijkswaterstaat WMS capabilities and the dataset page on data.overheid.nl (read 2026-12-25), in the same `.source.json` format as the others. Downloaded with the CLI 2026.11.3 (two connections, two zoom levels of a small box). sha256:
 
     1eb83898af4e10b734321e68ac8a17a8b312b8ea802a2fb5b73c1a0c93d29a43  Depth/Netherlands-RWS-Vaklodingen-20m.source.json
+
+## 2026-12-27: EMODnet Human Activities layers and Himawari infrared
+
+Four new files, written by this repository from the EMODnet Human Activities WMS capabilities and metadata records and the NASA GIBS time domain (read 2026-12-27), in the same `.source.json` format as the others. Downloaded each with the CLI 2026.11.3 (two connections, two zoom levels of a small box per source). sha256:
+
+    c049e2b8e653c9e9e798b3aaece3913617e7cf5357c66cac796d019ddf7051e9  Seamarks and traffic/EMODnet-Cables.source.json
+    0c4fb8da7139a13614fcab4197fa35fbf55e5e9c554933795bcb38578d44bc39  Seamarks and traffic/EMODnet-Fish-Shellfish-Farms.source.json
+    4e97bba44c9d9928b89dbcb5d7afbb1a1d1cc4707cd800e98a7f6f559c988d4b  Seamarks and traffic/EMODnet-Wind-Farms-Military-Areas.source.json
+    75b3172259c54138372d4b70149eaf5f3d931891518a1979b4b4cca4ec5072d5  Weather now/NASA-GIBS-Himawari-Infrared.source.json

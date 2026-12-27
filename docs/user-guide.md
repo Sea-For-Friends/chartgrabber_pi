@@ -120,7 +120,7 @@ While the download runs, a strip at the bottom of the chart shows the part, the 
 
 ## Bundled charts
 
-137 sources come with the plugin, in seven groups (the menus under **Chart**).
+141 sources come with the plugin, in seven groups (the menus under **Chart**).
 
 To see what each one looks like, open the [gallery of all bundled sources](sources-gallery.md): a small picture, what it is for, its area and its credit. Two to start with in each group:
 
@@ -133,7 +133,7 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 - Weather now: [NASA GOES-East GeoColor](sources-gallery.md#nasa-gibs-goes-east-geocolor), [NOAA nowCOAST radar](sources-gallery.md#noaa-nowcoast-radar-conus)
 
 <details>
-<summary><h3>Click to show the list of 137 sources</h3></summary>
+<summary><h3>Click to show the list of 141 sources</h3></summary>
 
 | Group | Source | What it is for | Area |
 |---|---|---|---|
@@ -145,6 +145,9 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Seamarks and traffic | OpenSeaMap Seamarks | Buoys, lights and beacons on top of any chart | Worldwide |
 | Seamarks and traffic | EMODnet vessel density 2023, all ship types (AIS, European seas) | Where the shipping lanes and busy waters are, 2023 average | European seas |
 | Seamarks and traffic | EMODnet vessel density 2023, sailing and pleasure craft (AIS, European seas) | Popular yacht routes and cruising grounds, 2023 average | European seas |
+| Seamarks and traffic | EMODnet submarine cables (European seas and more) | Power and telecom cables: check before you anchor; not complete, check the chart | European seas and more |
+| Seamarks and traffic | EMODnet fish and shellfish farms (European seas) | Fish farms and licensed shellfish sites (shellfish: France to Ireland); not complete | European seas |
+| Seamarks and traffic | EMODnet wind farms and military areas (European seas) | Wind farm and military area outlines; they show no rules and no dates | European seas |
 | Seamarks and traffic | SHOM buoyage (France) | Buoys and beacons from SHOM on top of any chart; not for navigation | France |
 | Seamarks and traffic | SHOM wrecks and obstructions (France) | Wrecks and obstructions; not for navigation | France |
 | Seamarks and traffic | SHOM navigation rules and zones (France) | Speed limits, prohibited and regulated zones; not for navigation | France |
@@ -256,6 +259,7 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Weather now | NASA GOES-West GeoColor (Pacific, Americas) | Clouds day and night every 10 min; about an hour old | Eastern Pacific, Americas |
 | Weather now | NASA GOES-East infrared (Americas, Atlantic) | Cloud tops and thunderstorms, day and night | Americas, western Atlantic |
 | Weather now | NASA GOES-West infrared (Pacific, Americas) | Cloud tops and thunderstorms, day and night | Eastern Pacific, Americas |
+| Weather now | NASA Himawari infrared (Asia, western Pacific, Australia) | Cloud tops day and night; not a forecast | Asia, western Pacific, Australia |
 | Weather now | NOAA STOFS-3D surge water level (US coasts) | Storm surge water level, the hour nearest now; guidance only | US Atlantic, Gulf and Pacific coasts |
 | Weather now | NOAA STOFS-2D peak water level (global) | Peak water level contours of the latest forecast; guidance only | Worldwide coasts |
 | Weather now | FMI weather radar (Finland) | Rain showers coming your way, new every 5 min | Finnish coasts |
@@ -341,7 +345,7 @@ Many charts on the chart bar of OpenCPN? Keep the charts of one trip in one fold
 
 ## Your own sources
 
-The 137 sources that come with the plugin are listed under [Bundled charts](#bundled-charts). You can add more.
+The 141 sources that come with the plugin are listed under [Bundled charts](#bundled-charts). You can add more.
 
 A source is one `.source.json` file. It is the JSON source format of the Chart Grabber CLI. The bundled sources use the same format.
 

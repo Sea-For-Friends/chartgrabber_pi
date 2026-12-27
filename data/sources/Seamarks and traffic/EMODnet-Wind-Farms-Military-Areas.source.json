@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "guid": "{4FDF7CA4-1951-4DAC-8E1A-44D7586A95A2}",
+  "name": "EMODnet wind farms and military areas (European seas)",
+  "group": "Seamarks and traffic",
+  "layer": true,
+  "url": "https://ows.emodnet-humanactivities.eu/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=windfarmspoly,militaryareaspoly&STYLES=&CRS=EPSG:3857&BBOX={bbox}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=TRUE",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Seamarks_EMODnet_Wind_Farms_Military_Areas",
+  "license": "EMODnet Human Activities (data originator CETMAR), CC BY 4.0",
+  "maxConnections": 2,
+  "maxZoom": 12
+}

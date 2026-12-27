@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "guid": "{202A122F-153A-408B-93FD-06B79AFFB925}",
+  "name": "EMODnet submarine cables (European seas and more)",
+  "group": "Seamarks and traffic",
+  "layer": true,
+  "url": "https://ows.emodnet-humanactivities.eu/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=powercables,telecablesactual&STYLES=&CRS=EPSG:3857&BBOX={bbox}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=TRUE",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Seamarks_EMODnet_Cables",
+  "license": "EMODnet Human Activities (data originator Cogea Srl), CC BY 4.0",
+  "maxConnections": 2,
+  "maxZoom": 12
+}
