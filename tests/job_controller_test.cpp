@@ -2856,6 +2856,22 @@ TEST_F(WeatherTest, AWeatherChartResumesAsADownloadFromZero) {
     ASSERT_TRUE(waitIdle(10000));
 }
 
+// OpenCPN holds the files of the folders it lists: each of `held` is read-only after an update that lists
+// it and writable after one that does not.
+void holdWhileListed(const std::vector<fs::path>& held) {
+    ocpn_fake::onUpdate = [held] {
+        for (const fs::path& dir : held) {
+            bool listed = false;
+            for (const wxString& d : ocpn_fake::updating) {
+                std::error_code ec;
+                listed = listed || fs::equivalent(fs::path(d.ToStdString(wxConvUTF8)), dir, ec);
+            }
+            fs::permissions(dir, fs::perms::owner_write,
+                            listed ? fs::perm_options::remove : fs::perm_options::add);
+        }
+    };
+}
+
 // ---- Windows weather update writes another file name. The swap OS is set to Windows;
 // the rule itself uses the host's path rules (Linux here), so the files are real. The stand-in's hook writes
 // the Out= file of job.ini and prints its `written` record; a read-only folder is the file OpenCPN holds.
@@ -2865,7 +2881,6 @@ protected:
         JobTest::SetUp();
         swapOs() = cg::Os::Windows;
         ocpn_fake::onUpdate = nullptr;
-        ocpn_fake::onRemove = nullptr;
         ocpn_fake::removed.clear();
         staleDropAllowed() = false;
         store_->setFirstSuccessShown();
@@ -2874,7 +2889,7 @@ protected:
         swapOs() = cg::kHostOs;
         staleDropAllowed() = false;
         ocpn_fake::onUpdate = nullptr;
-        ocpn_fake::onRemove = nullptr;
+        EXPECT_TRUE(ocpn_fake::removed.empty()) << "RemoveChartFromDBInPlace is never called";
         std::error_code ec;
         fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::add, ec);
         JobTest::TearDown();
@@ -3215,9 +3230,9 @@ TEST_F(SwapTest, P0336ShortRepollsWhileOpenCpnIsBusyDoNotUseUpTheBound) {
     EXPECT_EQ(stalePaths(chart(held.id)), stalePaths(held)) << "the entry is kept";
     EXPECT_TRUE(jc().staleKnown_);
     jc().calling_ = false;
-    ocpn_fake::onRemove = [&] { makeWritable(); };
+    holdWhileListed({folder()});
     jc().onStaleTimer(ev);
-    EXPECT_FALSE(fs::exists(planned("H (2).mbtiles"))) << "dropped and removed once OpenCPN is idle";
+    EXPECT_FALSE(fs::exists(planned("H (2).mbtiles"))) << "released and removed once OpenCPN is idle";
     EXPECT_TRUE(chart(held.id).stale.empty());
     jc().staleTimer_.Stop();
 }
@@ -3238,48 +3253,185 @@ TEST_F(SwapTest, P0336AnOrphanStaleFileThatCannotBeRemovedIsGivenUpAfterSixSweep
     jc().staleTimer_.Stop();
 }
 
-// ---- a file OpenCPN 5.10-5.13 still lists after the rescan is dropped from its chart list, then
-// removed. The listed folder is spelled as OpenCPN lists it; the fake's onRemove releases the read-only
-// folder.
-TEST_F(SwapTest, AHeldOldFileIsDroppedFromTheChartListThenRemovedWithoutAThirdRescan) {
+// ---- a file OpenCPN 5.10-5.13 still holds after the rescan is released by two chart list updates: one
+// without its folder, then the removal, then one with the list as OpenCPN gave it.
+TEST_F(SwapTest, AHeldOldFileIsReleasedByAnUpdateWithoutItsFolderAndOneWithTheFullList) {
     const auto r = weatherChart("20261105-110000");
-    ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string() + "/")); // listed with a trailing '/'
+    const std::string listed = folder().string() + "/"; // listed with a trailing '/'
+    ocpn_fake::chartDirs.Add("/other");
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(listed));
+    ocpn_fake::chartDirs.Add("/z");
     picture(r.id, 1, true);
     staleDropAllowed() = true;
-    ocpn_fake::onRemove = [&] { makeWritable(); };
+    holdWhileListed({folder()});
+    const auto hold = ocpn_fake::onUpdate;
+    std::vector<bool> oldThere; // at each update
+    ocpn_fake::onUpdate = [&] {
+        oldThere.push_back(fs::exists(planned("W.mbtiles")));
+        hold();
+    };
+    int notified = 0;
+    jc().onChartListUpdated = [&] { ++notified; };
     LogCollector log;
     start(r);
     ASSERT_TRUE(waitIdle());
-    ASSERT_EQ(ocpn_fake::removed.size(), 1u);
-    EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), folder().string() + "\\W.mbtiles");
+    ASSERT_EQ(ocpn_fake::updates.size(), 3u) << "the job's update, then the pair";
+    EXPECT_EQ(dirs(1), (std::vector<std::string>{"/other", "/z"}));
+    EXPECT_EQ(dirs(2), (std::vector<std::string>{"/other", listed, "/z"}));
+    EXPECT_EQ(oldThere, (std::vector<bool>{true, true, false}));
+    for (int i : {1, 2}) {
+        EXPECT_FALSE(ocpn_fake::updates[i].force);
+        EXPECT_FALSE(ocpn_fake::updates[i].progress);
+    }
+    EXPECT_EQ(notified, 3) << "once after each update";
     EXPECT_FALSE(fs::exists(planned("W.mbtiles")));
     EXPECT_TRUE(fs::exists(planned("W (2).mbtiles")));
     EXPECT_TRUE(chart(r.id).stale.empty());
     EXPECT_EQ(chartIniText(r.id).find("Stale"), std::string::npos);
     EXPECT_EQ(detailsText().find("still holds"), std::string::npos);
-    EXPECT_EQ(ocpn_fake::updates.size(), 1u); // the job rescan only
-    EXPECT_NE(std::find(log.messages.begin(), log.messages.end(),
-                        "ChartGrabber: old chart file dropped from the chart list"),
-              log.messages.end());
+    EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(),
+                         "ChartGrabber: old chart file released by a chart list update"),
+              1);
 }
 
-TEST_F(SwapTest, ADropThatDoesNotReleaseTriesBothSpellingsOnceAndKeepsTheStaleLine) {
+TEST_F(SwapTest, AFileStillHeldAfterTheReleaseStaysStaleAndTheListIsRestored) {
     const auto r = weatherChart("20261105-110100");
     ocpn_fake::chartDirs.Add("/other");
     ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
-    picture(r.id, 1, true);
+    picture(r.id, 1, true); // nothing lets go
     staleDropAllowed() = true;
+    LogCollector log;
     start(r);
     ASSERT_TRUE(waitIdle());
-    ASSERT_EQ(ocpn_fake::removed.size(), 2u);
-    EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), folder().string() + "\\W.mbtiles");
-    EXPECT_EQ(ocpn_fake::removed[1].ToStdString(wxConvUTF8), planned("W.mbtiles"));
+    ASSERT_EQ(ocpn_fake::updates.size(), 3u);
+    EXPECT_EQ(dirs(1), (std::vector<std::string>{"/other"}));
+    EXPECT_EQ(dirs(2), (std::vector<std::string>{"/other", folder().string()}));
+    EXPECT_FALSE(jc().calling_);
     EXPECT_TRUE(fs::exists(planned("W.mbtiles")));
     EXPECT_EQ(stalePaths(chart(r.id)), (std::vector<std::string>{planned("W.mbtiles")}));
     EXPECT_NE(chartIniText(r.id).find("Stale0=" + planned("W.mbtiles") + "\n"), std::string::npos);
     EXPECT_NE(detailsText().find("Chart Grabber removes it later."), std::string::npos);
+    EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(),
+                         "ChartGrabber: old chart file kept: OpenCPN still holds it"),
+              1);
+    EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(),
+                         "ChartGrabber: old chart file released by a chart list update"),
+              0);
     ASSERT_TRUE(jc().staleTimer_.IsRunning()); // the retry, like after a batch
     EXPECT_EQ(jc().staleTimer_.GetInterval(), 120000);
+}
+
+TEST_F(SwapTest, TheReleaseLeavesTheFailureCountsAsTheyWere) {
+    const std::string stale = planned("W (2).mbtiles");
+    spit(stale, "stale");
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    staleDropAllowed() = true;
+    jc().staleFails_[stale] = 3;
+    EXPECT_EQ(jc().dropStale({{stale, -1, 0}}), (std::vector<cg::StaleFile>{{stale, -1, 0}}));
+    EXPECT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_EQ(jc().staleFails_, (std::map<std::string, int>{{stale, 3}}));
+}
+
+TEST_F(SwapTest, AThrowingRemovalStillRestoresTheChartListAndFreesLaterCalls) {
+    const std::string stale = planned("W (2).mbtiles");
+    spit(stale, "stale");
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
+    staleDropAllowed() = true;
+    const auto plain = fileRemover();
+    fileRemover() = [](const std::string&) -> bool { throw std::runtime_error("remove failed"); };
+    EXPECT_THROW(jc().dropStale({{stale, -1, 0}}), std::runtime_error);
+    fileRemover() = plain;
+    ASSERT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_TRUE(dirs(0).empty());
+    EXPECT_EQ(dirs(1), (std::vector<std::string>{folder().string()}));
+    EXPECT_FALSE(jc().calling_);
+    jc().requestRescan();
+    EXPECT_EQ(ocpn_fake::updates.size(), 3u) << "not held: no call of ours is running";
+}
+
+TEST_F(SwapTest, AFileWhoseFolderCannotBeLeftOutIsKeptAndLoggedOnce) {
+    const fs::path inner = folder() / "inner", away = root_ / "away";
+    fs::create_directories(inner);
+    fs::create_directories(away);
+    const std::string nested = (inner / "N.mbtiles").string(), unlisted = (away / "U.mbtiles").string();
+    spit(nested, "stale");
+    spit(unlisted, "stale");
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(inner.string())); // listed itself, and inside a listed one
+    staleDropAllowed() = true;
+    LogCollector log;
+    const std::vector<cg::StaleFile> both = {{nested, -1, 0}, {unlisted, -1, 0}};
+    EXPECT_EQ(jc().dropStale(both), both);
+    EXPECT_EQ(jc().dropStale(both), both);
+    EXPECT_TRUE(ocpn_fake::updates.empty());
+    EXPECT_TRUE(fs::exists(nested));
+    EXPECT_TRUE(fs::exists(unlisted));
+    EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(),
+                         "ChartGrabber: old chart file kept: its folder is inside another chart folder"),
+              1);
+    EXPECT_EQ(std::count(log.messages.begin(), log.messages.end(),
+                         "ChartGrabber: old chart file kept: its folder is not in the chart list"),
+              1);
+
+    // beside a file that can be released the pair is still made for that one
+    const std::string free = planned("F.mbtiles");
+    spit(free, "stale");
+    EXPECT_EQ(jc().dropStale({{nested, -1, 0}, {free, -1, 0}}),
+              (std::vector<cg::StaleFile>{{nested, -1, 0}}));
+    ASSERT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_EQ(dirs(0), (std::vector<std::string>{inner.string()}));
+    EXPECT_FALSE(fs::exists(free));
+}
+
+TEST_F(SwapTest, AFolderListedUnderTwoNamesIsLeftOutUnderBoth) {
+    const fs::path link = root_ / "second";
+    fs::create_directory_symlink(folder(), link);
+    const std::string stale = planned("W (2).mbtiles");
+    spit(stale, "stale");
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(link.string()));
+    ocpn_fake::chartDirs.Add("/other");
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
+    staleDropAllowed() = true;
+    holdWhileListed({folder()});
+    EXPECT_TRUE(jc().dropStale({{stale, -1, 0}}).empty());
+    ASSERT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_EQ(dirs(0), (std::vector<std::string>{"/other"}));
+}
+
+TEST_F(SwapTest, OneTimerPassMakesOnePairForTwoChartsAndAnOwnerlessFile) {
+    const fs::path d1 = folder() / "d1", d2 = folder() / "d2", d3 = folder() / "d3";
+    std::vector<std::string> files;
+    for (const fs::path& d : {d1, d2, d3}) {
+        fs::create_directories(d);
+        files.push_back((d / "S.mbtiles").string());
+        spit(files.back(), "stale");
+        fs::permissions(d, fs::perms::owner_write, fs::perm_options::remove);
+    }
+    auto a = weatherChart("20261105-110500", "A.mbtiles"), b = weatherChart("20261105-110600", "B.mbtiles");
+    a.stale = staleOf({files[0]});
+    b.stale = staleOf({files[1]});
+    store_->saveChart(a);
+    store_->saveChart(b);
+    store_->setOrphanStale(staleOf({files[2]}));
+    ocpn_fake::chartDirs.Add("/other");
+    for (const fs::path& d : {d1, d2, d3})
+        ocpn_fake::chartDirs.Add(wxString::FromUTF8(d.string()));
+    jc().cleanupStaleAtStart();
+    jc().staleTimer_.Stop();
+    staleDropAllowed() = true;
+    holdWhileListed({d1, d2, d3});
+    wxTimerEvent ev(jc().staleTimer_);
+    jc().onStaleTimer(ev);
+    ASSERT_EQ(ocpn_fake::updates.size(), 2u) << "one pair, and no further update";
+    EXPECT_EQ(dirs(0), (std::vector<std::string>{"/other"}));
+    EXPECT_EQ(dirs(1), (std::vector<std::string>{"/other", d1.string(), d2.string(), d3.string()}));
+    for (const std::string& f : files)
+        EXPECT_FALSE(fs::exists(f)) << f;
+    EXPECT_TRUE(chart(a.id).stale.empty());
+    EXPECT_TRUE(chart(b.id).stale.empty());
+    EXPECT_TRUE(store_->orphanStale().empty());
 }
 
 TEST_F(SwapTest, AHeldFileAtStartIsDroppedWhenTheTimerFiresAndTheRecordOfARunningJobIsSkipped) {
@@ -3294,14 +3446,14 @@ TEST_F(SwapTest, AHeldFileAtStartIsDroppedWhenTheTimerFiresAndTheRecordOfARunnin
     EXPECT_TRUE(ocpn_fake::removed.empty());
 
     staleDropAllowed() = true;
-    ocpn_fake::onRemove = [&] { makeWritable(); };
+    holdWhileListed({folder()});
     wxTimerEvent ev(jc().staleTimer_);
     jc().onStaleTimer(ev);
-    ASSERT_EQ(ocpn_fake::removed.size(), 1u);
-    EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), folder().string() + "\\H (2).mbtiles");
     EXPECT_FALSE(fs::exists(planned("H (2).mbtiles")));
     EXPECT_TRUE(chart(held.id).stale.empty());
-    ASSERT_EQ(ocpn_fake::updates.size(), 1u); // removed and no job rescan: one rescan
+    ASSERT_EQ(ocpn_fake::updates.size(), 2u); // the pair; it reloads the list itself
+    ocpn_fake::onUpdate = nullptr;
+    fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::add);
 
     // the record of the running job is left to the job (its stale file sits in a read-only subfolder)
     const fs::path sub = folder() / "held";
@@ -3310,12 +3462,13 @@ TEST_F(SwapTest, AHeldFileAtStartIsDroppedWhenTheTimerFiresAndTheRecordOfARunnin
     held.stale = staleOf({(sub / "H (3).mbtiles").string()});
     store_->saveChart(held);
     fs::permissions(sub, fs::perms::owner_write, fs::perm_options::remove);
-    ocpn_fake::removed.clear();
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(sub.string()));
+    ocpn_fake::updates.clear();
     scenario(held.id, 1, "", "", 0, "wait");
     start(held);
     ASSERT_TRUE(runUntil([&] { return runs(held.id) == 1; }));
     jc().onStaleTimer(ev);
-    EXPECT_TRUE(ocpn_fake::removed.empty());
+    EXPECT_TRUE(ocpn_fake::updates.empty());
     EXPECT_TRUE(fs::exists(sub / "H (3).mbtiles"));
     fs::permissions(sub, fs::perms::owner_write, fs::perm_options::add);
     jc().stop();
@@ -3788,22 +3941,22 @@ TEST_F(BatchSwapTest, P0262TheRetryAfterABatchRescansWhenItRemovesAHeldFile) {
     EXPECT_EQ(ocpn_fake::updates.size(), 2u);
 }
 
-// A file OpenCPN 5.10-5.13 still lists after the batch rescan is dropped from its chart list like a single
-// update's, then removed; the record is saved and nothing is left to retry.
-TEST_F(BatchSwapTest, P0262HeldOldFilesAreDroppedFromTheChartListAtTheBatchEnd) {
+// Files OpenCPN 5.10-5.13 still holds after the batch rescan are released together: one pair of updates.
+TEST_F(BatchSwapTest, P0262HeldOldFilesAreReleasedByOnePairOfUpdatesAtTheBatchEnd) {
     auto a = wchart(1), b = wchart(2);
     picture(a.id, 1, true);
     picture(b.id, 1, true);
     staleDropAllowed() = true;
-    int calls = 0;
-    ocpn_fake::onRemove = [&] { // the drop releases one folder per call
-        fs::permissions(folder() / dirName(++calls), fs::perms::owner_write, fs::perm_options::add);
-    };
+    const std::string d1 = (folder() / dirName(1)).string(), d2 = (folder() / dirName(2)).string();
+    ocpn_fake::chartDirs.Add("/other");
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(d1));
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(d2));
+    holdWhileListed({d1, d2});
     batch({a, b});
     ASSERT_TRUE(waitIdle());
-    ASSERT_EQ(ocpn_fake::removed.size(), 2u);
-    EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), planned("d1/W.mbtiles"));
-    EXPECT_EQ(ocpn_fake::removed[1].ToStdString(wxConvUTF8), planned("d2/W.mbtiles"));
+    ASSERT_EQ(ocpn_fake::updates.size(), 3u) << "the batch's update, then one pair";
+    EXPECT_EQ(dirs(1), (std::vector<std::string>{"/other"}));
+    EXPECT_EQ(dirs(2), (std::vector<std::string>{"/other", d1, d2}));
     EXPECT_FALSE(fs::exists(planned("d1/W.mbtiles")));
     EXPECT_FALSE(fs::exists(planned("d2/W.mbtiles")));
     EXPECT_TRUE(chart(a.id).stale.empty());
@@ -3813,18 +3966,21 @@ TEST_F(BatchSwapTest, P0262HeldOldFilesAreDroppedFromTheChartListAtTheBatchEnd) 
     EXPECT_EQ(detailsText().find("restarted"), std::string::npos);
     EXPECT_EQ(detailsText().find("Chart Grabber removes it later."), std::string::npos);
     EXPECT_FALSE(jc().staleTimer_.IsRunning());
+    EXPECT_TRUE(ocpn_fake::removed.empty());
 }
 
-// A drop that does not release keeps the file, the Stale line, the lead text once and arms the 120 s retry;
-// the retry then drops it.
-TEST_F(BatchSwapTest, P0262AFileTheDropCannotReleaseArmsTheRetryAndTheTimerRemovesIt) {
+// A release that does not work keeps the file, the Stale line, the lead text once and arms the 120 s retry;
+// the retry then removes it.
+TEST_F(BatchSwapTest, P0262AFileTheReleaseCannotFreeArmsTheRetryAndTheTimerRemovesIt) {
     auto a = wchart(1), b = wchart(2);
     picture(a.id, 1, true);
     picture(b.id, 1, true);
     staleDropAllowed() = true;
+    for (int k : {1, 2})
+        ocpn_fake::chartDirs.Add(wxString::FromUTF8((folder() / dirName(k)).string()));
     batch({a, b});
     ASSERT_TRUE(waitIdle());
-    EXPECT_EQ(ocpn_fake::removed.size(), 2u);
+    EXPECT_EQ(ocpn_fake::updates.size(), 3u);
     EXPECT_TRUE(fs::exists(planned("d1/W.mbtiles")));
     EXPECT_EQ(stalePaths(chart(a.id)), (std::vector<std::string>{planned("d1/W.mbtiles")}));
     EXPECT_NE(chartIniText(b.id).find("Stale0=" + planned("d2/W.mbtiles") + "\n"), std::string::npos);
@@ -4413,7 +4569,7 @@ protected:
         store_->saveChart(held_);
         ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
         fs::permissions(folder(), fs::perms::owner_write, fs::perm_options::remove);
-        ocpn_fake::onRemove = [this] { makeWritable(); };
+        holdWhileListed({folder()});
         jc().cleanupStaleAtStart(); // the file is held: it stays, the retry is armed
         jc().staleTimer_.Stop();
     }
@@ -4425,9 +4581,8 @@ protected:
         wxTimerEvent ev(jc().staleTimer_);
         jc().onStaleTimer(ev);
     }
-    // The tick is held: no remove call, the path stays in the record, the retry is armed at 2 s.
+    // The tick is held: no chart list call, the path stays in the record, the retry is armed at 2 s.
     void expectHeld() {
-        EXPECT_TRUE(ocpn_fake::removed.empty());
         EXPECT_EQ(stalePaths(chart(held_.id)), stalePaths(held_));
         EXPECT_TRUE(fs::exists(planned("H (2).mbtiles")));
         ASSERT_TRUE(jc().staleTimer_.IsRunning());
@@ -4436,8 +4591,7 @@ protected:
         jc().staleTimer_.Stop();
     }
     void expectDropped() {
-        ASSERT_EQ(ocpn_fake::removed.size(), 1u);
-        EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), folder().string() + "\\H (2).mbtiles");
+        ASSERT_EQ(ocpn_fake::updates.size(), 2u);
         EXPECT_FALSE(fs::exists(planned("H (2).mbtiles")));
         EXPECT_TRUE(chart(held_.id).stale.empty());
     }
@@ -4464,12 +4618,15 @@ TEST_F(HoldStaleTest, P0296TheDropWaitsInsideAYieldAndTheRetryMakesIt) {
     expectDropped();
 }
 
-// A chart-list request made from inside the plugin's own removal call is held as busy.
-TEST_F(HoldStaleTest, P0296ARequestFromInsideTheRemoveCallIsHeldAsBusy) {
+// A chart-list request made from inside the plugin's own release is held as busy.
+TEST_F(HoldStaleTest, P0296ARequestFromInsideTheReleaseIsHeldAsBusy) {
     LogCollector log;
-    ocpn_fake::onRemove = [this] {
-        makeWritable();
-        jc().requestRescan();
+    const auto hold = ocpn_fake::onUpdate;
+    bool once = true;
+    ocpn_fake::onUpdate = [&] {
+        hold();
+        if (std::exchange(once, false))
+            jc().requestRescan();
     };
     tick();
     expectDropped();
@@ -4492,7 +4649,7 @@ TEST_F(HoldStaleTest, P0296TheDropWaitsWhileAProgressDialogIsShownAndTheRetryMak
 TEST_F(HoldStaleTest, P0296AJobEndingInAHoldKeepsTheStalePathAndArmsTheRetry) {
     makeWritable();
     fs::remove(planned("H (2).mbtiles"));
-    ocpn_fake::onRemove = nullptr;
+    ocpn_fake::onUpdate = nullptr;
     auto r = weatherChart("20261123-100100", "W.mbtiles");
     picture(r.id, 1, true);
     wxDialog options(canvas_, wxID_ANY, "Options");
@@ -4500,25 +4657,32 @@ TEST_F(HoldStaleTest, P0296AJobEndingInAHoldKeepsTheStalePathAndArmsTheRetry) {
     ocpn_fake::optionsDialog = &options;
     start(r);
     ASSERT_TRUE(waitIdle());
-    EXPECT_TRUE(ocpn_fake::removed.empty());
+    EXPECT_TRUE(ocpn_fake::updates.empty());
     EXPECT_EQ(stalePaths(chart(r.id)), (std::vector<std::string>{planned("W.mbtiles")}));
     ASSERT_TRUE(jc().staleTimer_.IsRunning());
     EXPECT_EQ(jc().staleTimer_.GetInterval(), 120000);
 }
 
-// An exception that leaves the removal call is logged by the stale tick's guard, does not leave the tick, and
+// An exception that leaves the removal is logged by the stale tick's guard, does not leave the tick, and
 // leaves no chart-list call held as busy: the next request calls OpenCPN at once.
 TEST_F(HoldStaleTest, P0298AThrowFromTheRemovalIsLoggedAndDoesNotHoldLaterChartListCalls) {
-    ocpn_fake::onRemove = [] { throw std::runtime_error("remove failed"); };
+    const auto plain = fileRemover();
+    fileRemover() = [plain](const std::string& p) {
+        if (ocpn_fake::updates.empty()) // the tick's own sweep: the file is still held
+            return plain(p);
+        throw std::runtime_error("remove failed");
+    };
     LogCollector log;
     tick();
+    fileRemover() = plain;
     EXPECT_EQ(
         std::count(log.messages.begin(), log.messages.end(), "ChartGrabber: stale timer: remove failed"), 1);
     EXPECT_EQ(stalePaths(chart(held_.id)), stalePaths(held_)) << "the record was not changed";
-    EXPECT_TRUE(ocpn_fake::updates.empty());
+    EXPECT_EQ(ocpn_fake::updates.size(), 2u) << "the list was restored";
     EXPECT_FALSE(jc().calling_);
 
-    ocpn_fake::onRemove = nullptr;
+    ocpn_fake::onUpdate = nullptr;
+    ocpn_fake::updates.clear();
     jc().requestRescan();
     EXPECT_EQ(ocpn_fake::updates.size(), 1u) << "not held: no call of ours is running";
 }
@@ -4798,9 +4962,8 @@ TEST_F(SameFolderTest, P0306AFolderInTheConfigByTextIsComparedWithTheMemoryListB
     EXPECT_EQ(lastUpdate(), (std::vector<std::string>{link_.string(), real_.string()}));
 }
 
-// OpenCPN < 5.14 on Windows: the old file is dropped under the name of the listed folder, which is a link
-// to the plugin's folder.
-TEST_F(SameFolderTest, P0306TheStaleFileIsDroppedUnderTheNameOfTheListedLinkToItsFolder) {
+// OpenCPN < 5.14 on Windows: a folder listed under a link to the plugin's folder is the one left out.
+TEST_F(SameFolderTest, P0306AListedLinkToTheFolderIsLeftOutOfTheReleaseUpdate) {
     swapOs() = cg::Os::Windows;
     staleDropAllowed() = true;
     const fs::path folder = root_ / "home" / "Charts" / "ChartGrabber";
@@ -4811,14 +4974,15 @@ TEST_F(SameFolderTest, P0306TheStaleFileIsDroppedUnderTheNameOfTheListedLinkToIt
     spit(stale, "stale");
     ocpn_fake::chartDirs.Add(wxString::FromUTF8(lnk.string() + "/"));
     fs::permissions(folder, fs::perms::owner_write, fs::perm_options::remove);
-    ocpn_fake::onRemove = [&] { fs::permissions(folder, fs::perms::owner_write, fs::perm_options::add); };
+    holdWhileListed({folder});
     const std::vector<cg::StaleFile> left = jc().dropStale({{stale, -1, 0}});
-    ocpn_fake::onRemove = nullptr;
+    ocpn_fake::onUpdate = nullptr;
     swapOs() = cg::kHostOs;
     staleDropAllowed() = false;
     fs::permissions(folder, fs::perms::owner_write, fs::perm_options::add);
-    ASSERT_EQ(ocpn_fake::removed.size(), 1u);
-    EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), lnk.string() + "\\W (2).mbtiles");
+    ASSERT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_TRUE(dirs(0).empty());
+    EXPECT_EQ(dirs(1), (std::vector<std::string>{lnk.string() + "/"}));
     EXPECT_TRUE(left.empty());
 }
 
@@ -5374,18 +5538,17 @@ TEST_F(ReplaceTest, AFileStillHeldAtTheStaleTickGetsOneExtraUpdateAndThenNone) {
     EXPECT_TRUE(fs::exists(planned("Q.mbtiles")));
 }
 
-// Proof 7, 5.10 rules: a file the update left is dropped from the chart list by the gated call, any chart's.
+// 5.10 rules: a file the update left is released by the pair of updates, any chart's.
 TEST_F(ReplaceTest, OnFiveTenAHeldOldFileOfAnyChartIsDroppedFromTheChartListAndRemoved) {
     staleDropAllowed() = true;
     ocpn_fake::chartDirs.Add(wxString::FromUTF8(folder().string()));
     const auto r = chartOf("20261130120001", "V", {"V.mbtiles", "V - Seamarks.mbtiles"});
     writes(r.id, 1, Run().locked());
-    ocpn_fake::onRemove = [&] { makeWritable(); };
+    holdWhileListed({folder()});
     start(r);
     ASSERT_TRUE(waitIdle());
-    ASSERT_EQ(ocpn_fake::removed.size(), 2u);
-    EXPECT_EQ(ocpn_fake::removed[0].ToStdString(wxConvUTF8), folder().string() + "\\V.mbtiles");
-    EXPECT_EQ(ocpn_fake::removed[1].ToStdString(wxConvUTF8), folder().string() + "\\V - Seamarks.mbtiles");
+    ASSERT_EQ(ocpn_fake::updates.size(), 3u) << "one pair for both files";
+    EXPECT_TRUE(dirs(1).empty());
     EXPECT_FALSE(exists("V.mbtiles"));
     EXPECT_FALSE(exists("V - Seamarks.mbtiles"));
     EXPECT_TRUE(chart(r.id).stale.empty());

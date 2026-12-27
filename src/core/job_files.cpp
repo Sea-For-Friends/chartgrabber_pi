@@ -780,16 +780,8 @@ std::optional<std::pair<int, int>> openCpnVersion(std::string_view m) {
     return std::make_pair(*major, *minor);
 }
 
-bool chartListRemoveIsSafe(int major, int minor) {
+bool chartListUpdateIsSynchronous(int major, int minor) {
     return major == 5 && minor < 14;
-}
-
-std::string chartListPath(const std::string& listedDir, const std::string& file, Os os) {
-    std::string dir = listedDir;
-    while (!dir.empty() && (dir.back() == '/' || dir.back() == '\\'))
-        dir.pop_back();
-    const auto at = file.find_last_of(os == Os::Windows ? "/\\" : "/");
-    return dir + (os == Os::Windows ? '\\' : '/') + (at == std::string::npos ? file : file.substr(at + 1));
 }
 
 } // namespace cg

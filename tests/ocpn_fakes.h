@@ -39,7 +39,7 @@ struct Jump {
 };
 extern Jump jump;
 // GetChartDBDirArrayString() returns chartDirs; UpdateChartDBInplace(dirs, force, progress) appends to
-// updates and returns true; onUpdate (if set) is called first.
+// updates and returns true; onUpdate (if set) is called first, with `updating` set to its folder list.
 struct DbUpdate {
     wxArrayString dirs;
     bool force = false, progress = false;
@@ -47,12 +47,12 @@ struct DbUpdate {
 extern wxArrayString chartDirs;
 extern std::vector<DbUpdate> updates;
 extern std::function<void()> onUpdate;
+extern wxArrayString updating;
 // GetActiveOptionsDialog() returns optionsDialog (default null).
 extern wxDialog* optionsDialog;
-// RemoveChartFromDBInPlace(path) in call order (onRemove, if set, runs first); returns 1. Used only for a
-// Windows stale weather file on OpenCPN < 5.14; never for Delete.
+// RemoveChartFromDBInPlace(path) in call order; returns 1. The plugin never calls it: the record only lets
+// a test see that.
 extern std::vector<wxString> removed;
-extern std::function<void()> onRemove;
 
 // Canvases: GetCanvasCount() = canvases.size(), GetCanvasByIndex(i) = canvases[i] (nullptr outside);
 // PluginGetFocusCanvas() = focus; GetCanvasIndexUnderMouse() = underMouse; RequestRefresh(w) appends to

@@ -151,9 +151,11 @@ HostHold hostHold(bool ownCallRunning) {
 }
 } // namespace
 
-// Plain removal; what OpenCPN still holds (Windows) is dropped from its chart list first when the
-// host is OpenCPN 5.x, x < 14 (5.14+ hangs that call). Returns the paths that remain.
-// The entries were just checked by sweepStale: a plain removal is enough here.
+// What OpenCPN still holds (Windows) and the plain removal left, on OpenCPN 5.x, x < 14: one chart list
+// update without the files' folders makes OpenCPN close them, then they are removed, then a second update
+// lists the folders again. The chart database object stays; rebuilding it would hide every MBTiles chart.
+// A folder inside another chart folder, or not in the list, cannot be left out: its files stay for the
+// retries. Returns the files that remain.
 std::vector<cg::StaleFile> JobController::dropStale(std::vector<cg::StaleFile> stale) {
     if (stale.empty() || !staleDropAllowed())
         return stale;
@@ -165,34 +167,90 @@ std::vector<cg::StaleFile> JobController::dropStale(std::vector<cg::StaleFile> s
     const std::vector<std::string> listed = utf8List(dirs);
     std::map<std::string, std::optional<cg::FolderId>> memo;
     const cg::FolderIdFn idOf = memoProbe(memo);
-    std::vector<cg::StaleFile> left;
+    std::vector<cg::StaleFile> left, release;
+    std::set<std::size_t> without; // entries of `dirs` left out of the first update
+    for (const cg::StaleFile& f : stale) {
+        const std::string parent = cg::parentDir(f.path);
+        const bool nested = std::ranges::any_of(
+            listed, [&](const std::string& d) { return cg::isTextAncestorDir(d, parent); });
+        std::vector<std::size_t> at; // every entry that lists the folder: by text or by identity
+        if (!nested) {
+            std::vector<std::string> rest = listed;
+            while (const auto i = cg::findListedDir(rest, parent, idOf)) {
+                at.push_back(*i);
+                rest[*i].clear(); // an empty entry never matches
+            }
+        }
+        if (at.empty()) {
+            left.push_back(f);
+            if (keptLogged_.insert(f.path).second)
+                cg::logLine(nested ? "old chart file kept: its folder is inside another chart folder"
+                                   : "old chart file kept: its folder is not in the chart list");
+            continue;
+        }
+        without.insert(at.begin(), at.end());
+        release.push_back(f);
+    }
+    if (release.empty())
+        return left;
+    wxArrayString others;
+    for (std::size_t i = 0; i < dirs.GetCount(); ++i)
+        if (!without.contains(i))
+            others.Add(dirs[i]);
+    const auto update = [this](const wxArrayString& list) {
+        UpdateChartDBInplace(list, false, false);
+        if (onChartListUpdated)
+            onChartListUpdated();
+    };
+    std::set<std::string> gone;
+    std::exception_ptr failure;
     calling_ = true;
     try {
-        for (const cg::StaleFile& f : stale) {
-            const std::string& p = f.path;
-            std::vector<std::string> candidates; // the path as OpenCPN lists it, then the record's own
-            if (const auto at = cg::findListedDir(listed, cg::parentDir(p), idOf))
-                candidates.push_back(cg::chartListPath(listed[*at], p, swapOs()));
-            if (candidates.empty() || candidates[0] != p)
-                candidates.push_back(p);
-            bool gone = false;
-            for (const std::string& c : candidates) {
-                wxString path = cg::fromUtf8(c);
-                RemoveChartFromDBInPlace(path);
-                cg::logLine("old chart file dropped from the chart list");
-                gone = staleRemove(p);
-                if (gone)
-                    break;
+        update(others);
+        for (const cg::StaleFile& f : release) {
+            if (gone.contains(f.path) || staleRemove(f.path)) {
+                gone.insert(f.path);
+                continue;
             }
-            if (!gone)
-                left.push_back(f);
+            left.push_back(f);
+            cg::logLine("old chart file kept: OpenCPN still holds it");
         }
     } catch (...) {
-        calling_ = false; // a throw must not leave every later chart-list call held as busy
-        throw;
+        failure = std::current_exception();
     }
-    calling_ = false;
+    try {
+        update(dirs); // always: the folders go back into the list
+    } catch (...) {
+        if (!failure)
+            failure = std::current_exception();
+    }
+    calling_ = false; // a throw must not leave every later chart-list call held as busy
+    if (failure)
+        std::rethrow_exception(failure);
+    if (!gone.empty())
+        cg::logLine("old chart file released by a chart list update");
     return left;
+}
+
+// One pass of dropStale over the stale lists of `charts` and the ownerless list; saves what changed. True
+// when a file of a chart remains.
+bool JobController::releaseStale(const std::vector<cg::ChartRecord>& charts,
+                                 const std::vector<cg::StaleFile>& orphans) {
+    std::vector<cg::StaleFile> all = orphans;
+    for (const cg::ChartRecord& r : charts)
+        all.insert(all.end(), r.stale.begin(), r.stale.end());
+    const std::vector<cg::StaleFile> left = dropStale(all);
+    const auto released = [&](const cg::StaleFile& f) { return std::ranges::find(left, f) == left.end(); };
+    bool remains = false;
+    for (cg::ChartRecord r : charts) {
+        if (std::erase_if(r.stale, released) > 0)
+            config_.saveChart(r);
+        remains = remains || !r.stale.empty();
+    }
+    std::vector<cg::StaleFile> kept = orphans;
+    if (std::erase_if(kept, released) > 0)
+        config_.setOrphanStale(kept);
+    return remains;
 }
 
 // Removes what the stale lists name: never a path a record's files holds, never a file that is not what
@@ -421,29 +479,17 @@ void JobController::onStaleTimer(wxTimerEvent&) {
         dropHeld_ = false;
         const bool poll = optionsPoll_; // the 2 s re-poll while OpenCPN is busy is not a retry of the file
         optionsPoll_ = false;
-        bool dropped =
-            false; // this tick removed a file: OpenCPN's list must be rescanned even after a job rescan
+        // this tick removed a file outside a release (which reloads the list itself): OpenCPN's list must be
+        // rescanned even after a job rescan
+        bool dropped = false;
         if (staleKnown_) {
             dropped = sweepStale(!poll);
-            if (staleDropAllowed() && staleLeft_) { // 5.10 / 5.12: what is left is dropped from the list
-                for (cg::ChartRecord r : config_.loadCharts()) {
-                    if (r.stale.empty() || (busy() && r.id == record_.id))
-                        continue;
-                    std::vector<cg::StaleFile> left = dropStale(r.stale);
-                    if (left == r.stale)
-                        continue;
-                    dropped = true;
-                    r.stale = std::move(left);
-                    config_.saveChart(r);
-                }
-                std::vector<cg::StaleFile> orphans = config_.orphanStale();
-                if (!orphans.empty()) {
-                    std::vector<cg::StaleFile> left = dropStale(orphans);
-                    if (left != orphans) {
-                        dropped = true;
-                        config_.setOrphanStale(left);
-                    }
-                }
+            if (staleDropAllowed() && staleLeft_) { // 5.10 / 5.12: what is left is released
+                std::vector<cg::ChartRecord> charts = config_.loadCharts();
+                std::erase_if(charts, [&](const cg::ChartRecord& r) {
+                    return r.stale.empty() || (busy() && r.id == record_.id);
+                });
+                releaseStale(charts, config_.orphanStale());
             }
         }
         const bool freed = dropped || rescanLeft_;
@@ -1471,7 +1517,7 @@ void JobController::finishJob(cg::Outcome outcome) {
         } else if (settings_.registerCharts && !files.empty()) {
             rescanChartList(files);
             if (!record_.stale.empty()) {
-                record_.stale = dropStale(record_.stale); // 5.10 / 5.12; the call reloads the list itself
+                record_.stale = dropStale(record_.stale); // 5.10 / 5.12; its updates reload the list
                 if (!record_.stale.empty()) {
                     lead_ += staleFileText() + "\n";
                     staleTimer_.StartOnce(120000); // retry the held file like after a batch
@@ -1589,18 +1635,12 @@ void JobController::finishBatch(const wxString& reason, const Buttons& buttons) 
     if (!batchFiles_.empty()) {
         rescanChartList(batchFiles_);
         bool left = false;
-        if (staleKnown_) { // the list update removed what it could; 5.10 / 5.12 drops the rest from the list
-            const std::vector<cg::ChartRecord> charts = config_.loadCharts();
-            for (const std::string& id : batchIds_) {
-                const auto it = std::ranges::find(charts, id, &cg::ChartRecord::id);
-                if (it == charts.end() || it->stale.empty())
-                    continue;
-                cg::ChartRecord r = *it;
-                r.stale = dropStale(r.stale); // no rescan: the call reloads the list itself
-                if (r.stale != it->stale)
-                    config_.saveChart(r);
-                left = left || !r.stale.empty();
-            }
+        if (staleKnown_) { // the list update removed what it could; 5.10 / 5.12 releases the rest
+            std::vector<cg::ChartRecord> charts = config_.loadCharts();
+            std::erase_if(charts, [&](const cg::ChartRecord& r) {
+                return r.stale.empty() || std::ranges::find(batchIds_, r.id) == batchIds_.end();
+            });
+            left = releaseStale(charts, {}); // no rescan: its updates reload the list
         }
         if (left) {
             lead_ += staleFileText() + "\n";

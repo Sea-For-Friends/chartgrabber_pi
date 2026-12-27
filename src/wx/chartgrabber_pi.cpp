@@ -348,7 +348,7 @@ void ChartGrabberPi::SetPluginMessage(wxString& message_id, wxString& message_bo
             return;
         if (revive_)
             revive_->setOpenCpnVersion(v->first, v->second);
-        staleDropAllowed() = cg::chartListRemoveIsSafe(v->first, v->second);
+        staleDropAllowed() = cg::chartListUpdateIsSynchronous(v->first, v->second);
         if (!versionLogged_) {
             versionLogged_ = true;
             cg::logLine(wxString::Format("OpenCPN %d.%d reported", v->first, v->second));

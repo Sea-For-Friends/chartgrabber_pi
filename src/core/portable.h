@@ -43,6 +43,9 @@ std::string parentDir(std::string_view path, Os os = kHostOs);
 // NTFS folds more). ".." is not resolved. It says nothing about links: another name of the same
 // directory is found by findListedDir (folder_id.h).
 bool sameDir(std::string_view a, std::string_view b, Os os = kHostOs);
+// True when `dir` lies strictly inside `ancestor` as text, component by component, with the spelling rules of
+// sameDir; an equal folder is not inside itself. Links are not followed.
+bool isTextAncestorDir(std::string_view ancestor, std::string_view dir, Os os = kHostOs);
 // Windows paths only: the volume of each ("X:" letter case-insensitive, or "\\server\share" /
 // "//server/share" ASCII case-insensitive, separators mapped) is non-empty and equal. Used for the disk check
 // of a download on Windows.
