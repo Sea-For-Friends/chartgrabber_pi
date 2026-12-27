@@ -784,4 +784,12 @@ bool chartListUpdateIsSynchronous(int major, int minor) {
     return major == 5 && minor < 14;
 }
 
+std::string chartListFileName(std::string_view privateDir, Os os) {
+    return joinPath(privateDir, os == Os::Windows ? "CHRTLIST.DAT" : "chartlist.dat", os);
+}
+
+bool chartListSaved(const std::optional<StaleFile>& before, const std::optional<StaleFile>& after) {
+    return after && before != after;
+}
+
 } // namespace cg

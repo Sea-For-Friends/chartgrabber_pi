@@ -66,6 +66,7 @@ public:
     void setStripHintShown();
 
     std::string chartDir(const cg::Settings& s) const; // chartDir or <home>/Charts/ChartGrabber
+    std::string privateDataDir() const;                // OpenCPN's private data folder
     std::string jobsDir() const;                       // private data dir + /plugins/chartgrabber/jobs
     // cacheDir, else <private data>/plugins/chartgrabber/cache (null location: <home>/.opencpn/...); decision
     // 0003

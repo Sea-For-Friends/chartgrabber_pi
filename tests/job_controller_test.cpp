@@ -4368,6 +4368,209 @@ TEST_F(RescanTest, P0277OnTenAndTwelveEveryRequestCallsAtOnceButNotWhileOptionsI
     EXPECT_EQ(ocpn_fake::updates.size(), 3u);
 }
 
+// ---- OpenCPN 5.10 / 5.12 do not save the chart list in a session that started without its file
+class UnsavedListTest : public RescanTest {
+protected:
+    void SetUp() override {
+        RescanTest::SetUp();
+        if (IsSkipped())
+            return;
+        staleDropAllowed() = true;
+        ocpn_fake::onUpdate = nullptr;
+        chartListStat() = [this](const std::string& p) {
+            asked_.push_back(p);
+            return statFile(p);
+        };
+        fs::create_directories(listFile().parent_path());
+    }
+    void TearDown() override {
+        chartListStat() = statFile;
+        ocpn_fake::onUpdate = nullptr;
+        RescanTest::TearDown();
+    }
+    fs::path listFile() const { return cg::chartListFileName(store_->privateDataDir()); }
+    // OpenCPN saves its list: the file grows, so the state differs also within one second.
+    void save() {
+        list_ += 'x';
+        spit(listFile().string(), list_);
+    }
+    void saving(bool on) {
+        if (on)
+            ocpn_fake::onUpdate = [this] { save(); };
+        else
+            ocpn_fake::onUpdate = nullptr;
+    }
+    static constexpr const char* kNotSaved =
+        "chart list not saved by OpenCPN; updated again at the next start";
+    std::string list_;
+    std::vector<std::string> asked_;
+};
+
+TEST_F(UnsavedListTest, P0384AnUntouchedOrMissingFileAsksTheNextStartAndLogsOnce) {
+    LogCollector log;
+    jc().requestRescan(); // no file before and after
+    EXPECT_TRUE(store_->rescanPending());
+    EXPECT_EQ(asked_, (std::vector<std::string>{listFile().string(), listFile().string()}));
+    save(); // the file OpenCPN wrote at its start, never again in this session
+    store_->setRescanPending(false);
+    jc().requestRescan();
+    EXPECT_FALSE(store_->rescanPending()) << "written once per session";
+    EXPECT_EQ(count(log, kNotSaved), 1);
+}
+
+TEST_F(UnsavedListTest, P0384ASavedUpdateSetsNoFlagAndClearsTheOneOfAnEarlierUnsavedUpdate) {
+    LogCollector log;
+    saving(true);
+    jc().requestRescan(); // the file is made by the call
+    EXPECT_FALSE(store_->rescanPending());
+    jc().requestRescan(); // and rewritten
+    EXPECT_FALSE(store_->rescanPending());
+    EXPECT_EQ(count(log, kNotSaved), 0);
+    saving(false);
+    jc().requestRescan();
+    ASSERT_TRUE(store_->rescanPending());
+    saving(true);
+    jc().requestRescan();
+    EXPECT_FALSE(store_->rescanPending());
+    saving(false);
+    jc().requestRescan();
+    EXPECT_TRUE(store_->rescanPending());
+    EXPECT_EQ(count(log, kNotSaved), 1) << "once per session, also after a saved one";
+}
+
+TEST_F(UnsavedListTest, P0384ASavedUpdateLeavesAnUpdateWaitingAtShutdownForTheNextStart) {
+    saving(true);
+    store_->setRescanPending(true); // not set by the unsaved-list rule
+    jc().requestRescan();
+    EXPECT_TRUE(store_->rescanPending());
+    store_->setRescanPending(false);
+    OptionsDialog options(canvas_, true);
+    jc().requestRescan(); // held
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    jc_.reset();
+    EXPECT_TRUE(store_->rescanPending());
+}
+
+TEST_F(UnsavedListTest, P0384BothUpdatesOfAHeldFileReleaseAreChecked) {
+    const fs::path dir = root_ / "charts";
+    fs::create_directories(dir);
+    ocpn_fake::chartDirs.Add(wxString::FromUTF8(dir.string()));
+    const std::vector<cg::StaleFile> old{{(dir / "old.mbtiles").string(), -1, 0}};
+    int call = 0, savedCall = 0;
+    ocpn_fake::onUpdate = [&] {
+        if (++call == savedCall)
+            save();
+    };
+    const auto release = [&](int saved) {
+        spit(old[0].path, "old");
+        call = 0;
+        savedCall = saved;
+        asked_.clear();
+        EXPECT_TRUE(jc().dropStale(old).empty());
+        EXPECT_EQ(call, 2);
+        EXPECT_EQ(asked_.size(), 4u);
+    };
+    release(1); // the second is not saved
+    EXPECT_TRUE(store_->rescanPending());
+    release(2); // the second is saved and holds everything
+    EXPECT_FALSE(store_->rescanPending());
+}
+
+TEST_F(UnsavedListTest, P0384OnFivePointFourteenOrAnUnknownVersionTheFileIsNotAskedAndTheFlagStays) {
+    staleDropAllowed() = false;
+    jc().requestRescan();
+    EXPECT_FALSE(store_->rescanPending());
+    store_->setRescanPending(true);
+    saving(true);
+    clock_.advance(30000);
+    jc().requestRescan();
+    EXPECT_TRUE(store_->rescanPending());
+    EXPECT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_TRUE(asked_.empty());
+}
+
+TEST_F(UnsavedListTest, P0384TheNextStartMakesOneUpdateAtTheTickAndClearsTheFlag) {
+    ocpn_fake::chartDirs.Add("/x");
+    jc().requestRescan();
+    jc_.reset();
+    ASSERT_TRUE(store_->rescanPending());
+    saving(true); // the new session has the file and its name
+    jc().cleanupStaleAtStart();
+    EXPECT_FALSE(store_->rescanPending());
+    ASSERT_TRUE(jc().staleTimer_.IsRunning());
+    EXPECT_EQ(jc().staleTimer_.GetInterval(), 120000);
+    EXPECT_EQ(ocpn_fake::updates.size(), 1u);
+    wxTimerEvent ev(jc().staleTimer_);
+    jc().onStaleTimer(ev);
+    jc().onStaleTimer(ev);
+    EXPECT_EQ(ocpn_fake::updates.size(), 2u);
+    EXPECT_FALSE(store_->rescanPending());
+    jc().staleTimer_.Stop();
+}
+
+// OpenCPN 5.10 / 5.12 take their folders from the chart list file, which lacks a folder an unsaved update
+// added: the start's update names the folders of the plugin's charts.
+TEST_F(UnsavedListTest, P0384TheNextStartPassesTheFoldersOfThePluginsChartsTheListLacks) {
+    const fs::path dir = root_ / "charts", gone = root_ / "gone";
+    fs::create_directories(dir);
+    auto r = makeRecord("20261227-100000");
+    r.files = {(dir / "a.mbtiles").string(), (dir / "b.mbtiles").string()};
+    r.state = cg::ChartState::Complete;
+    spit(r.files[0], "a");
+    spit(r.files[1], "b");
+    store_->saveChart(r);
+    auto lost = makeRecord("20261227-100001");
+    lost.files = {(gone / "c.mbtiles").string()}; // no file on the disk: its folder is not added
+    store_->saveChart(lost);
+    ocpn_fake::chartDirs.Add("/x"); // what the chart list file holds
+    saving(true);
+    store_->setRescanPending(true);
+    jc().cleanupStaleAtStart();
+    wxTimerEvent ev(jc().staleTimer_);
+    jc().onStaleTimer(ev);
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_EQ(dirs(0), (std::vector<std::string>{"/x", dir.string()}));
+    EXPECT_EQ(savedDirs(), (std::vector<std::string>{dir.string() + "^"}));
+    jc().staleTimer_.Stop();
+}
+
+TEST_F(UnsavedListTest, P0384AnUnsavedStartUpdateAsksForNoFurtherStart) {
+    LogCollector log;
+    store_->setRescanPending(true);
+    jc().cleanupStaleAtStart();
+    wxTimerEvent ev(jc().staleTimer_);
+    jc().onStaleTimer(ev);
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_FALSE(store_->rescanPending());
+    EXPECT_EQ(count(log, kNotSaved), 0);
+    jc().requestRescan(); // a later download of the session does ask
+    EXPECT_TRUE(store_->rescanPending());
+    EXPECT_EQ(count(log, kNotSaved), 1);
+    jc().staleTimer_.Stop();
+}
+
+TEST_F(UnsavedListTest, P0384AHeldStartUpdateAsksForNoFurtherStartUnlessAnotherRequestJoinsIt) {
+    for (const bool joined : {false, true}) {
+        SCOPED_TRACE(joined);
+        jc_.reset();
+        ocpn_fake::updates.clear();
+        store_->setRescanPending(true);
+        jc().cleanupStaleAtStart();
+        {
+            OptionsDialog options(canvas_, true);
+            wxTimerEvent ev(jc().staleTimer_);
+            jc().onStaleTimer(ev);
+            if (joined)
+                jc().requestRescan();
+        }
+        ASSERT_TRUE(ocpn_fake::updates.empty());
+        fireRescanTimer();
+        ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+        EXPECT_EQ(store_->rescanPending(), joined);
+        jc().staleTimer_.Stop();
+    }
+}
+
 // ---- the chart list is called only when OpenCPN is idle: not inside a yield, not while a progress dialog
 // is shown, not inside the plugin's own call; a request made then is not lost.
 // Runs `fn` from inside a real yield of the test's active loop (wx runs timers and pending events there).

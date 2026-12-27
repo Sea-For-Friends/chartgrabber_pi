@@ -46,6 +46,8 @@ cg::FolderIdFn& folderIdProbe();
 // True once OpenCPN reported 5.x with x < 14 (its chart list update runs on the calling thread); default
 // false.
 bool& staleDropAllowed();
+// The state of OpenCPN's chart list file (statFile by default); a test seam.
+std::function<std::optional<cg::StaleFile>(const std::string&)>& chartListStat();
 // The clock of the chart-list update throttle, in milliseconds (steady); a test seam.
 std::function<std::int64_t()>& rescanClockMs();
 
@@ -100,7 +102,7 @@ public:
     // The one way to update OpenCPN's chart list: remembers the folders `extraDirs` (written files) and saves
     // them in the OpenCPN config; on 5.14+ at most one update per 30 s (later requests merge), none while the
     // Options dialog is shown; on 5.10 / 5.12 at once.
-    void requestRescan(const std::vector<std::string>& extraDirs = {});
+    void requestRescan(const std::vector<std::string>& extraDirs = {}, bool startUpdate = false);
     // "Update all weather charts": each chart as start(r, Download, true), one after
     // another; one rescan after the last and one result. Precondition !busy() (else logged and ignored);
     // empty is ignored.
@@ -125,6 +127,8 @@ private:
     void onTick(wxTimerEvent&);
     void onStaleTimer(wxTimerEvent&);
     void onRescanTimer(wxTimerEvent&);
+    // every chart list call of the plugin; askAgain: an unsaved one is made again at the next start
+    void updateChartList(const wxArrayString& dirs, bool askAgain = true);
     void doRescan();
     // Releases files OpenCPN holds by one pair of chart list updates; returns those that remain.
     std::vector<cg::StaleFile> dropStale(std::vector<cg::StaleFile> stale);
@@ -185,6 +189,9 @@ private:
     bool rescanLeft_ = false;             // an update was left at the last shutdown: the stale tick makes it
     bool staleRemoved_ = false;           // a stale file was removed at start or by the timer
     bool rescanned_ = false;              // a job rescan ran (the start-up rescan is then skipped)
+    bool startOnly_ = false;              // the requested update is the one left for this start, nothing else
+    bool unsavedMarked_ = false;          // the next start's update is asked for after an unsaved one
+    bool unsavedLogged_ = false;          // "not saved" is logged once per session
     std::string prevSnapshot_, prevModelRun_,
         newModelRun_; // the picture at start; the run's model run
     // Written folder -> the listed name it was found under by directory identity (for the session).

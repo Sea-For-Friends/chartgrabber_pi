@@ -177,4 +177,10 @@ std::optional<std::pair<int, int>> openCpnVersion(std::string_view configMessage
 // pool).
 bool chartListUpdateIsSynchronous(int major, int minor);
 
+// The chart list file in OpenCPN's private data folder: "CHRTLIST.DAT" on Windows, "chartlist.dat" else.
+std::string chartListFileName(std::string_view privateDir, Os os = kHostOs);
+// Whether a chart list update saved that file, from its state before and after the call: it exists after and
+// its size or time differs (nullopt: no file).
+bool chartListSaved(const std::optional<StaleFile>& before, const std::optional<StaleFile>& after);
+
 } // namespace cg
