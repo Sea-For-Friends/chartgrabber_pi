@@ -147,7 +147,7 @@ TEST(Records, NavigationWarningOfThePinnedReleaseSources) {
         return out;
     };
     const auto all = flags("sources-bundled-all.stdout");
-    ASSERT_EQ(all.size(), 137u);
+    ASSERT_EQ(all.size(), 141u);
     const std::set<std::string> flagged = {
         "{25DBA489-D484-4A13-B65D-ABA8967FF3DA}", // Norway sea chart
         "{8A9C3A53-0512-4401-A6D3-050E08934949}", // Finland sea chart
@@ -226,11 +226,11 @@ TEST(Records, NavigationWarningOfThePinnedReleaseSources) {
 }
 
 // the regrouped bundled set as the pinned CLI lists it. Seven groups with these counts
-// (Nautical charts 5, Seamarks and traffic 6, Depth 46, Satellite 41,
-// Coast and land 7, Weather now 18, Ocean 14 with eight
+// (Nautical charts 5, Seamarks and traffic 9, Depth 46, Satellite 41,
+// Coast and land 7, Weather now 19, Ocean 14 with eight
 // snapshots (NASA sea surface temperature and sea ice, NOAA RTOFS east and west, NOAA OFS, three Copernicus)
-// and the six static SHOM layers, and every snapshot is in Weather now or Ocean (twenty-six); the six static
-// Ocean records are the SHOM layers.
+// and the six static SHOM layers, and every snapshot is in Weather now or Ocean (twenty-seven); the six
+// static Ocean records are the SHOM layers.
 TEST(Records, BundledSetGroupsAndSnapshots) {
     std::ifstream in(std::string(CG_FIXTURES_DIR) + "/cli-2026.11.3/sources-bundled-all.stdout",
                      std::ios::binary);
@@ -257,11 +257,11 @@ TEST(Records, BundledSetGroupsAndSnapshots) {
         }
     }
     const std::map<std::string, int> expected = {
-        {"Nautical charts", 5}, {"Seamarks and traffic", 6}, {"Depth", 46}, {"Satellite", 41},
-        {"Coast and land", 7},  {"Weather now", 18},         {"Ocean", 14}};
-    EXPECT_EQ(rows, 137);
+        {"Nautical charts", 5}, {"Seamarks and traffic", 9}, {"Depth", 46}, {"Satellite", 41},
+        {"Coast and land", 7},  {"Weather now", 19},         {"Ocean", 14}};
+    EXPECT_EQ(rows, 141);
     EXPECT_EQ(groups, expected);
-    EXPECT_EQ(snapshots, 26);
+    EXPECT_EQ(snapshots, 27);
 }
 
 // The four more Satellite rows as the pinned CLI lists
@@ -671,7 +671,7 @@ TEST(Records, NorthSeaAndBalticOrthophotosOfThePinnedRelease) {
     }
 }
 
-// the shipped folder holds the 137 bundled definitions; the removed INEGI file is gone. Each definition has
+// the shipped folder holds the 141 bundled definitions; the removed INEGI file is gone. Each definition has
 // its own GUID and cache folder name: a repeated one would make two sources share a menu entry or a tile
 // cache.
 TEST(Records, ShippedSourceFiles) {
@@ -695,9 +695,9 @@ TEST(Records, ShippedSourceFiles) {
         }
         inegi = inegi || name == "Mexico-INEGI-Ortho.source.json";
     }
-    EXPECT_EQ(shipped, 137);
+    EXPECT_EQ(shipped, 141);
     EXPECT_FALSE(inegi);
-    EXPECT_EQ(guids.size(), 137u);
+    EXPECT_EQ(guids.size(), 141u);
     for (const auto& kv : guids)
         EXPECT_EQ(kv.second, 1) << "GUID " << kv.first;
     for (const auto& kv : caches)

@@ -1,6 +1,6 @@
 # Shipped chart-source definitions
 
-One hundred and thirty-seven JSON source files (`<group>/<name>.source.json`, format 1 of the CLI's sources guide), written by us from each service's public documentation. Nothing is
+One hundred and forty-one JSON source files (`<group>/<name>.source.json`, format 1 of the CLI's sources guide), written by us from each service's public documentation. Nothing is
 copied from the SAS.Planet map catalogue; the GUID and `NameInCache` are reused only for the three services the
 catalogue also has (OpenSeaMap seamarks, Esri World Imagery, OpenTopoMap), so an existing tile cache stays valid.
 The folder name is the menu group (the `group` value of the definitions); seven groups, below. The definition
@@ -99,6 +99,27 @@ by. Kartverket and Traficom say "not for navigation" themselves. Sources outside
   `00` Other, `01` Fishing, `02` Service, `03` Dredging or underwater ops, `04` Sailing, `05` Pleasure Craft, `06` High speed
   craft, `07` Tug and towing, `08` Passenger, `09` Cargo, `10` Tanker, `11` Military and Law Enforcement, `12` Unknown,
   `all` / `allavg` All types.
+
+### EMODnet submarine cables (European seas and more)
+- GUID `{202A122F-153A-408B-93FD-06B79AFFB925}` (overlay layer)
+- Service: WMS 1.3.0 `https://ows.emodnet-humanactivities.eu/wms`, layers `powercables,telecablesactual`, EPSG:3857, PNG, two connections
+- Terms: capabilities `Fees`/`AccessConstraints` NONE; records "Creative Commons CC-BY 4.0", data originator Cogea Srl. Read 2026-12-27.
+- Attribution: EMODnet Human Activities (data originator Cogea Srl), CC BY 4.0. Max zoom 12.
+- Coverage: European seas; some cables go far beyond them. Elsewhere the tile is transparent. The set is not complete.
+
+### EMODnet fish and shellfish farms (European seas)
+- GUID `{E4C5183B-05F7-4816-8E1E-4111EC2A9B21}` (overlay layer)
+- Service: WMS 1.3.0 `https://ows.emodnet-humanactivities.eu/wms`, layers `finfish,shellfishlics`, EPSG:3857, PNG, two connections
+- Terms: capabilities `Fees`/`AccessConstraints` NONE; records "Creative Commons CC-BY 4.0", data originator AND-International. Read 2026-12-27.
+- Attribution: EMODnet Human Activities (data originator AND-International), CC BY 4.0. Max zoom 12.
+- Coverage: fish farms in European seas; licensed shellfish sites from France to Ireland. Elsewhere the tile is transparent. The set is not complete.
+
+### EMODnet wind farms and military areas (European seas)
+- GUID `{4FDF7CA4-1951-4DAC-8E1A-44D7586A95A2}` (overlay layer)
+- Service: WMS 1.3.0 `https://ows.emodnet-humanactivities.eu/wms`, layers `windfarmspoly,militaryareaspoly`, EPSG:3857, PNG, two connections
+- Terms: capabilities `Fees`/`AccessConstraints` NONE; records "Creative Commons CC-BY 4.0", data originator CETMAR. Read 2026-12-27.
+- Attribution: EMODnet Human Activities (data originator CETMAR), CC BY 4.0. Max zoom 12.
+- Coverage: European seas. Elsewhere the tile is transparent. The outlines show no rules and no dates.
 
 ### SHOM buoyage (France)
 - GUID `{F8736AA0-56B2-49E8-9D55-9EF7263BD128}` (overlay layer), `"navigationWarning": true`
@@ -831,7 +852,7 @@ This source carries a `termsOfUseWarning` key too (see above).
 
 ## Weather now
 
-Snapshot sources: the program takes one frame ("now") and caches it as its own chart. Eighteen sources, current weather only.
+Snapshot sources: the program takes one frame ("now") and caches it as its own chart. Nineteen sources, current weather only.
 
 ### RainViewer radar
 - GUID `{1A696D82-F258-41A4-BCD6-7648D9E08DE2}` (overlay layer), kind: snapshot (`json-last`, `radar.past`, field `path`)
@@ -926,30 +947,37 @@ Snapshot sources: the program takes one frame ("now") and caches it as its own c
 ### NASA GOES-East GeoColor (Americas, Atlantic)
 - GUID `{30D88DB0-B695-412B-91ED-1656B598D49E}` (base chart), kind: snapshot (`wmts-domain`)
 - Service: WMTS REST `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_GeoColor/default/{ver}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`; index `…/1.0.0/GOES-East_ABI_GeoColor/default/GoogleMapsCompatible_Level7/all/2026-11-01--2100-01-01.xml` (`wmts-domain`, PT10M; the start 2026-11-01 keeps the domain document small: from 2026-01-01 it is already 362 KB and grows with every data gap)
-- Terms: Earthdata: NASA data CC0, non-NASA data under the sponsor's terms; GOES is NOAA data, NWS disclaimer "public domain … may be used without charge for any lawful purpose"; GIBS asks for the acknowledgement. The Himawari layer is not shipped (see "Not shipped").
+- Terms: Earthdata: NASA data CC0, non-NASA data under the sponsor's terms; GOES is NOAA data, NWS disclaimer "public domain … may be used without charge for any lawful purpose"; GIBS asks for the acknowledgement.
 - Attribution: Imagery: NASA GIBS (ESDIS); GOES ABI — NOAA. Max zoom 7.
 - Coverage: the GOES East disk, about 60 N to 60 S; the newest frame lags ~50 min.
 
 ### NASA GOES-West GeoColor (Pacific, Americas)
 - GUID `{A7EA159A-1A46-4B2D-95FD-5408E996A36E}` (base chart), kind: snapshot (`wmts-domain`)
 - Service: WMTS REST `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-West_ABI_GeoColor/default/{ver}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`; index `…/1.0.0/GOES-West_ABI_GeoColor/default/GoogleMapsCompatible_Level7/all/2026-11-01--2100-01-01.xml` (`wmts-domain`, PT10M; the start 2026-11-01 keeps the domain document small: from 2026-01-01 it is already 362 KB and grows with every data gap)
-- Terms: Earthdata: NASA data CC0, non-NASA data under the sponsor's terms; GOES is NOAA data, NWS disclaimer "public domain … may be used without charge for any lawful purpose"; GIBS asks for the acknowledgement. The Himawari layer is not shipped (see "Not shipped").
+- Terms: Earthdata: NASA data CC0, non-NASA data under the sponsor's terms; GOES is NOAA data, NWS disclaimer "public domain … may be used without charge for any lawful purpose"; GIBS asks for the acknowledgement.
 - Attribution: Imagery: NASA GIBS (ESDIS); GOES ABI — NOAA. Max zoom 7.
 - Coverage: the GOES West disk, about 60 N to 60 S; the newest frame lags ~50 min.
 
 ### NASA GOES-East infrared (Americas, Atlantic)
 - GUID `{957861F8-FA84-4192-8DD4-5C1E4E2BC399}` (base chart), kind: snapshot (`wmts-domain`)
 - Service: WMTS REST `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/{ver}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`; index `…/1.0.0/GOES-East_ABI_Band13_Clean_Infrared/default/GoogleMapsCompatible_Level6/all/2026-11-01--2100-01-01.xml` (`wmts-domain`, PT10M; the start 2026-11-01 keeps the domain document small: from 2026-01-01 it is already 362 KB and grows with every data gap)
-- Terms: Earthdata: NASA data CC0, non-NASA data under the sponsor's terms; GOES is NOAA data, NWS disclaimer "public domain … may be used without charge for any lawful purpose"; GIBS asks for the acknowledgement. The Himawari layer is not shipped (see "Not shipped").
+- Terms: Earthdata: NASA data CC0, non-NASA data under the sponsor's terms; GOES is NOAA data, NWS disclaimer "public domain … may be used without charge for any lawful purpose"; GIBS asks for the acknowledgement.
 - Attribution: Imagery: NASA GIBS (ESDIS); GOES ABI — NOAA. Max zoom 6.
 - Coverage: the GOES East disk, about 60 N to 60 S; the newest frame lags ~50 min.
 
 ### NASA GOES-West infrared (Pacific, Americas)
 - GUID `{AE5863F3-1D34-4B66-8BD4-41630DF8B940}` (base chart), kind: snapshot (`wmts-domain`)
 - Service: WMTS REST `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-West_ABI_Band13_Clean_Infrared/default/{ver}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`; index `…/1.0.0/GOES-West_ABI_Band13_Clean_Infrared/default/GoogleMapsCompatible_Level6/all/2026-11-01--2100-01-01.xml` (`wmts-domain`, PT10M; the start 2026-11-01 keeps the domain document small: from 2026-01-01 it is already 362 KB and grows with every data gap)
-- Terms: Earthdata: NASA data CC0, non-NASA data under the sponsor's terms; GOES is NOAA data, NWS disclaimer "public domain … may be used without charge for any lawful purpose"; GIBS asks for the acknowledgement. The Himawari layer is not shipped (see "Not shipped").
+- Terms: Earthdata: NASA data CC0, non-NASA data under the sponsor's terms; GOES is NOAA data, NWS disclaimer "public domain … may be used without charge for any lawful purpose"; GIBS asks for the acknowledgement.
 - Attribution: Imagery: NASA GIBS (ESDIS); GOES ABI — NOAA. Max zoom 6.
 - Coverage: the GOES West disk, about 60 N to 60 S; the newest frame lags ~50 min.
+
+### NASA Himawari infrared (Asia, western Pacific, Australia)
+- GUID `{B1A5EB13-1256-4F8A-B391-90ED567157E5}` (base chart), kind: snapshot (`wmts-domain`)
+- Service: WMTS REST `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Himawari_AHI_Band13_Clean_Infrared/default/{ver}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`; index `…/1.0.0/Himawari_AHI_Band13_Clean_Infrared/default/GoogleMapsCompatible_Level6/all/2026-11-01--2100-01-01.xml` (`wmts-domain`, PT10M)
+- Terms: Earthdata: NASA data CC0, non-NASA data under the sponsor's terms; Himawari is JMA data; the terms of the JMA website are the Public Data License 1.0 (that page does not name Himawari imagery); GIBS asks for the acknowledgement. Read 2026-12-27.
+- Attribution: Imagery: NASA GIBS (ESDIS); Himawari AHI — JMA. Max zoom 6.
+- Coverage: the Himawari disk at 140.7 E, about 60 N to 60 S.
 
 ### NOAA STOFS-3D surge water level (US coasts)
 - GUID `{984FD6D2-DB46-41AC-8E54-4F39E6A1239D}` (overlay layer), kind: snapshot (`wms-default`, `nearest-now`), `"navigationWarning": true`
@@ -1094,4 +1122,3 @@ OUTSIDE the repository (see README.md, "Chart sources").
 - NSW Imagery (2026-11-05): licence version unclear on the provider pages (CC BY, BY-ND or not specified); `exportTilesAllowed` false.
 - LINZ chart images (2026-11-05): needs a per-user LDS key.
 - Allen Coral Atlas (2026-11-05): no tile service.
-- NASA GIBS Himawari layer (2026-11-05): JMA terms for Himawari data not found on a JMA page; a mirror says commercial use "not permitted in principle".

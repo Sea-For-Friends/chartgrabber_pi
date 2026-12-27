@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "guid": "{B1A5EB13-1256-4F8A-B391-90ED567157E5}",
+  "name": "NASA Himawari infrared (Asia, western Pacific, Australia)",
+  "group": "Weather now",
+  "url": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Himawari_AHI_Band13_Clean_Infrared/default/{ver}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png",
+  "contentType": "image/png",
+  "ext": ".png",
+  "nameInCache": "Weather_GIBS_Himawari_Infrared",
+  "cacheType": 71,
+  "license": "Imagery: NASA GIBS (ESDIS); Himawari AHI — JMA",
+  "maxConnections": 2,
+  "maxZoom": 6,
+  "snapshot": {
+    "index": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/Himawari_AHI_Band13_Clean_Infrared/default/GoogleMapsCompatible_Level6/all/2026-11-01--2100-01-01.xml",
+    "type": "wmts-domain"
+  }
+}
