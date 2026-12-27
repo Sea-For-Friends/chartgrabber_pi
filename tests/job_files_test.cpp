@@ -1106,6 +1106,34 @@ TEST(ChartIni, UnknownKeyIgnoredAndMissingNameRejected) {
 } // namespace
 } // namespace cg
 
+TEST(ChartListFile, NameInThePrivateFolder) {
+    const struct {
+        const char* dir;
+        cg::Os os;
+        const char* want;
+    } cases[] = {
+        {"/home/u/.opencpn", cg::Os::Posix, "/home/u/.opencpn/chartlist.dat"},
+        {"/home/u/.opencpn/", cg::Os::Posix, "/home/u/.opencpn/chartlist.dat"},
+        {"/home/u/Jos\u00e9 d'A/\u044f", cg::Os::Posix, "/home/u/Jos\u00e9 d'A/\u044f/chartlist.dat"},
+        {"C:\\ProgramData\\opencpn", cg::Os::Windows, "C:\\ProgramData\\opencpn\\CHRTLIST.DAT"},
+        {"C:\\ProgramData\\opencpn\\", cg::Os::Windows, "C:\\ProgramData\\opencpn\\CHRTLIST.DAT"},
+    };
+    for (const auto& c : cases)
+        EXPECT_EQ(cg::chartListFileName(c.dir, c.os), c.want) << c.dir;
+}
+
+TEST(ChartListFile, SavedMeansItExistsAfterwardsAndChanged) {
+    const std::optional<cg::StaleFile> none, was = cg::StaleFile{"l", 10, 100},
+                                             bigger = cg::StaleFile{"l", 11, 100},
+                                             later = cg::StaleFile{"l", 10, 101};
+    EXPECT_TRUE(cg::chartListSaved(none, was));
+    EXPECT_TRUE(cg::chartListSaved(was, bigger));
+    EXPECT_TRUE(cg::chartListSaved(was, later));
+    EXPECT_FALSE(cg::chartListSaved(was, was));
+    EXPECT_FALSE(cg::chartListSaved(none, none));
+    EXPECT_FALSE(cg::chartListSaved(was, none));
+}
+
 // the rule that decides whether OpenCPN's chart list is rescanned after a weather update.
 TEST(PictureChanged, Table) {
     const std::string t1 = "2026-10-23T08:20:00Z", t2 = "2026-10-23T08:30:00Z";

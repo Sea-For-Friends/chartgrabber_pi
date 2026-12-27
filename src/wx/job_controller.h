@@ -46,6 +46,8 @@ cg::FolderIdFn& folderIdProbe();
 // True once OpenCPN reported 5.x with x < 14 (its chart list update runs on the calling thread); default
 // false.
 bool& staleDropAllowed();
+// The state of OpenCPN's chart list file (statFile by default); a test seam.
+std::function<std::optional<cg::StaleFile>(const std::string&)>& chartListStat();
 // The clock of the chart-list update throttle, in milliseconds (steady); a test seam.
 std::function<std::int64_t()>& rescanClockMs();
 
@@ -125,6 +127,7 @@ private:
     void onTick(wxTimerEvent&);
     void onStaleTimer(wxTimerEvent&);
     void onRescanTimer(wxTimerEvent&);
+    void updateChartList(const wxArrayString& dirs); // every chart list call of the plugin
     void doRescan();
     // Releases files OpenCPN holds by one pair of chart list updates; returns those that remain.
     std::vector<cg::StaleFile> dropStale(std::vector<cg::StaleFile> stale);
@@ -185,6 +188,8 @@ private:
     bool rescanLeft_ = false;             // an update was left at the last shutdown: the stale tick makes it
     bool staleRemoved_ = false;           // a stale file was removed at start or by the timer
     bool rescanned_ = false;              // a job rescan ran (the start-up rescan is then skipped)
+    bool unsavedMarked_ = false;          // the next start's update is asked for after an unsaved one
+    bool unsavedLogged_ = false;          // "not saved" is logged once per session
     std::string prevSnapshot_, prevModelRun_,
         newModelRun_; // the picture at start; the run's model run
     // Written folder -> the listed name it was found under by directory identity (for the session).

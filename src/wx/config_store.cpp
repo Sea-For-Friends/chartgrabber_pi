@@ -427,6 +427,10 @@ std::string ConfigStore::chartDir(const cg::Settings& s) const {
     return homeDir() + "/Charts/ChartGrabber";
 }
 
+std::string ConfigStore::privateDataDir() const {
+    return privateDataBase();
+}
+
 std::string ConfigStore::jobsDir() const {
     // Unreachable: OpenCPN returns its private data location at plugin Init.
     const wxString* location = GetpPrivateApplicationDataLocation();
