@@ -4388,7 +4388,7 @@ protected:
         ocpn_fake::onUpdate = nullptr;
         RescanTest::TearDown();
     }
-    fs::path listFile() const { return root_ / "private" / "chartlist.dat"; }
+    fs::path listFile() const { return cg::chartListFileName(store_->privateDataDir()); }
     // OpenCPN saves its list: the file grows, so the state differs also within one second.
     void save() {
         list_ += 'x';
@@ -4414,10 +4414,8 @@ TEST_F(UnsavedListTest, P0384AnUntouchedOrMissingFileAsksTheNextStartAndLogsOnce
     save(); // the file OpenCPN wrote at its start, never again in this session
     store_->setRescanPending(false);
     jc().requestRescan();
-    EXPECT_TRUE(store_->rescanPending());
+    EXPECT_FALSE(store_->rescanPending()) << "written once per session";
     EXPECT_EQ(count(log, kNotSaved), 1);
-    jc_.reset();
-    EXPECT_TRUE(store_->rescanPending());
 }
 
 TEST_F(UnsavedListTest, P0384ASavedUpdateSetsNoFlagAndClearsTheOneOfAnEarlierUnsavedUpdate) {
@@ -4508,6 +4506,69 @@ TEST_F(UnsavedListTest, P0384TheNextStartMakesOneUpdateAtTheTickAndClearsTheFlag
     EXPECT_EQ(ocpn_fake::updates.size(), 2u);
     EXPECT_FALSE(store_->rescanPending());
     jc().staleTimer_.Stop();
+}
+
+// OpenCPN 5.10 / 5.12 take their folders from the chart list file, which lacks a folder an unsaved update
+// added: the start's update names the folders of the plugin's charts.
+TEST_F(UnsavedListTest, P0384TheNextStartPassesTheFoldersOfThePluginsChartsTheListLacks) {
+    const fs::path dir = root_ / "charts", gone = root_ / "gone";
+    fs::create_directories(dir);
+    auto r = makeRecord("20261227-100000");
+    r.files = {(dir / "a.mbtiles").string(), (dir / "b.mbtiles").string()};
+    r.state = cg::ChartState::Complete;
+    spit(r.files[0], "a");
+    spit(r.files[1], "b");
+    store_->saveChart(r);
+    auto lost = makeRecord("20261227-100001");
+    lost.files = {(gone / "c.mbtiles").string()}; // no file on the disk: its folder is not added
+    store_->saveChart(lost);
+    ocpn_fake::chartDirs.Add("/x"); // what the chart list file holds
+    saving(true);
+    store_->setRescanPending(true);
+    jc().cleanupStaleAtStart();
+    wxTimerEvent ev(jc().staleTimer_);
+    jc().onStaleTimer(ev);
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_EQ(dirs(0), (std::vector<std::string>{"/x", dir.string()}));
+    EXPECT_EQ(savedDirs(), (std::vector<std::string>{dir.string() + "^"}));
+    jc().staleTimer_.Stop();
+}
+
+TEST_F(UnsavedListTest, P0384AnUnsavedStartUpdateAsksForNoFurtherStart) {
+    LogCollector log;
+    store_->setRescanPending(true);
+    jc().cleanupStaleAtStart();
+    wxTimerEvent ev(jc().staleTimer_);
+    jc().onStaleTimer(ev);
+    ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+    EXPECT_FALSE(store_->rescanPending());
+    EXPECT_EQ(count(log, kNotSaved), 0);
+    jc().requestRescan(); // a later download of the session does ask
+    EXPECT_TRUE(store_->rescanPending());
+    EXPECT_EQ(count(log, kNotSaved), 1);
+    jc().staleTimer_.Stop();
+}
+
+TEST_F(UnsavedListTest, P0384AHeldStartUpdateAsksForNoFurtherStartUnlessAnotherRequestJoinsIt) {
+    for (const bool joined : {false, true}) {
+        SCOPED_TRACE(joined);
+        jc_.reset();
+        ocpn_fake::updates.clear();
+        store_->setRescanPending(true);
+        jc().cleanupStaleAtStart();
+        {
+            OptionsDialog options(canvas_, true);
+            wxTimerEvent ev(jc().staleTimer_);
+            jc().onStaleTimer(ev);
+            if (joined)
+                jc().requestRescan();
+        }
+        ASSERT_TRUE(ocpn_fake::updates.empty());
+        fireRescanTimer();
+        ASSERT_EQ(ocpn_fake::updates.size(), 1u);
+        EXPECT_EQ(store_->rescanPending(), joined);
+        jc().staleTimer_.Stop();
+    }
 }
 
 // ---- the chart list is called only when OpenCPN is idle: not inside a yield, not while a progress dialog

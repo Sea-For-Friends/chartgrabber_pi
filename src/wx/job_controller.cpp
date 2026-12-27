@@ -357,7 +357,7 @@ void JobController::cleanupStaleAtStart() {
         staleTimer_.StartOnce(120000);
 }
 
-void JobController::requestRescan(const std::vector<std::string>& extraDirs) {
+void JobController::requestRescan(const std::vector<std::string>& extraDirs, bool startUpdate) {
     std::map<std::string, std::optional<cg::FolderId>> memo; // one request: no path is asked twice
     const cg::FolderIdFn idOf = memoProbe(memo);
     const cg::FolderIdFn textOnly = [](const std::string&) { return std::nullopt; };
@@ -399,6 +399,7 @@ void JobController::requestRescan(const std::vector<std::string>& extraDirs) {
     }
     rescanned_ = true;
     const bool wasPending = throttle_.pending();
+    startOnly_ = startUpdate && !wasPending; // a held update stays the start's only while nothing joins it
     const HostHold hold = hostHold(calling_);
     const bool options = hold != HostHold::None;
     if (throttle_.request(rescanClockMs()(), !staleDropAllowed(), options) ==
@@ -436,7 +437,9 @@ void JobController::onRescanTimer(wxTimerEvent&) {
 
 // OpenCPN 5.x, x < 14, saves the chart list under the file name it read at its start. After a start without
 // that file the name is empty and no update of the session is saved, so the next start must make one again.
-void JobController::updateChartList(const wxArrayString& dirs) {
+// The start's own update asks for no further one: a file OpenCPN can never write costs no update at every
+// start.
+void JobController::updateChartList(const wxArrayString& dirs, bool askAgain) {
     const bool check = staleDropAllowed();
     std::string file;
     std::optional<cg::StaleFile> before;
@@ -446,15 +449,17 @@ void JobController::updateChartList(const wxArrayString& dirs) {
     }
     UpdateChartDBInplace(dirs, false, false);
     if (check) {
-        if (!cg::chartListSaved(before, chartListStat()(file))) {
+        if (cg::chartListSaved(before, chartListStat()(file))) {
+            if (unsavedMarked_) { // a later saved update holds everything
+                config_.setRescanPending(false);
+                unsavedMarked_ = false;
+            }
+        } else if (askAgain && !unsavedMarked_) { // one config write, not one per update
             config_.setRescanPending(true);
             unsavedMarked_ = true;
             if (!unsavedLogged_)
                 cg::logLine("chart list not saved by OpenCPN; updated again at the next start");
             unsavedLogged_ = true;
-        } else if (unsavedMarked_) { // a later saved update holds everything
-            config_.setRescanPending(false);
-            unsavedMarked_ = false;
         }
     }
     if (onChartListUpdated)
@@ -487,7 +492,7 @@ void JobController::doRescan() {
     throttle_.called(rescanClockMs()()); // before the call: a request made during it stays pending
     calling_ = true;
     cg::guarded("chart list update", [&] {
-        updateChartList(dirs);
+        updateChartList(dirs, !startOnly_);
         cg::logLine(wxString::Format("chart list updated (%d folders)", static_cast<int>(dirs.GetCount())));
     });
     calling_ = false;
@@ -531,8 +536,18 @@ void JobController::onStaleTimer(wxTimerEvent&) {
             extraUpdateDone_ = true;
         if (!freed && !extra && (!staleRemoved_ || rescanned_))
             return;
+        const bool start = rescanLeft_;
         rescanLeft_ = false;
-        requestRescan();
+        // 5.10 / 5.12 list the folders of their chart list file: a folder that an unsaved update added is
+        // not in it, so the start's update names the folders of the plugin's charts
+        std::vector<std::string> own;
+        if (start && staleDropAllowed()) {
+            for (const cg::ChartRecord& r : config_.loadCharts())
+                for (const std::string& f : r.files)
+                    if (staleExists(f) && std::ranges::find(own, cg::parentDir(f)) == own.end())
+                        own.push_back(cg::parentDir(f));
+        }
+        requestRescan(own, start);
     });
 }
 
