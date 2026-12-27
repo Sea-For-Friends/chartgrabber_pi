@@ -174,6 +174,37 @@ TEST(SameDir, Table) {
     }
 }
 
+TEST(IsTextAncestorDir, Table) {
+    struct Row {
+        std::string_view ancestor, dir;
+        Os os;
+        bool want;
+    };
+    const std::vector<Row> rows = {
+        {"/a", "/a/b", Os::Posix, true},
+        {"/a/", "//a//./b/", Os::Posix, true},
+        {"/", "/a", Os::Posix, true},
+        {"/a", "/a/", Os::Posix, false}, // an equal folder
+        {"/a/b", "/a", Os::Posix, false},
+        {"/a", "/ab/c", Os::Posix, false},
+        {"/A", "/a/b", Os::Posix, false},
+        {"/a", "/a\\b", Os::Posix, false}, // '\' is a name character
+        {"", "/a", Os::Posix, false},
+        {"/ch a'rts/\xd0\x9a", "/ch a'rts/\xd0\x9a/b", Os::Posix, true},
+        {"C:\\Charts", "c:/charts\\Sea", Os::Windows, true},
+        {"C:/Charts/", "C:\\Charts\\.\\a\\\\b", Os::Windows, true},
+        {"C:\\", "C:\\Charts", Os::Windows, true},
+        {"C:\\Charts", "C:\\Charts2", Os::Windows, false},
+        {"C:\\Charts", "C:\\charts\\", Os::Windows, false},
+        {"D:\\Charts", "C:\\Charts\\a", Os::Windows, false},
+        {"C:\\Карты", "C:\\Карты\\a", Os::Windows, true},
+        {"\\\\s\\sh", "//S/SH/a", Os::Windows, true},
+    };
+    for (const Row& r : rows) {
+        EXPECT_EQ(isTextAncestorDir(r.ancestor, r.dir, r.os), r.want) << r.ancestor << " / " << r.dir;
+    }
+}
+
 TEST(SameVolume, Table) {
     struct Row {
         std::string_view a, b;

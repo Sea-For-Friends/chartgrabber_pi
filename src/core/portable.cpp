@@ -186,6 +186,15 @@ bool sameDir(std::string_view a, std::string_view b, Os os) {
     return dirKey(a, os) == dirKey(b, os);
 }
 
+bool isTextAncestorDir(std::string_view ancestor, std::string_view dir, Os os) {
+    const std::string a = dirKey(ancestor, os), d = dirKey(dir, os);
+    if (a.empty() || d.size() <= a.size() || !d.starts_with(a)) {
+        return false;
+    }
+    const char sep = os == Os::Windows ? '\\' : '/';
+    return a.back() == sep || d[a.size()] == sep; // a root ends in its separator
+}
+
 bool sameVolume(std::string_view a, std::string_view b) {
     const std::string va = volumeOf(a);
     return !va.empty() && va == volumeOf(b);

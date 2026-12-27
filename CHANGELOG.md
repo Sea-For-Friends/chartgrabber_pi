@@ -2,6 +2,12 @@
 
 Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = release count within that month, from 0).
 
+## 2026.12.9
+
+### Fixed
+
+- Windows with OpenCPN 5.10 to 5.12: Chart Grabber charts are no longer hidden (red X in the chart bar) after **Top up**, **Update**, **Build** or **Delete**.
+
 ## 2026.12.8
 
 ### Fixed

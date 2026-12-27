@@ -77,9 +77,9 @@ Jump jump;
 wxArrayString chartDirs;
 std::vector<DbUpdate> updates;
 std::function<void()> onUpdate;
+wxArrayString updating;
 wxDialog* optionsDialog = nullptr;
 std::vector<wxString> removed;
-std::function<void()> onRemove;
 std::vector<wxWindow*> canvases;
 wxWindow* focus = nullptr;
 int underMouse = 0;
@@ -141,6 +141,7 @@ extern "C" void JumpToPosition(double lat, double lon, double scale) {
     ocpn_fake::jump = {ocpn_fake::jump.calls + 1, lat, lon, scale};
 }
 bool UpdateChartDBInplace(wxArrayString dir_array, bool b_force_update, bool b_ProgressDialog) {
+    ocpn_fake::updating = dir_array;
     if (ocpn_fake::onUpdate)
         ocpn_fake::onUpdate();
     ocpn_fake::updates.push_back({dir_array, b_force_update, b_ProgressDialog});
@@ -153,8 +154,6 @@ wxArrayString GetChartDBDirArrayString() {
     return ocpn_fake::chartDirs;
 }
 extern "C" int RemoveChartFromDBInPlace(wxString& path) {
-    if (ocpn_fake::onRemove)
-        ocpn_fake::onRemove();
     ocpn_fake::removed.push_back(path);
     return 1;
 }

@@ -173,12 +173,8 @@ void boundStaleAttempts(std::vector<StaleFile>& left, const std::map<std::string
 // the integers after "OpenCPN Version Major" and "OpenCPN Version Minor" (key in double quotes, optional
 // whitespace, ':', optional whitespace, decimal digits). nullopt when either key or its integer is missing.
 std::optional<std::pair<int, int>> openCpnVersion(std::string_view configMessage);
-// RemoveChartFromDBInPlace is safe: major == 5 && minor < 14 (5.14.0 added the worker pool that
-// hangs it).
-bool chartListRemoveIsSafe(int major, int minor);
-// The path under which OpenCPN lists `file` when its folder is listed as `listedDir`
-// (wxDir::GetAllFiles builds "<dir as given><separator><name>"): listedDir without trailing '/' or '\', the
-// separator of `os`, the last path component of `file`.
-std::string chartListPath(const std::string& listedDir, const std::string& file, Os os = kHostOs);
+// OpenCPN updates the chart list on the calling thread: major == 5 && minor < 14 (5.14.0 added a worker
+// pool).
+bool chartListUpdateIsSynchronous(int major, int minor);
 
 } // namespace cg

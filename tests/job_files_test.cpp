@@ -935,36 +935,13 @@ TEST(OpenCpnVersion, ReadsBothIntegersOrNothing) {
     EXPECT_EQ(openCpnVersion(""), std::nullopt);
 }
 
-TEST(OpenCpnVersion, RemoveIsSafeOnlyOnFiveBelowFourteen) {
-    EXPECT_TRUE(chartListRemoveIsSafe(5, 10));
-    EXPECT_TRUE(chartListRemoveIsSafe(5, 12));
-    EXPECT_TRUE(chartListRemoveIsSafe(5, 13));
-    EXPECT_FALSE(chartListRemoveIsSafe(5, 14));
-    EXPECT_FALSE(chartListRemoveIsSafe(5, 15));
-    EXPECT_FALSE(chartListRemoveIsSafe(6, 0));
-}
-
-TEST(ChartListPath, ListedDirAsGivenPlusSeparatorPlusName) {
-    const std::string cyr = "\xD0\x9F\xD0\xBE\xD0\xB3\xD0\xBE\xD0\xB4\xD0\xB0 'x'.mbtiles"; // a space and a '
-    struct Row {
-        const char* dir;
-        std::string file;
-        Os os;
-        std::string want;
-    };
-    const std::vector<Row> rows = {
-        {"C:\\Charts\\", "C:\\Charts\\W.mbtiles", Os::Windows, "C:\\Charts\\W.mbtiles"},
-        {"C:\\Charts", "C:/Charts/W.mbtiles", Os::Windows, "C:\\Charts\\W.mbtiles"},
-        {"C:/Users/a\\Charts/", "C:\\Users\\a\\Charts\\W (2).mbtiles", Os::Windows,
-         "C:/Users/a\\Charts\\W (2).mbtiles"},
-        {"/home/a/Charts/", "/home/a/Charts/W.mbtiles", Os::Posix, "/home/a/Charts/W.mbtiles"},
-        {"/home/a/Charts", "/home/a/Charts/" + cyr, Os::Posix, "/home/a/Charts/" + cyr},
-        {"D:\\Карты", "D:\\Карты\\" + cyr, Os::Windows, "D:\\Карты\\" + cyr},
-    };
-    for (const Row& r : rows) {
-        SCOPED_TRACE(r.dir);
-        EXPECT_EQ(chartListPath(r.dir, r.file, r.os), r.want);
-    }
+TEST(OpenCpnVersion, UpdateIsSynchronousOnlyOnFiveBelowFourteen) {
+    EXPECT_TRUE(chartListUpdateIsSynchronous(5, 10));
+    EXPECT_TRUE(chartListUpdateIsSynchronous(5, 12));
+    EXPECT_TRUE(chartListUpdateIsSynchronous(5, 13));
+    EXPECT_FALSE(chartListUpdateIsSynchronous(5, 14));
+    EXPECT_FALSE(chartListUpdateIsSynchronous(5, 15));
+    EXPECT_FALSE(chartListUpdateIsSynchronous(6, 0));
 }
 
 TEST(ChartIni, RoundTripEveryField) {

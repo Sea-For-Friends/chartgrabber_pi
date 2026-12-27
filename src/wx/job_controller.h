@@ -25,6 +25,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,7 +43,8 @@ std::optional<cg::StaleFile> statFile(const std::string& p);
 std::function<bool(const std::string&)>& fileRemover();
 // The directory identity of a folder (cg::folderId by default); a test seam.
 cg::FolderIdFn& folderIdProbe();
-// True once OpenCPN reported 5.x with x < 14 (RemoveChartFromDBInPlace is safe then); default false.
+// True once OpenCPN reported 5.x with x < 14 (its chart list update runs on the calling thread); default
+// false.
 bool& staleDropAllowed();
 // The clock of the chart-list update throttle, in milliseconds (steady); a test seam.
 std::function<std::int64_t()>& rescanClockMs();
@@ -124,7 +126,9 @@ private:
     void onStaleTimer(wxTimerEvent&);
     void onRescanTimer(wxTimerEvent&);
     void doRescan();
+    // Releases files OpenCPN holds by one pair of chart list updates; returns those that remain.
     std::vector<cg::StaleFile> dropStale(std::vector<cg::StaleFile> stale);
+    bool releaseStale(const std::vector<cg::ChartRecord>& charts, const std::vector<cg::StaleFile>& orphans);
     bool sweepStale(bool countFailures = false);
     bool isPending(const std::string& path) const;
     void swapOutputs(const std::string& iniPath, bool overwrite);
@@ -187,6 +191,7 @@ private:
     std::map<std::string, std::string> sameFolder_;
     bool staleKnown_ = false;               // a record has stale files (a swap, or the records at start)
     std::map<std::string, int> staleFails_; // failed removals per stale path (this session)
+    std::set<std::string> keptLogged_;      // stale paths whose "cannot be released" line is logged
     bool staleLeft_ = false;                // the last sweep left a stale entry
     bool extraUpdateDone_ = false;          // the one extra update for a file still held (5.14+) was made
     // The files of this run's chart whose job.ini names another file: the old paths and the names the run
