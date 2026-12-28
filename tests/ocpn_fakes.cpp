@@ -95,9 +95,10 @@ wxString fileSelected, fileInit, fileTitle, fileWildcard;
 
 namespace ocpn_fake {
 std::function<int(wxWindow*, wxString*, const wxString&, const wxString&)> nativeFolderChooser;
+std::function<int(wxWindow*, wxString*, const wxString&, const wxString&, const wxString&)> nativeFileChooser;
 } // namespace ocpn_fake
 
-#ifdef CG_WX_GUI_TESTS // only the window tests build the folder chooser
+#ifdef CG_WX_GUI_TESTS // only the window tests build the choosers
 namespace {
 // Installed before any test runs, so that no test opens a real modal chooser.
 const struct FakeFolderChooser {
@@ -112,17 +113,22 @@ const struct FakeFolderChooser {
                           });
     }
 } fakeFolderChooser;
+
+const struct FakeFileChooser {
+    FakeFileChooser() {
+        ocpn_fake::nativeFileChooser =
+            std::exchange(cg::fileChooser(), [](wxWindow*, wxString* path, const wxString& title,
+                                                const wxString& initDir, const wxString& wildcard) {
+                ocpn_fake::fileTitle = title;
+                ocpn_fake::fileInit = initDir;
+                ocpn_fake::fileWildcard = wildcard;
+                *path = ocpn_fake::fileSelected;
+                return ocpn_fake::fileResult;
+            });
+    }
+} fakeFileChooser;
 } // namespace
 #endif
-
-int PlatformFileSelectorDialog(wxWindow*, wxString* file_spec, wxString title, wxString initDir, wxString,
-                               wxString wildcard) {
-    ocpn_fake::fileTitle = title;
-    ocpn_fake::fileInit = initDir;
-    ocpn_fake::fileWildcard = wildcard;
-    *file_spec = ocpn_fake::fileSelected;
-    return ocpn_fake::fileResult;
-}
 
 // The strip places itself over the canvas; with none, place() returns early.
 wxWindow* GetOCPNCanvasWindow() {

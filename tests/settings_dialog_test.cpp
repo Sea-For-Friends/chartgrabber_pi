@@ -239,7 +239,7 @@ TEST_F(SettingsPage, ChangeTwiceThenUseDefaultForEveryPathRow) {
     }
 }
 
-// The default "Change..." goes to the platform's selectors (api/ocpn_plugin.h:1259, :1263), faked here.
+// The default "Change..." goes to the plugin's folder and file choosers, faked here.
 TEST_F(SettingsPage, TheDefaultPickerCallsTheDirAndFileSelectors) {
     SettingsDialog fresh(nullptr, *store_, look_);
     ocpn_fake::dirResult = wxID_OK;
@@ -903,6 +903,158 @@ TEST_F(SettingsPage, ShownFindsTheOpenSettingsWindowAndNotAHiddenOne) {
     click(d->FindWindow(wxID_CANCEL));
     EXPECT_EQ(SettingsDialog::shown(), nullptr) << "hidden, not yet deleted";
     wxTheApp->ProcessIdle();
+}
+
+// The program row with the shipped picker (the chooser itself is faked): a chosen file only on OK.
+TEST_F(SettingsPage, P0385ChangeOfTheProgramRowTakesTheChosenFileOnOkOnly) {
+    const std::string folder = (root_ / "tools d'x \xd0\x91\xd0\xb0\xd0\xbb\xd1\x82").string();
+    const std::string current = folder + "/chart-grabber-cli";
+    struct Row {
+        const char* name;
+        int result;
+        std::string chosen, shown;
+    };
+    const std::vector<Row> rows = {
+        {"OK", wxID_OK, "/new place/cli-\xc3\xa9", "/new place/cli-\xc3\xa9"},
+        {"Cancel", wxID_CANCEL, "/new place/cli-\xc3\xa9", current},
+        {"OK with no path", wxID_OK, "", current},
+    };
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.name);
+        cg::Settings s = store_->loadSettings();
+        s.cliPath = current;
+        store_->saveSettings(s);
+        dlg_ = std::make_unique<SettingsDialog>(nullptr, *store_, look_);
+        dlg_->cliDefaultPaths = {(root_ / "no-such" / "chart-grabber-cli").string()};
+        dlg_->cliPathEnv = (root_ / "emptybin").string();
+        ocpn_fake::fileResult = r.result;
+        ocpn_fake::fileSelected = wxString::FromUTF8(r.chosen);
+        ocpn_fake::fileTitle = ocpn_fake::fileInit = ocpn_fake::fileWildcard = wxString();
+        click("cliChange");
+        EXPECT_EQ(field("cli"), r.shown);
+        EXPECT_EQ(u(ocpn_fake::fileTitle), "Choose Chart Grabber CLI");
+        EXPECT_EQ(u(ocpn_fake::fileInit), folder);
+        EXPECT_EQ(u(ocpn_fake::fileWildcard), "*");
+    }
+}
+
+// On macOS a window can be hidden while its modal loop runs, and IsModal() then reports false. GTK cannot
+// produce that state, so this dialog fakes the answer of IsModal(); EndModal gets the true one back.
+class HiddenInModalLoop : public SettingsDialog {
+public:
+    using SettingsDialog::SettingsDialog;
+    bool IsModal() const override { return !hidden && SettingsDialog::IsModal(); }
+    void EndModal(int rc) override {
+        if (depth_++ == 0) // wxGTK calls EndModal again from its own Hide()
+            ends.push_back(rc);
+        hidden = false;
+        SettingsDialog::EndModal(rc);
+        --depth_;
+    }
+    bool hidden = false;
+    std::vector<int> ends; // the codes the plugin ended the loop with
+
+private:
+    int depth_ = 0;
+};
+
+class HiddenSettings : public SettingsPage {
+protected:
+    HiddenInModalLoop& openHidden() {
+        auto dialog = std::make_unique<HiddenInModalLoop>(nullptr, *store_, look_);
+        HiddenInModalLoop& d = *dialog;
+        d.cliDefaultPaths = {(root_ / "no-such" / "chart-grabber-cli").string()};
+        d.cliPathEnv = (root_ / "emptybin").string();
+        dlg_ = std::move(dialog);
+        return d;
+    }
+    // ShowModal(); a timer inside the loop runs `inside`.
+    static int runModal(HiddenInModalLoop& d, const std::function<void()>& inside) {
+        wxEvtHandler handler;
+        wxTimer timer(&handler);
+        handler.Bind(wxEVT_TIMER, [&](wxTimerEvent&) { inside(); });
+        timer.Start(30, wxTIMER_ONE_SHOT);
+        return d.ShowModal();
+    }
+};
+
+TEST_F(HiddenSettings, P0385AHiddenModalDialogEndsItsLoopOnceAndIsNotDestroyed) {
+    using Act = std::function<void(wxDialog&)>;
+    const Act ok = [](wxDialog& d) { click(d.FindWindow(wxID_OK)); };
+    const Act cancel = [](wxDialog& d) { click(d.FindWindow(wxID_CANCEL)); };
+    const Act closeBox = [](wxDialog& d) { d.Close(); };
+    struct Row {
+        const char* name;
+        Act first, second; // the second arrives before ShowModal() has returned
+        int code;
+        bool saved;
+    };
+    const std::vector<Row> rows = {
+        {"OK, then the close box", ok, closeBox, wxID_OK, true},
+        {"Cancel, then the close box", cancel, closeBox, wxID_CANCEL, false},
+        {"close box, then Cancel", closeBox, cancel, wxID_CANCEL, false},
+    };
+    int budget = 100;
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        ++budget;
+        HiddenInModalLoop& d = openHidden();
+        find<wxSpinCtrl>("limit")->SetValue(budget);
+        bool queued = false;
+        const int rc = runModal(d, [&] {
+            for (const Act* act : {&row.first, &row.second}) {
+                d.hidden = true;
+                (*act)(d);
+                queued = queued || wxTheApp->IsScheduledForDestruction(&d);
+            }
+            // Keep the test alive when the dialog did the wrong thing: nothing frees it behind the
+            // unique_ptr, and the loop ends.
+            if (queued)
+                wxPendingDelete.DeleteObject(&d);
+            d.hidden = false;
+            if (d.ends.empty())
+                d.SettingsDialog::EndModal(wxID_ABORT);
+        });
+        EXPECT_EQ(rc, row.code);
+        EXPECT_EQ(d.ends, std::vector<int>{row.code});
+        EXPECT_FALSE(queued) << "queued for deletion";
+        EXPECT_EQ(store_->loadSettings().dataBudgetMb == budget, row.saved);
+    }
+}
+
+TEST_F(HiddenSettings, P0385TheClearQuestionOfAHiddenModalDialogIsStillModal) {
+    const fs::path cache = root_ / "cache hidden";
+    fs::create_directories(cache / "cache1");
+    std::ofstream(cache / "cache1" / "a.bin") << std::string(2000000, 'x');
+    cg::Settings s = store_->loadSettings();
+    s.cacheDir = cache.string();
+    store_->saveSettings(s);
+    HiddenInModalLoop& d = openHidden();
+    int questions = 0;
+    bool modalQuestion = false;
+    wxEvtHandler handler;
+    wxTimer answer(&handler);
+    handler.Bind(wxEVT_TIMER, [&](wxTimerEvent&) { // runs inside the question's own loop
+        if (qprobe::shown().empty())
+            return;
+        answer.Stop();
+        questions = int(qprobe::shown().size());
+        modalQuestion = qprobe::shown()[0]->IsModal();
+        qprobe::press(qprobe::shown()[0], wxID_YES);
+    });
+    int answeredAtReturn = 0;
+    runModal(d, [&] {
+        d.hidden = true;
+        answer.Start(20);
+        click("clear");
+        answeredAtReturn = questions; // a modal question is answered before the press returns
+        answer.Stop();
+        d.hidden = false;
+        click(d.FindWindow(wxID_CANCEL));
+    });
+    EXPECT_EQ(answeredAtReturn, 1);
+    EXPECT_TRUE(modalQuestion);
+    EXPECT_FALSE(fs::exists(cache / "cache1"));
 }
 
 // Proofs 4 and 5: layout at 800 x 480 in touch mode, order top to bottom.

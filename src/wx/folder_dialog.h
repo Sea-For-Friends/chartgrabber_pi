@@ -2,6 +2,7 @@
 #pragma once
 
 #include <wx/dirdlg.h>
+#include <wx/filedlg.h>
 #include <wx/string.h>
 
 #include <functional>
@@ -16,5 +17,12 @@ wxDirDialog* newFolderDialog(wxWindow* parent, const wxString& title, const wxSt
 // form), on wxID_OK sets *path to the chosen folder; returns the ShowModal code. Tests replace it.
 std::function<int(wxWindow* parent, wxString* path, const wxString& title, const wxString& initDir)>&
 folderChooser();
+
+// The file picker, for the same use: shows a native "open" file chooser modally, on wxID_OK sets *path to the
+// chosen file; returns the ShowModal code. Unlike OpenCPN's file chooser helper it never hides the parent,
+// which on macOS ends the parent's modal state. Tests replace it.
+std::function<int(wxWindow* parent, wxString* path, const wxString& title, const wxString& initDir,
+                  const wxString& wildcard)>&
+fileChooser();
 
 } // namespace cg

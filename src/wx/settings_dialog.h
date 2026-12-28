@@ -42,6 +42,10 @@ public:
                    std::function<bool()> jobBusy = {}, AreaTool* area = nullptr);
     ~SettingsDialog() override; // closing_, the open question deleted, runner reset, Look unsubscribed
 
+    // Records that the modal loop runs: the close path must not rely on IsModal(), which turns false when
+    // something hides the window during the loop (macOS).
+    int ShowModal() override;
+
     // The Settings window that is shown now (modal or modeless, any opener), nullptr if none: the page and
     // the strip raise it instead of opening a second one.
     static SettingsDialog* shown();
@@ -53,7 +57,7 @@ public:
 
     // What "Change..." opens; tests replace it (no modal in a test). `current` = the path shown in the field.
     // Returns the chosen path, nullopt on Cancel. Default: cg::folderChooser() for the folders,
-    // PlatformFileSelectorDialog for the program.
+    // cg::fileChooser() for the program.
     enum class PathKind { Sources, Charts, Cache, Cli };
     std::function<std::optional<wxString>(PathKind kind, const wxString& current)> choosePath;
     // What "Open folder" does with the sources folder once it exists, and "Open" with the log file (a folder
@@ -85,7 +89,7 @@ private:
     void showCacheSize();
     void openSourcesFolder();
     void clearSavedTiles();
-    void finish(int rc); // modal: EndModal(rc); modeless: Hide, take onDone, Destroy, call it
+    void finish(int rc); // modal: EndModal(rc), once; modeless: Hide, take onDone, Destroy, call it
     bool refreshBusy();  // busy_ = jobBusy_(); true when a download runs (the saved-tiles line is redone)
     void refit();
     void onAdvancedChanged();
@@ -114,6 +118,8 @@ private:
     int minHeight_ = 0; // Look::minControlHeight() at construction
     int lookToken_ = 0;
     bool closing_ = false;
+    bool inShowModal_ = false; // ShowModal() has not returned yet
+    bool modalEnded_ = false;  // EndModal() was called in this ShowModal()
     bool constructed_ = false;
     // The automatic check: one runner, a generation per check; a change while it runs terminates
     // it and onExit starts the next one (rerun_).

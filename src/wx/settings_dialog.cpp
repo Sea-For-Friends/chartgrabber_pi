@@ -109,8 +109,8 @@ SettingsDialog::SettingsDialog(wxWindow* parent, ConfigStore& config, const Look
             rc = cg::folderChooser()(this, &path, _("Choose where to keep saved tiles"), current);
             break;
         case PathKind::Cli:
-            rc = PlatformFileSelectorDialog(this, &path, _("Choose Chart Grabber CLI"),
-                                            wxFileName(current).GetPath(), wxEmptyString, "*");
+            rc = cg::fileChooser()(this, &path, _("Choose Chart Grabber CLI"), wxFileName(current).GetPath(),
+                                   "*");
             break;
         }
         if (rc != wxID_OK || path.empty())
@@ -287,6 +287,14 @@ SettingsDialog::~SettingsDialog() {
         runner_->setDestructorWaitMs(0); // a hung sources run does not survive the window; no waiting
     runner_.reset();
     look_.unsubscribe(lookToken_);
+}
+
+int SettingsDialog::ShowModal() {
+    inShowModal_ = true;
+    modalEnded_ = false;
+    const int rc = wxDialog::ShowModal();
+    inShowModal_ = false;
+    return rc;
 }
 
 SettingsDialog* SettingsDialog::shown() {
@@ -466,8 +474,8 @@ void SettingsDialog::clearSavedTiles() {
         showCacheSize();
     };
     const wxString text = clearSavedTilesQuestion(cacheBytes_, cg::fromUtf8(root));
-    if (IsModal()) { // opened by OpenCPN's plugin list: its nested loop is running, the question joins
-                     // it
+    if (inShowModal_) { // opened by OpenCPN's plugin list: its nested loop is running, the question joins
+                        // it
         Question::askModal(this, look_, _("Clear saved tiles"), text, Question::Buttons::DeleteCancel, clear);
         return;
     }
@@ -485,8 +493,12 @@ bool SettingsDialog::refreshBusy() {
 }
 
 void SettingsDialog::finish(int rc) {
-    if (IsModal()) {
-        EndModal(rc);
+    // A dialog shown with ShowModal() is often on the caller's stack: it is never destroyed here.
+    if (inShowModal_) {
+        if (!modalEnded_) { // a second close event before ShowModal() returns does nothing
+            modalEnded_ = true;
+            EndModal(rc);
+        }
         return;
     }
     const auto done = std::move(onDone); // empty on a second event before the deferred Destroy
