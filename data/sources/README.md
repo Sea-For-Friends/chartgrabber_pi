@@ -226,7 +226,7 @@ SHOM serves each survey as its own WMTS layer and its WMS refuses layer lists, s
 - Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
 - Coverage: Saint-Martin coast (survey 2019).
 
-### SHOM Litto3D lidar depth, Saint-Barthélemy 2019
+### SHOM Litto3D lidar depth, Saint-Barthelemy 2019
 - GUID `{A60F19C2-D083-4272-8EE8-46D248B6D9F3}` (overlay layer), `"navigationWarning": true`
 - Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_STBARTHELEMY_2019_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
 - Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; that `Fees` text is one string for the whole service, and Shom's WMTS support page names this address as the public server, with paid subscriptions sold in its shop (read 2026-12-27).
@@ -240,14 +240,14 @@ SHOM serves each survey as its own WMTS layer and its WMS refuses layer lists, s
 - Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
 - Coverage: Mayotte lagoon and coast (survey 2012).
 
-### SHOM Litto3D lidar depth, Réunion 2016
+### SHOM Litto3D lidar depth, Reunion 2016
 - GUID `{E57F0098-371E-4477-A23E-A6330FF9075D}` (overlay layer), `"navigationWarning": true`
 - Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_REUNION_2016_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
 - Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; that `Fees` text is one string for the whole service, and Shom's WMTS support page names this address as the public server, with paid subscriptions sold in its shop (read 2026-12-27). Dataset "Litto3D Réunion 2016" on data.gouv.fr: Licence Ouverte 2.0 (read 2026-11-23).
 - Attribution: © Shom / IGN — Litto3D®, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 16.
 - Coverage: Réunion coast (survey 2016).
 
-### SHOM Litto3D lidar depth, Îles Éparses 2012
+### SHOM Litto3D lidar depth, Iles Eparses 2012
 - GUID `{A24D9447-118F-4C65-B649-84F3DC66D88C}` (overlay layer), `"navigationWarning": true`
 - Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_EPARSES_2012_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
 - Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; that `Fees` text is one string for the whole service, and Shom's WMTS support page names this address as the public server, with paid subscriptions sold in its shop (read 2026-12-27). Dataset "Litto3D Iles Eparses 2012" on data.gouv.fr: Licence Ouverte 2.0 (read 2026-11-23).
@@ -275,7 +275,7 @@ SHOM serves each survey as its own WMTS layer and its WMS refuses layer lists, s
 - Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 13.
 - Coverage: waters around Guadeloupe and Martinique (HOMONIM).
 
-### SHOM 100 m depth, Saint-Martin, Saint-Barthélemy
+### SHOM 100 m depth, Saint-Martin, Saint-Barthelemy
 - GUID `{F8D0CFB0-4844-4A0D-A87E-3D9FBA78FFB8}` (overlay layer), `"navigationWarning": true`
 - Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `MNT_ANTN100m_HOMONIM_PBMA_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
 - Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; that `Fees` text is one string for the whole service, and Shom's WMTS support page names this address as the public server, with paid subscriptions sold in its shop (read 2026-12-27).
@@ -289,7 +289,7 @@ SHOM serves each survey as its own WMTS layer and its WMS refuses layer lists, s
 - Attribution: © Shom / IGN — Litto3D® / HOMONIM, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 13.
 - Coverage: waters around Corsica (HOMONIM).
 
-### SHOM 100 m depth, Gulf of Lion and Côte d'Azur
+### SHOM 100 m depth, Gulf of Lion and French Riviera
 - GUID `{EC8D7131-80C6-4B43-B77D-2B585B3772CE}` (overlay layer), `"navigationWarning": true`
 - Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `MNT_MED100m_GDL_CA_HOMONIM_PBMA_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
 - Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; that `Fees` text is one string for the whole service, and Shom's WMTS support page names this address as the public server, with paid subscriptions sold in its shop (read 2026-12-27).
@@ -352,7 +352,7 @@ SHOM serves each survey as its own WMTS layer and its WMS refuses layer lists, s
 - Attribution: Shom - IGN, 2024, doi:10.17183/L3D_BZH_2018_2021, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
 - Coverage: coasts of Brittany (surveys 2018-2021).
 
-### SHOM Litto3D lidar depth, Finistère 2014
+### SHOM Litto3D lidar depth, Finistere 2014
 - GUID `{337532FD-F42B-473B-81FE-313042EAD14F}` (overlay layer), `"navigationWarning": true`
 - Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_FINISTR_2014_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
 - Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; that `Fees` text is one string for the whole service, and Shom's WMTS support page names this address as the public server, with paid subscriptions sold in its shop. Dataset "Litto3D Finistère 2014" (https://www.data.gouv.fr/datasets/litto3d-finistere-2014): Licence Ouverte 2.0 (read 2026-12-27).
@@ -366,7 +366,7 @@ SHOM serves each survey as its own WMTS layer and its WMS refuses layer lists, s
 - Attribution: Shom - IGN, 2025, doi:10.17183/LITTO3D_NAQ_2020_2022, Licence Ouverte 2.0. Non certifié pour la navigation. Max zoom 17.
 - Coverage: coast of Nouvelle-Aquitaine (surveys 2020-2022).
 
-### SHOM Litto3D lidar depth, Provence-Alpes-Côte d'Azur 2015
+### SHOM Litto3D lidar depth, Provence and French Riviera 2015
 - GUID `{3A2124BF-365B-4347-B0B2-015A2F09FF9A}` (overlay layer), `"navigationWarning": true`
 - Service: WMTS `https://services.data.shom.fr/INSPIRE/wmts`, layer `LITTO3D_PACA_2015_PYR_3857_WMTS`, style `normal`, matrix set `3857` (ids `0`..`21`, XYZ grid), PNG
 - Terms: datasets under Licence Ouverte 2.0; the `/INSPIRE/` capabilities say `Fees` "Soumis à abonnement" and the WMS/r "sauf pour les thématiques INSPIRE qui sont en accès libre"; that `Fees` text is one string for the whole service, and Shom's WMTS support page names this address as the public server, with paid subscriptions sold in its shop. Dataset "Litto3D PACA 2015" (https://www.data.gouv.fr/datasets/litto3d-paca-2015): Licence Ouverte 2.0 (read 2026-12-27).
@@ -586,7 +586,7 @@ Sentinel-2 at 10 m and USGS show reef edges, banks and pass entrances, not singl
 - Attribution: IDE Uruguay — Ortoimágenes 2017–2018, Licencia de Datos Abiertos – Uruguay; imagen reproyectada y teselada. Max zoom 19.
 - Coverage: the whole country at 32 cm, incl. the Río de la Plata and Atlantic shore.
 
-### IGN Argentina aerial photo (Buenos Aires, Paraná, towns)
+### IGN Argentina aerial photo (Buenos Aires, Parana, towns)
 - GUID `{DAA88925-58F8-4B43-BEE3-A9434C1CA070}` (base chart)
 - Service: WMTS `https://imagenes.ign.gob.ar/geoserver/gwc/service/wmts` (key-value GetTile), layer `mosaicos_vuelos`, empty style, matrix set `EPSG:3857` (ids `EPSG:3857:{z}`), PNG
 - Terms: WMTS `AccessConstraints` "Se permite buscar, acceder, solicitar, recibir, copiar, analizar, reprocesar, reutilizar y redistribuir libremente la información publicada por este servicio según el Artículo 2 de la Ley 27.275 …"; IGN terms: cite "FUENTE: Instituto Geográfico Nacional de la República Argentina" and the data date, do not alter the data, share it free of charge.
@@ -684,7 +684,7 @@ Sentinel-2 at 10 m and USGS show reef edges, banks and pass entrances, not singl
 - Attribution: Ortofoto, Maa- ja Ruumiamet 2026; licence https://geoportaal.maaruum.ee/opendata-licence. Max zoom 18.
 - Coverage: All Estonia with the islands ("Kogu Eestit kattev ajakohane ortofoto kiht"). Notes: the flight year varies by area.
 
-### Göteborgs Stad orthophoto 2025 (Gothenburg)
+### Gothenburg orthophoto 2025
 - GUID `{5F1C343C-5AE6-4B14-9C56-285AA0542819}` (base chart)
 - Service: WMS 1.3.0 `https://opengeodata.goteborg.se/services/ortofoto/wms/v1`, layer `orto_2025`, EPSG:3857, JPEG, two connections
 - Terms: capabilities: `Fees` "Kostnadsfri", `AccessConstraints` "Inga begränsningar (CC0)". Read 2026-11-23.
@@ -747,14 +747,14 @@ Sentinel-2 at 10 m and USGS show reef edges, banks and pass entrances, not singl
 - Attribution: AGEA – Ortofoto 2022 (via Regione Siciliana S.I.T.R.), CC BY 4.0; https://creativecommons.org/licenses/by/4.0/ Max zoom 19.
 - Coverage: Sicily and the minor islands (11.82 to 15.67 E, 35.47 to 38.82 N); sampled at the Aeolian islands, Favignana, Ustica, Pantelleria, Lampedusa, Palermo and Syracuse. Outside the cache the server answers "not found". Notes: AGEA flight 2022, 20 cm.
 
-### DGU orthophoto 2023 (Croatia, Primošten to Dubrovnik)
+### DGU orthophoto 2023 (Croatia, Primosten to Dubrovnik)
 - GUID `{AF0FBD2A-5DA4-4F10-939B-900D51734D6D}` (base chart)
 - Service: WMS 1.3.0 `https://geoportal.dgu.hr/services/inspire/orthophoto_2023/wms`, layer `OI.OrthoimageCoverage`, CRS `EPSG:3857` (accepted; the service lists only EPSG:3765, 4326, 3035, 4258 and CRS:84), JPEG, two connections
 - Terms: capabilities `Fees`: "Na mrežnu uslugu i podatke primjenjuju se uvjeti korištenja navedeni pod otvorenom dozvolom dostupnom na poveznici https://data.gov.hr/otvorena-dozvola."; the Otvorena dozvola (NN 67/2017, čl. 5) allows reproduction and distribution, also in products and applications, and asks for the source statement and the date of last change; the date is the dataset's "Revidirano" date in the DGU metadata. Read 2026-11-23. The GEOPORTAL logo is part of every tile the service sends and is kept.
 - Attribution: Izvor: Državna geodetska uprava, https://geoportal.dgu.hr — DOF5 2023, last changed 2024-04-22; Otvorena dozvola, https://data.gov.hr/otvorena-dozvola Max zoom 18.
 - Coverage: The east and south half of Croatia (15.37 to 19.20 E, 42.34 to 46.51 N): the coast from Primošten to Dubrovnik and the islands. The sea is imaged only a few hundred metres off the coast; beyond it, and outside the mosaic, tiles are white. Notes: DOF5 (1:5000), flown 2023.
 
-### DGU orthophoto 2024 (Croatia, Istria to Šibenik)
+### DGU orthophoto 2024 (Croatia, Istria to Sibenik)
 - GUID `{DC68C194-D140-4A88-8EC1-5EC3D459886D}` (base chart)
 - Service: WMS 1.3.0 `https://geoportal.dgu.hr/services/inspire/orthophoto_2024/wms`, layer `OI.OrthoimageCoverage`, CRS `EPSG:3857` (accepted; the service lists only EPSG:3765, 4326, 3035, 4258 and CRS:84), JPEG, two connections
 - Terms: capabilities `Fees`: "Na mrežnu uslugu i podatke primjenjuju se uvjeti korištenja navedeni pod otvorenom dozvolom dostupnom na poveznici https://data.gov.hr/otvorena-dozvola."; the Otvorena dozvola (NN 67/2017, čl. 5) allows reproduction and distribution, also in products and applications, and asks for the source statement and the date of last change; the date is the dataset's "Stvoreno" (created) date in the DGU metadata, which gives no later date. Read 2026-11-23. The GEOPORTAL logo is part of every tile the service sends and is kept.

@@ -404,3 +404,19 @@ Local edit of 18 definitions. The 17 SHOM files have a new `license` value. The 
     ed184d6623ac8257aab5b2a5b241e22bbc5e9301bb51568391bc00f821161293  Depth/SHOM-Lidar-Moorea.source.json
     4477f5efc16510b0af2b07da9730a25fa0e9e711a6e7876c9aa858652a652df4  Depth/SHOM-Lidar-Taharuu.source.json
     497593aa321903e3790d97ad007efa6356ed1f02b7ae8e7a8690681e3d7e576e  Satellite/IGN-France-Ortho-Littorale-2000.source.json
+
+## 2026-12-29: plain English names
+
+Local edit of 11 definitions. Each file has a new `name` value without an apostrophe or a non-English letter, so that a user finds the source by plain typing. No other field changed. sha256:
+
+    92208838b41d253ae6d103e52038e5242e3d860724f8f44db8e983a722b7770c  Depth/SHOM-DEM-100m-Gulf-of-Lion-Cote-dAzur.source.json
+    b22ba0f4fef40f185646351b698536fe510ff935457ee4239d4a9f88b856edf6  Depth/SHOM-DEM-100m-Saint-Martin-Saint-Barthelemy.source.json
+    a1b7660cd2187ed4abc68bac79c155137df6d9afdf0408d08808926635994586  Depth/SHOM-Litto3D-Finistere.source.json
+    27810006154f6a25fa34ce1482763cec2fda7aa35a79e5d7bfedb5f692251b06  Depth/SHOM-Litto3D-Iles-Eparses.source.json
+    1c1517770196322ab4382f485c77d34b1795b079a65a37766aa7ed21cf94bf18  Depth/SHOM-Litto3D-PACA.source.json
+    003e9a4d995e2caf5e2094f8b734357c1543116d1478c33ede004711e05a3f51  Depth/SHOM-Litto3D-Reunion.source.json
+    88a32a5b25ec1a00ad8fbb45a7c98f5dafb5093a9b59126a25269160a5ff2995  Depth/SHOM-Litto3D-Saint-Barthelemy.source.json
+    57871fe39433f92abc338e130384d644fd1fa5cb9f79b9680c30e682525ce22d  Satellite/Argentina-IGN-Aerial-Mosaics.source.json
+    de05936c1ae5fbd18ab7ef9b29bf574dfdfea81300123aae44c92b13fb1d61a7  Satellite/DGU-Ortho-2023-Croatia-South-East.source.json
+    a74dc5b7e648cb817e72cb62d4a65421b0df327386899b1048c3c46112473b57  Satellite/DGU-Ortho-2024-Croatia-West.source.json
+    cef1085f82f7976d83c676e4d1de4941507fdb8072a5b77a8170a366a0166879  Satellite/Goteborg-Ortho-2025.source.json

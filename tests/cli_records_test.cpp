@@ -175,7 +175,7 @@ TEST(Records, NavigationWarningOfThePinnedReleaseSources) {
         "{02109A1A-0782-4E8D-AFC6-E26EFDF7411E}", // SHOM 100 m depth, Guadeloupe and Martinique
         "{F8D0CFB0-4844-4A0D-A87E-3D9FBA78FFB8}", // SHOM 100 m depth, Saint-Martin, Saint-Barthelemy
         "{04C99FA6-041B-4E56-A154-0464F26F3620}", // SHOM 100 m depth, Corsica
-        "{EC8D7131-80C6-4B43-B77D-2B585B3772CE}", // SHOM 100 m depth, Gulf of Lion and Cote d'Azur
+        "{EC8D7131-80C6-4B43-B77D-2B585B3772CE}", // SHOM 100 m depth, Gulf of Lion and French Riviera
         "{CE3F4D53-EE39-412E-9C9F-29722410DD5B}", // SHOM lidar depth, Bora Bora 2015
         "{147FA47B-9A99-4437-A490-56A3339D1CFD}", // SHOM coastal depth model, Tahiti
         "{00B62B3C-C5E1-4F2D-BB60-78B330D9C4AF}", // SHOM coastal depth model, Moorea
@@ -186,7 +186,8 @@ TEST(Records, NavigationWarningOfThePinnedReleaseSources) {
         "{10D77777-265D-4D7F-8CAE-9A77B97B81E9}", // SHOM Litto3D lidar depth, Brittany 2018-2021
         "{337532FD-F42B-473B-81FE-313042EAD14F}", // SHOM Litto3D lidar depth, Finistere 2014
         "{C86DBA4D-6334-46C0-BCAA-7C98DEFB5B25}", // SHOM Litto3D lidar depth, Nouvelle-Aquitaine 2020-2022
-        "{3A2124BF-365B-4347-B0B2-015A2F09FF9A}", // SHOM Litto3D lidar depth, Provence-Alpes-Cote d'Azur 2015
+        "{3A2124BF-365B-4347-B0B2-015A2F09FF9A}", // SHOM Litto3D lidar depth, Provence and French Riviera
+                                                  // 2015
         "{87534069-D259-4836-A104-9B450763E589}", // SHOM Litto3D lidar depth, Languedoc-Roussillon 2009
         "{86EB5948-5468-42B6-B0BE-C46F43A3E95F}", // SHOM Litto3D lidar depth, Languedoc-Roussillon 2011
         "{5D57CDFB-2ECF-4AA1-9148-23DD0F1A5BF0}", // SHOM Litto3D lidar depth, Languedoc-Roussillon 2014-2015
@@ -643,7 +644,7 @@ TEST(Records, NorthSeaAndBalticOrthophotosOfThePinnedRelease) {
          "Hergebruik v1.0"},
         {"{255566CA-0E01-4439-B9CA-24592B36F8BC}", "Maa- ja Ruumiamet orthophoto (Estonia)", 18,
          "Ortofoto, Maa- ja Ruumiamet 2026; licence https://geoportaal.maaruum.ee/opendata-licence"},
-        {"{5F1C343C-5AE6-4B14-9C56-285AA0542819}", "Göteborgs Stad orthophoto 2025 (Gothenburg)", 18,
+        {"{5F1C343C-5AE6-4B14-9C56-285AA0542819}", "Gothenburg orthophoto 2025", 18,
          "Göteborgs Stad — Ortofoto 2025, CC0"},
         {"{360DC957-DFB1-421B-B01D-DC561EC7059A}", "HSY orthophoto 2023 (Helsinki region)", 18,
          "Ortokuva (c) Alueen kunnat, HSY, HSL ja Puolustusvoimat 2023, CC BY 4.0"},
@@ -673,12 +674,14 @@ TEST(Records, NorthSeaAndBalticOrthophotosOfThePinnedRelease) {
 
 // the shipped folder holds the 141 bundled definitions; the removed INEGI file is gone. Each definition has
 // its own GUID and cache folder name: a repeated one would make two sources share a menu entry or a tile
-// cache.
+// cache. A name is printable ASCII without an apostrophe, so that a user finds it by plain typing; a
+// backslash is refused too, because a JSON escape could hide such a letter.
 TEST(Records, ShippedSourceFiles) {
     int shipped = 0;
     bool inegi = false;
     std::map<std::string, int> guids, caches;
     const std::regex guidRe("\"guid\"\\s*:\\s*\"([^\"]*)\""), cacheRe("\"nameInCache\"\\s*:\\s*\"([^\"]*)\"");
+    const std::regex nameRe("\"name\"\\s*:\\s*\"([^\"]*)\"");
     for (const auto& e :
          std::filesystem::recursive_directory_iterator(std::string(CG_SOURCE_DIR) + "/data/sources")) {
         const std::string name = e.path().filename().string();
@@ -692,6 +695,14 @@ TEST(Records, ShippedSourceFiles) {
             ASSERT_TRUE(std::regex_search(json, g, guidRe) && std::regex_search(json, c, cacheRe)) << name;
             ++guids[g[1].str()];
             ++caches[c[1].str()];
+            std::smatch n;
+            ASSERT_TRUE(std::regex_search(json, n, nameRe)) << name;
+            const std::string shown = n[1].str();
+            EXPECT_TRUE(
+                !shown.empty() &&
+                std::all_of(shown.begin(), shown.end(),
+                            [](char ch) { return ch >= ' ' && ch <= '~' && ch != '\'' && ch != '\\'; }))
+                << name << ": " << shown;
         }
         inegi = inegi || name == "Mexico-INEGI-Ortho.source.json";
     }

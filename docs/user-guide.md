@@ -160,16 +160,16 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Depth | SHOM Litto3D lidar depth, Martinique 2016 | Lidar depths of shallows, reefs and anchorages; not for navigation | Martinique |
 | Depth | SHOM Litto3D lidar depth, Guadeloupe 2016 | Lidar depths of shallows, reefs and anchorages; not for navigation | Guadeloupe |
 | Depth | SHOM Litto3D lidar depth, Saint-Martin 2019 | Lidar depths of shallows, reefs and anchorages; not for navigation | Saint-Martin |
-| Depth | SHOM Litto3D lidar depth, Saint-Barthélemy 2019 | Lidar depths of shallows, reefs and anchorages; not for navigation | Saint-Barthélemy |
+| Depth | SHOM Litto3D lidar depth, Saint-Barthelemy 2019 | Lidar depths of shallows, reefs and anchorages; not for navigation | Saint-Barthélemy |
 | Depth | SHOM Litto3D lidar depth, Mayotte 2012 | Lidar depths of the lagoon, passes and anchorages; survey 2012; not for navigation | Mayotte |
-| Depth | SHOM Litto3D lidar depth, Réunion 2016 | Lidar depths of the coast and harbour approaches; survey 2016; not for navigation | Réunion |
-| Depth | SHOM Litto3D lidar depth, Îles Éparses 2012 | Lidar depths of the reefs and lagoons of the scattered islands; survey 2012; not for navigation | Îles Éparses (Europa, Juan de Nova, Glorieuses) |
+| Depth | SHOM Litto3D lidar depth, Reunion 2016 | Lidar depths of the coast and harbour approaches; survey 2016; not for navigation | Réunion |
+| Depth | SHOM Litto3D lidar depth, Iles Eparses 2012 | Lidar depths of the reefs and lagoons of the scattered islands; survey 2012; not for navigation | Îles Éparses (Europa, Juan de Nova, Glorieuses) |
 | Depth | SHOM lidar depth, Corsica 2017-2018 | Lidar depths of coves and anchorages; not for navigation | Corsica |
 | Depth | SHOM lidar depth, Gulf of Morbihan 2015 | Lidar depths of shallows, channels and anchorages; not for navigation | Gulf of Morbihan |
 | Depth | SHOM 100 m depth, Guadeloupe and Martinique | Offshore depth model on a 100 m grid; not for navigation | Guadeloupe, Martinique |
-| Depth | SHOM 100 m depth, Saint-Martin, Saint-Barthélemy | Offshore depth model on a 100 m grid; not for navigation | Saint-Martin, Saint-Barthélemy |
+| Depth | SHOM 100 m depth, Saint-Martin, Saint-Barthelemy | Offshore depth model on a 100 m grid; not for navigation | Saint-Martin, Saint-Barthélemy |
 | Depth | SHOM 100 m depth, Corsica | Offshore depth model on a 100 m grid; not for navigation | Corsica |
-| Depth | SHOM 100 m depth, Gulf of Lion and Côte d'Azur | Offshore depth model on a 100 m grid; not for navigation | Gulf of Lion, Côte d'Azur |
+| Depth | SHOM 100 m depth, Gulf of Lion and French Riviera | Offshore depth model on a 100 m grid; not for navigation | Gulf of Lion, Côte d'Azur |
 | Depth | SHOM lidar depth, Bora Bora 2015 | Lidar depths of the lagoon and passes; not for navigation | Bora Bora |
 | Depth | SHOM coastal depth model, Tahiti | Coastal depth model of the lagoon and passes; not for navigation | Tahiti |
 | Depth | SHOM coastal depth model, Moorea | Coastal depth model of the lagoon and passes; not for navigation | Moorea |
@@ -178,9 +178,9 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Depth | SHOM coastal depth model, Saint-Malo (5 m) | Coastal seabed relief model; not for navigation | Saint-Malo |
 | Depth | SHOM coastal depth model, Pertuis Charentais (20 m) | Coastal seabed relief model; not for navigation | Pertuis Charentais |
 | Depth | SHOM Litto3D lidar depth, Brittany 2018-2021 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Brittany |
-| Depth | SHOM Litto3D lidar depth, Finistère 2014 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Finistère |
+| Depth | SHOM Litto3D lidar depth, Finistere 2014 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Finistère |
 | Depth | SHOM Litto3D lidar depth, Nouvelle-Aquitaine 2020-2022 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Nouvelle-Aquitaine |
-| Depth | SHOM Litto3D lidar depth, Provence-Alpes-Côte d'Azur 2015 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Provence-Alpes-Côte d'Azur |
+| Depth | SHOM Litto3D lidar depth, Provence and French Riviera 2015 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Provence-Alpes-Côte d'Azur |
 | Depth | SHOM Litto3D lidar depth, Languedoc-Roussillon 2009 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Languedoc-Roussillon |
 | Depth | SHOM Litto3D lidar depth, Languedoc-Roussillon 2011 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Languedoc-Roussillon |
 | Depth | SHOM Litto3D lidar depth, Languedoc-Roussillon 2014-2015 | Seabed and shore relief from lidar, patchy at large scale; not for navigation | Languedoc-Roussillon |
@@ -209,7 +209,7 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Satellite | Regione Toscana orthophoto 2023 (Tuscany, Elba) | Sharp 20 cm photo of Tuscan anchorages and Elba; draws from about zoom 13 | Tuscany, Elba |
 | Satellite | theLIST orthophoto (Tasmania) | Aerial photo of Tasmanian anchorages; non-commercial use, tiles unaltered | Tasmania |
 | Satellite | IDE Uruguay orthophoto 2017-18 (Uruguay coast) | Sharp 32 cm photo of the whole Uruguayan shore: harbour entrances and anchorages | Uruguay, Río de la Plata |
-| Satellite | IGN Argentina aerial photo (Buenos Aires, Paraná, towns) | Sharp aerial photos of yacht-club approaches; patches only, draws from zoom 11 | Buenos Aires, Paraná, Necochea, Río Gallegos, Río Grande |
+| Satellite | IGN Argentina aerial photo (Buenos Aires, Parana, towns) | Sharp aerial photos of yacht-club approaches; patches only, draws from zoom 11 | Buenos Aires, Paraná, Necochea, Río Gallegos, Río Grande |
 | Satellite | GSI aerial photo (Japan) | Aerial photos of Japanese harbours, bays and reef edges; the newest photo per area | Japan, Okinawa |
 | Satellite | Satellite mosaic 2025 (Africa, DE Africa) | Cloud-free satellite picture of African coasts, islands and reefs, 10 m | Africa and its islands |
 | Satellite | LandsD aerial photo (Hong Kong) | Sharp aerial photo of Hong Kong anchorages, typhoon shelters and marina entrances; 2023 or newer | Hong Kong |
@@ -223,7 +223,7 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Satellite | LGV orthophoto 2026 (Hamburg, the Elbe) | Sharp 20 cm photo of the port of Hamburg and the Elbe through the city; spring flight 2026 | Hamburg |
 | Satellite | Digitaal Vlaanderen orthophoto 2025 (Belgian coast, Flanders) | Sharp 15 cm winter photo of Nieuwpoort, Oostende, Blankenberge and Zeebrugge and the drying beaches; flown 2025; large tiles | Belgian coast, Flanders |
 | Satellite | Maa- ja Ruumiamet orthophoto (Estonia) | Current photo of all Estonia: Tallinn, Saaremaa, Hiiumaa and the Väinameri shoals; flight year varies by area | Estonia |
-| Satellite | Göteborgs Stad orthophoto 2025 (Gothenburg) | 25 cm photo of Gothenburg, the Göta älv mouth and the southern archipelago skerries; flown 2025 | Gothenburg |
+| Satellite | Gothenburg orthophoto 2025 | 25 cm photo of Gothenburg, the Göta älv mouth and the southern archipelago skerries; flown 2025 | Gothenburg |
 | Satellite | HSY orthophoto 2023 (Helsinki region) | 25 cm photo of Helsinki, Suomenlinna, the Espoo archipelago and Porkkala; flown June 2023 | Helsinki, Espoo, Kirkkonummi |
 | Satellite | Turku region orthophoto 2023 (Turku, Naantali) | Sharp 15 cm photo of Turku harbour, Ruissalo and Naantali; flown August 2023; not the Parainen archipelago | Turku, Naantali, Raisio, Kaarina |
 | Satellite | Esri World Imagery | Sharp satellite picture worldwide: anchorages, reefs and passes; use within Esri's terms | Worldwide |
@@ -233,8 +233,8 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Satellite | AGEA orthophoto 2022 (Abruzzo) | 20 cm photo of the Abruzzo coast, Giulianova, Pescara, Ortona and Vasto harbours included; flown 2022; the sea beyond the coast is white | Abruzzo |
 | Satellite | ASIG orthophoto 2015 (Albania) | Photo of Sarandë, Ksamil, Vlorë and Durrës; flown 2015, the coast has changed since; white offshore | Albania |
 | Satellite | AGEA orthophoto 2022 (Sicily and islands) | 20 cm photo of Sicily and the Aeolian, Egadi, Pelagie and Ustica islands and Pantelleria; flown 2022 | Sicily and islands |
-| Satellite | DGU orthophoto 2023 (Croatia, Primošten to Dubrovnik) | Aerial photo of the anchorages and harbours from Primošten to Dubrovnik, Hvar and Vis included; a GEOPORTAL logo in every tile; the sea is white beyond a few hundred metres | Croatia: Primošten to Dubrovnik |
-| Satellite | DGU orthophoto 2024 (Croatia, Istria to Šibenik) | Aerial photo of the anchorages and harbours from Istria to Šibenik, Kvarner and the Kornati included; a GEOPORTAL logo in every tile; the sea is white beyond a few hundred metres | Croatia: Istria to Šibenik |
+| Satellite | DGU orthophoto 2023 (Croatia, Primosten to Dubrovnik) | Aerial photo of the anchorages and harbours from Primošten to Dubrovnik, Hvar and Vis included; a GEOPORTAL logo in every tile; the sea is white beyond a few hundred metres | Croatia: Primošten to Dubrovnik |
+| Satellite | DGU orthophoto 2024 (Croatia, Istria to Sibenik) | Aerial photo of the anchorages and harbours from Istria to Šibenik, Kvarner and the Kornati included; a GEOPORTAL logo in every tile; the sea is white beyond a few hundred metres | Croatia: Istria to Šibenik |
 | Satellite | AGEA orthophoto 2022 (Liguria) | 20 cm photo of the whole Liguria coast, Portofino, the Cinque Terre and Palmaria included; flown 2022; the sea beyond the mosaic is white | Liguria |
 | Satellite | Regione Sardegna coastal orthophoto 2022 (Sardinia coast strip) | Sharp 8 cm photo of the whole Sardinian shore: the beach and about 200 m of sea only, white beyond; flown 2022 | Sardinia coast |
 | Satellite | AGEA orthophoto 2022 (Puglia and Tremiti) | 20 cm photo of the Puglia coast from the Gargano to Leuca and the Tremiti islands; flown 2022; the sea beyond the mosaic is black | Puglia and Tremiti |

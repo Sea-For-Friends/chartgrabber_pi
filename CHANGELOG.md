@@ -11,6 +11,10 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 - New depth source: the Dutch coast (Rijkswaterstaat).
 - New depth sources: the French coast (SHOM, Litto3D and lidar surveys).
 
+### Changed
+
+- Source names now use plain English letters, so you can find them by typing (for example, French Riviera, Gothenburg, Reunion).
+
 ### Fixed
 
 - Windows with OpenCPN 5.10 to 5.12: Chart Grabber charts are no longer hidden (red X in the chart bar) after **Top up**, **Update**, **Build** or **Delete**.
