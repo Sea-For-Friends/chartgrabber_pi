@@ -200,7 +200,7 @@ To see what each one looks like, open the [gallery of all bundled sources](sourc
 | Satellite | Sentinel-2 Cloudless 2025 (EOX) | Reef edges, banks, passes where charts are poor | Worldwide |
 | Satellite | USGS Imagery (USA) | Reef edges, banks and pass entrances in US waters, not Alaska | USA, not Alaska |
 | Satellite | IGN orthophoto 20 cm (France and overseas) | Anchorages, sand and weed patches, harbour approaches | France, Corsica, French Antilles and other overseas departments |
-| Satellite | France coast at low water 2000-2002 (Ortho Littorale) | Photo at low water on spring tides, 2000-2002, Channel, North Sea and Atlantic; things changed since, check against the chart | France: North Sea, Channel and Atlantic coasts |
+| Satellite | France coast at low water (Ortho Littorale) | Photo at low water on spring tides, Channel, North Sea and Atlantic; things changed since, check against the chart | France: North Sea, Channel and Atlantic coasts |
 | Satellite | IGN Ortho Express 2025 (parts of France) | New aerial photo; on the coast only Dunkirk, Seine-Maritime, Manche, Côtes-d'Armor, Loire-Atlantique, Vendée, Réunion, French Guiana; outside these coasts the chart is white or not made | Parts of France, Réunion, French Guiana |
 | Satellite | IGN Ortho Express 2026 (parts of France) | New aerial photo; on the coast only Calvados, Ille-et-Vilaine, Côtes-d'Armor, Bouches-du-Rhône, Var; outside these coasts the chart is white or not made | Parts of France |
 | Satellite | PNOA orthophoto (Spain, Balearics, Canaries) | Calas and anchorages, harbour layout | Spain, Balearics, Canaries |
