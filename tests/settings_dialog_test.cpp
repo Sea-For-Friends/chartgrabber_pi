@@ -239,7 +239,7 @@ TEST_F(SettingsPage, ChangeTwiceThenUseDefaultForEveryPathRow) {
     }
 }
 
-// The default "Change..." goes to the platform's selectors (api/ocpn_plugin.h:1259, :1263), faked here.
+// The default "Change..." goes to the plugin's folder and file choosers, faked here.
 TEST_F(SettingsPage, TheDefaultPickerCallsTheDirAndFileSelectors) {
     SettingsDialog fresh(nullptr, *store_, look_);
     ocpn_fake::dirResult = wxID_OK;

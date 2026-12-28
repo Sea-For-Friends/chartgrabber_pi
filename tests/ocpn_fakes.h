@@ -82,9 +82,11 @@ extern int dirResult;
 extern wxString dirSelected, dirInit, dirTitle;
 // The chooser the plugin ships, kept when the fake took its place.
 extern std::function<int(wxWindow*, wxString*, const wxString&, const wxString&)> nativeFolderChooser;
-// PlatformFileSelectorDialog(parent, &spec, title, initDir, suggestedName, wildcard): the same for files.
+// The same for cg::fileChooser(), with the wildcard.
 extern int fileResult;
 extern wxString fileSelected, fileInit, fileTitle, fileWildcard;
+extern std::function<int(wxWindow*, wxString*, const wxString&, const wxString&, const wxString&)>
+    nativeFileChooser;
 } // namespace ocpn_fake
 
 // The plugin-level API of ChartGrabberPi. Toolbar calls are appended to `toolbar` in call order.

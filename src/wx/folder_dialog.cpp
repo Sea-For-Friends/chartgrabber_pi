@@ -21,4 +21,17 @@ std::function<int(wxWindow*, wxString*, const wxString&, const wxString&)>& fold
     return chooser;
 }
 
+std::function<int(wxWindow*, wxString*, const wxString&, const wxString&, const wxString&)>& fileChooser() {
+    static std::function<int(wxWindow*, wxString*, const wxString&, const wxString&, const wxString&)>
+        chooser = [](wxWindow* parent, wxString* path, const wxString& title, const wxString& initDir,
+                     const wxString& wildcard) {
+            wxFileDialog dialog(parent, title, initDir, wxEmptyString, wildcard, wxFD_DEFAULT_STYLE);
+            const int rc = dialog.ShowModal();
+            if (rc == wxID_OK)
+                *path = dialog.GetPath();
+            return rc;
+        };
+    return chooser;
+}
+
 } // namespace cg

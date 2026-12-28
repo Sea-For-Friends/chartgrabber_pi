@@ -8,6 +8,7 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 
 - Windows with OpenCPN 5.10 to 5.12: Chart Grabber charts are no longer hidden (red X in the chart bar) after **Top up**, **Update**, **Build** or **Delete**.
 - OpenCPN 5.10 to 5.12: a chart that you download right after OpenCPN made its chart list again now shows after a restart, about two minutes after OpenCPN starts.
+- macOS: OpenCPN no longer crashes when you close **Chart Grabber settings** after you choose the Chart Grabber CLI file.
 
 ## 2026.12.8
 
