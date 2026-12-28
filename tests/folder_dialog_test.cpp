@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <wx/filedlg.h>
 #include <wx/filename.h>
 #include <wx/modalhook.h>
 #ifdef __WXGTK__
@@ -87,6 +88,49 @@ TEST(FolderDialog, TheChooserSetsThePathOnlyOnOk) {
     AnswerModal hook(wxID_OK);
     EXPECT_EQ(ocpn_fake::nativeFolderChooser(nullptr, &path, "Pick one", start), wxID_OK);
     EXPECT_NE(path, wxString("untouched"));
+}
+
+// The same for the file chooser: keeps how it was set up.
+class AnswerFileModal : public wxModalDialogHook {
+public:
+    explicit AnswerFileModal(int answer) : answer_(answer) { Register(); }
+    wxString message, directory, filename, wildcard;
+    bool opens = false;
+
+private:
+    int Enter(wxDialog* dialog) override {
+        if (auto* chooser = dynamic_cast<wxFileDialog*>(dialog)) {
+            message = chooser->GetMessage();
+#ifdef __WXGTK__
+            directory = openFolder(GTK_FILE_CHOOSER(chooser->GetHandle()));
+#else
+            directory = chooser->GetDirectory();
+#endif
+            filename = chooser->GetFilename();
+            wildcard = chooser->GetWildcard();
+            opens = chooser->HasFlag(wxFD_OPEN) && !chooser->HasFlag(wxFD_SAVE);
+        }
+        return answer_;
+    }
+    int answer_;
+};
+
+TEST(FileDialog, P0385TheShippedChooserOpensAsAskedAndSetsThePathOnlyOnOk) {
+    const TestFolder folder("files");
+    wxString path = "untouched";
+    // Which file an unshown dialog reports differs between systems: only the assignment is checked.
+    for (const int answer : {wxID_CANCEL, wxID_OK}) {
+        SCOPED_TRACE(answer == wxID_OK ? "OK" : "Cancel");
+        AnswerFileModal hook(answer);
+        EXPECT_EQ(ocpn_fake::nativeFileChooser(nullptr, &path, "Pick a program", folder.path, "*.run"),
+                  answer);
+        EXPECT_EQ(hook.message, wxString("Pick a program"));
+        EXPECT_EQ(hook.directory, folder.path);
+        EXPECT_EQ(hook.filename, wxString());
+        EXPECT_EQ(hook.wildcard, wxString("*.run"));
+        EXPECT_TRUE(hook.opens);
+        EXPECT_EQ(path == "untouched", answer == wxID_CANCEL) << path;
+    }
 }
 
 } // namespace
