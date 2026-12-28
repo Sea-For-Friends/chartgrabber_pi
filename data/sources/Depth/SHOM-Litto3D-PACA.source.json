@@ -1,7 +1,7 @@
 {
   "format": 1,
   "guid": "{3A2124BF-365B-4347-B0B2-015A2F09FF9A}",
-  "name": "SHOM Litto3D lidar depth, Provence-Alpes-Côte d'Azur 2015",
+  "name": "SHOM Litto3D lidar depth, Provence and French Riviera 2015",
   "group": "Depth",
   "layer": true,
   "url": "https://services.data.shom.fr/INSPIRE/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=LITTO3D_PACA_2015_PYR_3857_WMTS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=3857&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",

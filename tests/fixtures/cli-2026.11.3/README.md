@@ -116,3 +116,5 @@ The first refetch run's exit code is saved as `run-weather-refetch.first-exit`; 
 `sources-bundled-all` is re-captured with the case's own command whenever the bundled set changes (141 rows now); its `.stderr` and `.exit` stay. The other network cases stay as captured before (their text names no group; tests read literals from them).
 
 2026-12-28: `sources-bundled-all` re-captured with its own command from the same pinned CLI after attribution and name edits (18 rows changed; `.stderr` and `.exit` did not change).
+
+2026-12-29: `sources-bundled-all` re-captured with its own command from the same pinned CLI after eleven names changed to plain English letters (11 rows have a new name, some rows moved because the CLI lists by name; `.stderr` and `.exit` did not change).
