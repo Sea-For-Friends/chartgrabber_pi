@@ -4,6 +4,12 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 
 ## 2026.12.9
 
+### Added
+
+- New sources: submarine cables, fish and shellfish farms, wind farms and military areas (EMODnet), and Himawari infrared clouds for Asia and Australia.
+- New photo sources for France: the coast at low water (Ortho Littorale 2000) and the newest IGN aerial photos of some departments.
+- New depth source: the Dutch coast (Rijkswaterstaat).
+
 ### Fixed
 
 - Windows with OpenCPN 5.10 to 5.12: Chart Grabber charts are no longer hidden (red X in the chart bar) after **Top up**, **Update**, **Build** or **Delete**.

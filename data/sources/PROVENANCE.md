@@ -381,3 +381,26 @@ Four new files, written by this repository from the EMODnet Human Activities WMS
     0c4fb8da7139a13614fcab4197fa35fbf55e5e9c554933795bcb38578d44bc39  Seamarks and traffic/EMODnet-Fish-Shellfish-Farms.source.json
     4e97bba44c9d9928b89dbcb5d7afbb1a1d1cc4707cd800e98a7f6f559c988d4b  Seamarks and traffic/EMODnet-Wind-Farms-Military-Areas.source.json
     75b3172259c54138372d4b70149eaf5f3d931891518a1979b4b4cca4ec5072d5  Weather now/NASA-GIBS-Himawari-Infrared.source.json
+
+## 2026-12-28: attribution and name edits
+
+Local edit of 18 definitions. The 17 SHOM files have a new `license` value. The value gives the credit and the year that Shom asks for, and Licence Ouverte 2.0. `IGN-France-Ortho-Littorale-2000` has a new `name` and `license` value: the range of years is removed. No other field changed. sha256:
+
+    555f850204cdeaa2d693bbc7fdf36e3c7d9f27d9bbe0640151d0d63e52ff58d0  Depth/SHOM-DEM-Saint-Malo-5m.source.json
+    459e1d3f4f70bd02705321d7b0d1f6c98cc9e79dcfc42efe9b95cd211e9823f0  Depth/SHOM-DEM-Pertuis-20m.source.json
+    82bda35ddef79f3c2e27c5645e516cf5ca6059ff288d0ab9d6638ada5e80bcdb  Depth/SHOM-Litto3D-Bretagne.source.json
+    c94ec31f257ad326b9c1b2a4161e8998314dfda63a66d1a51e88a8d5b479731e  Depth/SHOM-Litto3D-Finistere.source.json
+    7aee234c518c0a4847e8854c09cc50045f0e8a09be723b9a215fc908aa2b275c  Depth/SHOM-Litto3D-Nouvelle-Aquitaine.source.json
+    f666818ad3fb080158e0a647f6d902d9067f49ee2aab9347849b94198994c1a8  Depth/SHOM-Litto3D-PACA.source.json
+    423ed8fe28cd67a33b78c63d9a4a8cab70a0d7df447aaab50e5f9f80fb0eaffb  Depth/SHOM-Litto3D-Languedoc-Roussillon-2009.source.json
+    c5cb7095f1e14ffbe2118f40545c91c9d05047c244d2af6a51bf12795f73281f  Depth/SHOM-Litto3D-Languedoc-Roussillon-2011.source.json
+    0b2c9426b70eed9e3496816f61971ffea02fafc9e8d5717657d7752c4c4aff0a  Depth/SHOM-Litto3D-Languedoc-Roussillon-2014-2015.source.json
+    527c52932e693040a556611991c8f32953e5866f3f33db8a533e632c66315bce  Depth/SHOM-Litto3D-Normandie-Hauts-de-France.source.json
+    d75e30fca08ef6e972862e6eee86c237ed42453689444026399ff48e0673b345  Depth/SHOM-Litto3D-Iroise.source.json
+    5b8129385e89ae5a6c9e1cd4c214b5b96d4ec2d8c9dda0a3375915151745b3cf  Depth/SHOM-Litto3D-Saint-Pierre-Miquelon.source.json
+    0c8a518fb0a13a09553715a50a853da268fcd4ba6243c09ba72008b0b7ab3c6d  Depth/SHOM-Lidar-Rance.source.json
+    cfde55c98d67b752df17b9b4f7b70f5f639aac37b596472a4f223932f9838c81  Depth/SHOM-Lidar-Roches-Douvres.source.json
+    03cc8832239ae8cc0d245230d836e67b32eeb390e66a213f762a897d9d820eb3  Depth/SHOM-Lidar-Tahiti.source.json
+    ed184d6623ac8257aab5b2a5b241e22bbc5e9301bb51568391bc00f821161293  Depth/SHOM-Lidar-Moorea.source.json
+    4477f5efc16510b0af2b07da9730a25fa0e9e711a6e7876c9aa858652a652df4  Depth/SHOM-Lidar-Taharuu.source.json
+    497593aa321903e3790d97ad007efa6356ed1f02b7ae8e7a8690681e3d7e576e  Satellite/IGN-France-Ortho-Littorale-2000.source.json
