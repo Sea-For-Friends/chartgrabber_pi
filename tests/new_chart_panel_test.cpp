@@ -39,6 +39,7 @@
 #include <wx/log.h>
 #include <wx/simplebook.h>
 #include <wx/spinctrl.h>
+#include <wx/srchctrl.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 #include <wx/tglbtn.h>
@@ -2163,6 +2164,127 @@ TEST_F(PanelTest, MoreSourcesReadsTheDescriptionsFileBesideTheBundledFolderAndLo
         destroyDialog();
         fs::remove(conf);
     }
+}
+
+// Types into the search box of the More sources window and gives the rows then shown.
+std::vector<std::string> searched(SourcesDialog& dlg, wxListCtrl& rows, const std::string& text) {
+    std::vector<wxSearchCtrl*> filters;
+    collect(&dlg, filters);
+    wxSearchCtrl* filter = filters.at(0);
+    filter->ChangeValue(wxString::FromUTF8(text));
+    wxCommandEvent e(wxEVT_TEXT, filter->GetId());
+    e.SetEventObject(filter);
+    filter->GetEventHandler()->ProcessEvent(e);
+    return MoreSourcesDriver::rows(rows);
+}
+
+// source-search-names.conf beside the bundled sources folder is optional. Whatever is wrong with it, the list
+// of sources and the search are as without it, good lines still work, and the log gets one warning at most,
+// not one per bad line, window or keystroke. A missing file logs nothing.
+TEST_F(PanelTest, AMissingOrBrokenSearchNamesFileOnlyLosesOldNamesAndWarnsOnce) {
+    const fs::path conf = root_ / "data" / "source-search-names.conf";
+    const std::string tag = "ChartGrabber: search names: " + conf.string() + ": ";
+    sources_->records({map(kEsri, kNameEsri), map(kDelta, "Delta"), map(kBeta, "Beta")});
+    const std::string good = std::string(kDelta) + "\tAncien Côte\n";
+    struct Case {
+        const char* what;
+        std::function<void()> make;
+        std::vector<std::string> found; // by "ancien cote"
+    };
+    const auto text = [&](const std::string& t) {
+        return [&conf, t] { std::ofstream(conf, std::ios::binary) << t; };
+    };
+    // The missing, empty and good files come first: the one warning of this process is not used up yet.
+    const std::vector<Case> cases = {
+        {"missing", [] {}, {}},
+        {"empty", text(""), {}},
+        {"good", text("format\t1\n" + good), {"Delta"}},
+        {"good lines among bad ones",
+         text("format\t1\nrubbish\n\x01\x02\tx\n" + good + kBeta + "\t\xF4\n" + kBeta + "\n"),
+         {"Delta"}},
+        {"not UTF-8", text(std::string(kDelta) + "\tAncien C\xF4te\n"), {}},
+        {"garbage", text("\xFF\xFE\x01 nothing here\nmore\n"), {}},
+        {"too large", text(good + "#" + std::string(300000, 'x')), {}},
+        {"a folder", [&conf] { fs::create_directories(conf); }, {}},
+        {"no permission",
+         [&] {
+             std::ofstream(conf, std::ios::binary) << good;
+             fs::permissions(conf, fs::perms::none);
+         },
+         {}},
+    };
+    std::vector<std::string> baseline; // the list with no file
+    std::vector<std::string> warned;   // the case of each warning line
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.what);
+        c.make();
+        // root reads a file without permissions
+        const bool readable = std::string(c.what) == "no permission" && std::ifstream(conf).good();
+        auto* log = new CollectLog;
+        wxLog* previous = wxLog::SetActiveTarget(log);
+        makeDialog();
+        waitLoaded();
+        const std::size_t windows = shownWindows<wxTopLevelWindow>().size();
+        for (int opened = 0; opened < 2; ++opened) {
+            std::vector<std::string> list, byOld, byDelta, byNothing;
+            std::size_t during = 0;
+            MoreSourcesDriver driver([&](SourcesDialog& dlg, wxListCtrl& rows) {
+                during = shownWindows<wxTopLevelWindow>().size();
+                list = MoreSourcesDriver::rows(rows);
+                byOld = searched(dlg, rows, "ancien cote");
+                byDelta = searched(dlg, rows, "DÉLTA");
+                byNothing = searched(dlg, rows, "zzz");
+                MoreSourcesDriver::press(dlg, wxID_CANCEL);
+            });
+            clickUntilFound(moreSources(), driver);
+            waitSourcesDialogGone();
+            if (baseline.empty())
+                baseline = list;
+            EXPECT_EQ(list.size(), 3u);
+            EXPECT_EQ(list, baseline);
+            EXPECT_EQ(during, windows + 1) << "only the More sources window opened";
+            EXPECT_EQ(byOld, readable ? std::vector<std::string>{"Delta"} : c.found);
+            EXPECT_EQ(byDelta, (std::vector<std::string>{"Delta"}));
+            EXPECT_EQ(byNothing, std::vector<std::string>{});
+        }
+        panel()->reloadSources();
+        waitLoaded();
+        for (const std::string& m : log->messages)
+            if (m.find("search names:") != std::string::npos) {
+                EXPECT_EQ(m.rfind(tag, 0), 0u) << m;
+                warned.push_back(c.what);
+            }
+        delete wxLog::SetActiveTarget(previous);
+        destroyDialog();
+        fs::remove_all(conf);
+    }
+    // One for the whole run of the plugin, from the first broken file: a repeat of this test in the same
+    // process (--gtest_repeat) gets none.
+    static int runs = 0;
+    EXPECT_EQ(warned, runs++ == 0 ? std::vector<std::string>{"good lines among bad ones"}
+                                  : std::vector<std::string>{});
+}
+
+// The file is read once for a page: a later change of it is not seen by its More sources window.
+TEST_F(PanelTest, TheSearchNamesFileIsReadOnceForAPage) {
+    const fs::path conf = root_ / "data" / "source-search-names.conf";
+    std::ofstream(conf, std::ios::binary) << kDelta << "\tFirst name\n";
+    sources_->records({map(kEsri, kNameEsri), map(kDelta, "Delta")});
+    makeDialog();
+    waitLoaded();
+    std::ofstream(conf, std::ios::binary | std::ios::trunc) << kDelta << "\tSecond name\n";
+    panel()->reloadSources();
+    waitLoaded();
+    std::vector<std::string> first, second;
+    MoreSourcesDriver driver([&](SourcesDialog& dlg, wxListCtrl& rows) {
+        first = searched(dlg, rows, "first name");
+        second = searched(dlg, rows, "second name");
+        MoreSourcesDriver::press(dlg, wxID_CANCEL);
+    });
+    clickUntilFound(moreSources(), driver);
+    waitSourcesDialogGone();
+    EXPECT_EQ(first, (std::vector<std::string>{"Delta"}));
+    EXPECT_EQ(second, std::vector<std::string>{});
 }
 
 // ---- the coverage of the chosen source on the chart ----
