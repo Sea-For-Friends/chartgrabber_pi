@@ -9,6 +9,7 @@ Versions are calendar-based: `YYYY.MM.N` (year and month of the release, N = rel
 - New sources: submarine cables, fish and shellfish farms, wind farms and military areas (EMODnet), and Himawari infrared clouds for Asia and Australia.
 - New photo sources for France: the coast at low water (Ortho Littorale 2000) and the newest IGN aerial photos of some departments.
 - New depth source: the Dutch coast (Rijkswaterstaat).
+- New depth sources: the French coast (SHOM, Litto3D and lidar surveys).
 
 ### Fixed
 

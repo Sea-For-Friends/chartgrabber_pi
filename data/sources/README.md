@@ -4,7 +4,7 @@ One hundred and forty-one JSON source files (`<group>/<name>.source.json`, forma
 copied from the SAS.Planet map catalogue; the GUID and `NameInCache` are reused only for the three services the
 catalogue also has (OpenSeaMap seamarks, Esri World Imagery, OpenTopoMap), so an existing tile cache stays valid.
 The folder name is the menu group (the `group` value of the definitions); seven groups, below. The definition
-files are CC0-1.0 (see `LICENSE`). The terms of each source were read before it was added (between 2026-10-15 and 2026-12-25; the
+files are CC0-1.0 (see `LICENSE`). The terms of each source were read before it was added (between 2026-10-15 and 2026-12-27; the
 date is given where a section needs it), and every source was downloaded once with the Chart Grabber CLI (2026.10.8 to 2026.11.3; one or two connections, a few tiles,
 one or two zoom levels) to check that it works. The folder `data/sources` is passed to the CLI first; a sailor's own
 folder (Preferences) is passed after it.
