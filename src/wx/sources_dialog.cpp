@@ -4,6 +4,7 @@
 #include "guard.h"
 #include "look.h"
 #include "messages.h"
+#include "search_fold.h"
 #include "wx_util.h"
 
 #include <wx/button.h>
@@ -29,12 +30,6 @@ constexpr long kHeaderRow = -1; // item data of a group header row
 // The online page that shows every bundled chart source on a world chart.
 constexpr const char* kNavigatorUrl = "https://sea-for-friends.github.io/chartgrabber_pi/";
 
-std::string asciiLower(std::string s) {
-    for (char& c : s)
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
 // Header text: `\` shown as " / ", the empty group "Other".
 wxString groupTitle(const std::string& group) {
     if (group.empty())
@@ -47,11 +42,26 @@ wxString groupTitle(const std::string& group) {
 } // namespace
 
 SourcesDialog::SourcesDialog(wxWindow* parent, const std::vector<cg::SourceRecord>& sources, const Look& look,
-                             const cg::SourceDescriptions& descriptions)
+                             const cg::SourceDescriptions& descriptions,
+                             const cg::SourceDescriptions& searchNames)
     : wxDialog(parent, wxID_ANY, _("More sources")), sources_(sources), descriptions_(descriptions),
       order_(cg::sourcesDialogOrder(sources)) {
     grouped_ = std::any_of(sources.begin(), sources.end(),
                            [](const cg::SourceRecord& r) { return !r.group.empty(); });
+    searchText_.reserve(sources_.size());
+    for (const cg::SourceRecord& r : sources_) {
+        std::string key = r.guid;
+        for (char& c : key)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        const auto old = searchNames.find(key);
+        std::string text = cg::foldForSearch(r.name);
+        for (const std::string& part :
+             {r.group, purposeOf(r), old == searchNames.end() ? std::string() : old->second}) {
+            text.push_back('\n');
+            text += cg::foldForSearch(part);
+        }
+        searchText_.push_back(std::move(text));
+    }
     filter_ = new wxSearchCtrl(this, wxID_ANY);
     list_ =
         new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(690, 230), wxLC_REPORT | wxLC_SINGLE_SEL);
@@ -149,11 +159,12 @@ void SourcesDialog::updateDetail() {
     detail_->Wrap(690); // the list's width
 }
 
-// ASCII case-insensitive substring of name, group or purpose; rows in sourcesDialogOrder order;
-// header rows only when some record has a group, before each group that has a matching row.
+// Substring of name, group, purpose or old name, both sides folded (cg::foldForSearch); rows in
+// sourcesDialogOrder order; header rows only when some record has a group, before each group that has a
+// matching row.
 void SourcesDialog::fillList() {
     list_->DeleteAllItems();
-    const std::string needle = asciiLower(cg::toUtf8(filter_->GetValue()));
+    const std::string needle = cg::foldForSearch(cg::toUtf8(filter_->GetValue()));
     const wxColour fg = list_->GetForegroundColour(), bg = list_->GetBackgroundColour();
     const wxColour grey((fg.Red() + bg.Red()) / 2, (fg.Green() + bg.Green()) / 2,
                         (fg.Blue() + bg.Blue()) / 2);
@@ -163,9 +174,7 @@ void SourcesDialog::fillList() {
     std::string group;
     for (const std::size_t i : order_) {
         const cg::SourceRecord& r = sources_[i];
-        if (!needle.empty() && asciiLower(r.name).find(needle) == std::string::npos &&
-            asciiLower(r.group).find(needle) == std::string::npos &&
-            asciiLower(purposeOf(r)).find(needle) == std::string::npos)
+        if (!needle.empty() && searchText_[i].find(needle) == std::string::npos)
             continue;
         if (grouped_ && (first || r.group != group)) {
             const long h = list_->InsertItem(list_->GetItemCount(), groupTitle(r.group));

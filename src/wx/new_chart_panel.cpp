@@ -13,6 +13,7 @@
 #include "plugin_log.h"
 #include "plugin_version.h"
 #include "portable.h"
+#include "search_fold.h"
 #include "settings_dialog.h"
 #include "sources_dialog.h"
 #include "wx_util.h"
@@ -811,7 +812,7 @@ void NewChartPanel::openMoreSources() {
         return;
     }
     Enable(false);
-    auto* dlg = new SourcesDialog(wxGetTopLevelParent(this), sources_, look_, descriptions_);
+    auto* dlg = new SourcesDialog(wxGetTopLevelParent(this), sources_, look_, descriptions_, searchNames_);
     dlg->onDone = [this](int result, std::string guid) {
         if (closing_)
             return;
@@ -873,6 +874,22 @@ void NewChartPanel::loadDescriptions() {
     descriptions_ = cg::descriptionsFrom(file, problems);
     for (const std::string& p : problems)
         cg::logLine("descriptions: " + cg::fromUtf8(path) + ": " + cg::fromUtf8(p));
+}
+
+// The optional old names of sources, for the search only: read once. A missing file is silent; anything else
+// wrong with it gives one warning, only the first time while the plugin library is loaded.
+void NewChartPanel::loadSearchNames() {
+    if (searchNamesLoaded_)
+        return;
+    searchNamesLoaded_ = true;
+    const std::string path = cg::confBesideSources(config_.bundledSourcesDir(), "source-search-names.conf");
+    std::string warning;
+    searchNames_ = cg::readSearchNames(path, warning);
+    static bool warned = false; // GUI thread only
+    if (!warning.empty() && !warned) {
+        warned = true;
+        cg::logWarning("search names: " + cg::fromUtf8(path) + ": " + cg::fromUtf8(warning));
+    }
 }
 
 // where each source has data: read once (the file is bundled and does not change while running). A missing
@@ -956,6 +973,7 @@ void NewChartPanel::reloadSources() {
     loadDescriptions();
     loadBounds();
     loadFavourites();
+    loadSearchNames();
     sources_.clear();
     lastError_.clear();
     choiceGuids_.clear();

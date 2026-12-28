@@ -24,9 +24,11 @@ class SourcesDialog : public wxDialog {
 public:
     // The dialog keeps its own copy of `sources` and `descriptions` (the page's may be replaced while it is
     // open). descriptions: what each source is for (key: GUID upper-cased): the Note of a usable
-    // row, the detail line and a part of what the filter searches.
+    // row, the detail line and a part of what the filter searches. searchNames: old or local names, only
+    // searched, never shown.
     SourcesDialog(wxWindow* parent, const std::vector<cg::SourceRecord>& sources, const Look& look,
-                  const cg::SourceDescriptions& descriptions = {});
+                  const cg::SourceDescriptions& descriptions = {},
+                  const cg::SourceDescriptions& searchNames = {});
 
     std::string selectedGuid() const;                // empty unless OK was pressed on a usable row
     bool reloadRequested() const { return reload_; } // "Reload" pressed: the dialog ended with wxID_RETRY
@@ -47,7 +49,9 @@ private:
     std::vector<cg::SourceRecord> sources_;
     cg::SourceDescriptions descriptions_;
     std::vector<std::size_t> order_; // cg::sourcesDialogOrder(sources_)
-    bool grouped_ = false;           // some record has a group: header rows (none: a flat list)
+    // Per source (index as sources_): the searched texts, folded, one per line.
+    std::vector<std::string> searchText_;
+    bool grouped_ = false; // some record has a group: header rows (none: a flat list)
     wxSearchCtrl* filter_ = nullptr;
     wxListCtrl* list_ = nullptr;
     wxStaticText* detail_ = nullptr;

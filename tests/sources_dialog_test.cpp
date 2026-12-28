@@ -195,7 +195,7 @@ TEST_F(SourcesDialogTest, TheGroupedListHasBoldHeadersGroupsInFirstSeenOrderAndT
     EXPECT_EQ(f.rows(), (std::vector<std::string>{"Sat / World", "Esri Sat", "Esri Roads"}));
 }
 
-TEST_F(SourcesDialogTest, TheFilterIsAnAsciiCaseInsensitiveSubstringOfNameOrGroup) {
+TEST_F(SourcesDialogTest, TheFilterIsAFoldedSubstringOfNameOrGroup) {
     const std::string cyrillic = "\xD0\x90\xD0\xBB\xD1\x84\xD0\xB0 d'x"; // "Алфа d'x"
     Fixture f({rec("{1}", "OSM Mapnik"), rec("{2}", cyrillic.c_str()),
                rec("{3}", "Kosmo", 3857, "ok", "Sat\\Russia"), rec("{4}", "Caf\xC3\xA9 Map")},
@@ -210,11 +210,10 @@ TEST_F(SourcesDialogTest, TheFilterIsAnAsciiCaseInsensitiveSubstringOfNameOrGrou
         {"name, other case", "mapNIK", {"Other", "OSM Mapnik"}},
         {"group", "RUSSIA", {"Sat / Russia", "Kosmo"}},
         {"cyrillic name with a quote", "d'x", {"Other", cyrillic}},
-        {"ASCII folding only: lower-case Cyrillic does not find the capital",
-         "\xD0\xB0\xD0\xBB\xD1\x84\xD0\xB0",
-         {}},
+        {"lower-case Cyrillic finds the capital", "\xD0\xB0\xD0\xBB\xD1\x84\xD0\xB0", {"Other", cyrillic}},
         {"accented name", "caf\xC3\xA9", {"Other", "Caf\xC3\xA9 Map"}},
-        {"accent is not folded", "CAF\xC3\x89", {}},
+        {"upper-case accent", "CAF\xC3\x89", {"Other", "Caf\xC3\xA9 Map"}},
+        {"accent is folded", "cafe", {"Other", "Caf\xC3\xA9 Map"}},
         {"no match", "zzz", {}},
         {"cleared", "", {"Sat / Russia", "Kosmo", "Other", "OSM Mapnik", cyrillic, "Caf\xC3\xA9 Map"}},
     };
