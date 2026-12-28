@@ -19,6 +19,7 @@ geo_math.cpp
     folder_id.cpp
     coverage_draw.cpp
     chart_queue.cpp
+    search_fold.cpp
 )
 
 if(CG_CORE_SOURCES)

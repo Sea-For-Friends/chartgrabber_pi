@@ -108,7 +108,7 @@ While you pick the area, the plugin hatches the part of the chart outside the ch
 
 ![The downloaded chart in OpenCPN with OpenSeaMap buoys and lights on top](images/chart-seamarks.png)
 
-**More sources...** opens a searchable list of every chart source, grouped (nautical charts, depth and so on), with a short note on what each is good for:
+**More sources...** opens a searchable list of every chart source, grouped (nautical charts, depth and so on). The search ignores case, accents, apostrophes and hyphens. It also finds old local names. Each source has a short note on what it is good for:
 
 ![The More sources list: sources in groups with a note beside each](images/source-picker.png)
 

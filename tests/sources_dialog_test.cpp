@@ -8,6 +8,8 @@
 // (GetGlobalColor is a fake that gives none here): NOT proven in this file.
 #include "look.h"
 #include "ocpn_fakes.h"
+#include "plugin_conf.h"
+#include "search_fold.h"
 #include "sources_dialog.h"
 #include "wx_env.h"
 
@@ -25,7 +27,11 @@
 #include <wx/timer.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -69,8 +75,8 @@ template <class T> void collect(wxWindow* top, std::vector<T*>& out) {
 class Fixture {
 public:
     Fixture(const std::vector<cg::SourceRecord>& sources, const Look& look,
-            const cg::SourceDescriptions& descriptions = {})
-        : sources_(sources), dlg_(nullptr, sources_, look, descriptions) {
+            const cg::SourceDescriptions& descriptions = {}, const cg::SourceDescriptions& searchNames = {})
+        : sources_(sources), dlg_(nullptr, sources_, look, descriptions, searchNames) {
         std::vector<wxListCtrl*> lists;
         collect(&dlg_, lists);
         list_ = lists.at(0);
@@ -96,6 +102,13 @@ public:
         std::vector<std::string> out;
         for (long i = 0; i < list_->GetItemCount(); ++i)
             out.push_back(u(list_->GetItemText(i, 0)));
+        return out;
+    }
+    std::vector<std::string> sourceRows() const { // without the group headers
+        std::vector<std::string> out;
+        for (long i = 0; i < list_->GetItemCount(); ++i)
+            if (list_->GetItemData(i) != static_cast<wxUIntPtr>(-1))
+                out.push_back(u(list_->GetItemText(i, 0)));
         return out;
     }
     std::string detail() const { // the label breaks long text at the dialog width: compare it as one line
@@ -195,7 +208,7 @@ TEST_F(SourcesDialogTest, TheGroupedListHasBoldHeadersGroupsInFirstSeenOrderAndT
     EXPECT_EQ(f.rows(), (std::vector<std::string>{"Sat / World", "Esri Sat", "Esri Roads"}));
 }
 
-TEST_F(SourcesDialogTest, TheFilterIsAnAsciiCaseInsensitiveSubstringOfNameOrGroup) {
+TEST_F(SourcesDialogTest, TheFilterIsAFoldedSubstringOfNameOrGroup) {
     const std::string cyrillic = "\xD0\x90\xD0\xBB\xD1\x84\xD0\xB0 d'x"; // "Алфа d'x"
     Fixture f({rec("{1}", "OSM Mapnik"), rec("{2}", cyrillic.c_str()),
                rec("{3}", "Kosmo", 3857, "ok", "Sat\\Russia"), rec("{4}", "Caf\xC3\xA9 Map")},
@@ -210,11 +223,10 @@ TEST_F(SourcesDialogTest, TheFilterIsAnAsciiCaseInsensitiveSubstringOfNameOrGrou
         {"name, other case", "mapNIK", {"Other", "OSM Mapnik"}},
         {"group", "RUSSIA", {"Sat / Russia", "Kosmo"}},
         {"cyrillic name with a quote", "d'x", {"Other", cyrillic}},
-        {"ASCII folding only: lower-case Cyrillic does not find the capital",
-         "\xD0\xB0\xD0\xBB\xD1\x84\xD0\xB0",
-         {}},
+        {"lower-case Cyrillic finds the capital", "\xD0\xB0\xD0\xBB\xD1\x84\xD0\xB0", {"Other", cyrillic}},
         {"accented name", "caf\xC3\xA9", {"Other", "Caf\xC3\xA9 Map"}},
-        {"accent is not folded", "CAF\xC3\x89", {}},
+        {"upper-case accent", "CAF\xC3\x89", {"Other", "Caf\xC3\xA9 Map"}},
+        {"accent is folded", "cafe", {"Other", "Caf\xC3\xA9 Map"}},
         {"no match", "zzz", {}},
         {"cleared", "", {"Sat / Russia", "Kosmo", "Other", "OSM Mapnik", cyrillic, "Caf\xC3\xA9 Map"}},
     };
@@ -426,6 +438,184 @@ TEST_F(SourcesDialogTest, ALongListFitsEightHundredByFourEightyAndTouchMakesTheB
     for (wxButton* b : buttons)
         EXPECT_GE(b->GetSize().y, 48) << u(b->GetLabel());
     EXPECT_GE(f.filter_->GetSize().y, 48);
+}
+
+// ---- the search by plain letters and by old names
+
+using Names = std::vector<std::string>;
+
+// The bundled sources (name, group and GUID of each definition file) with the shipped purposes and old names.
+struct Shipped {
+    std::vector<cg::SourceRecord> sources;
+    cg::SourceDescriptions purposes, oldNames;
+    Shipped() {
+        const std::filesystem::path data =
+            std::filesystem::path(CG_FIXTURES_DIR).parent_path().parent_path() / "data";
+        const std::regex guid("\"guid\"\\s*:\\s*\"([^\"]*)\""), name("\"name\"\\s*:\\s*\"([^\"]*)\""),
+            group("\"group\"\\s*:\\s*\"([^\"]*)\"");
+        for (const auto& e : std::filesystem::recursive_directory_iterator(data / "sources")) {
+            if (!e.path().filename().string().ends_with(".source.json"))
+                continue;
+            std::ifstream in(e.path(), std::ios::binary);
+            const std::string json{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+            std::smatch g, n, gr;
+            if (!std::regex_search(json, g, guid) || !std::regex_search(json, n, name))
+                continue;
+            std::regex_search(json, gr, group);
+            sources.push_back(rec(g[1].str().c_str(), n[1].str().c_str(), 3857, "ok", gr[1].str().c_str()));
+        }
+        std::vector<std::string> problems;
+        purposes = cg::descriptionsFrom(cg::readConf((data / "source-descriptions.conf").string()), problems);
+        std::string warning;
+        oldNames = cg::readSearchNames((data / "source-search-names.conf").string(), warning);
+    }
+};
+
+TEST_F(SourcesDialogTest, EachBundledSourceWithAnOldNameIsFoundByItTypedWithAndWithoutAccents) {
+    const Shipped s;
+    ASSERT_GT(s.sources.size(), 100u);
+    Fixture f(s.sources, look_, s.purposes, s.oldNames);
+    struct Row {
+        const char* typed;
+        const char* plain;
+        const char* found;
+    };
+    const std::vector<Row> rows = {
+        {"SHOM 100 m depth, Gulf of Lion and Côte d'Azur", "shom 100 m depth, gulf of lion and cote dazur",
+         "SHOM 100 m depth, Gulf of Lion and French Riviera"},
+        {"SHOM 100 m depth, Saint-Martin, Saint-Barthélemy", "SHOM 100 m depth, SaintMartin, SaintBarthelemy",
+         "SHOM 100 m depth, Saint-Martin, Saint-Barthelemy"},
+        {"SHOM Litto3D lidar depth, Finistère 2014", "SHOM Litto3D lidar depth, Finistere 2014",
+         "SHOM Litto3D lidar depth, Finistere 2014"},
+        {"SHOM Litto3D lidar depth, Îles Éparses 2012", "shom litto3d lidar depth, iles eparses 2012",
+         "SHOM Litto3D lidar depth, Iles Eparses 2012"},
+        {"SHOM Litto3D lidar depth, Provence-Alpes-Côte d'Azur 2015",
+         "SHOM Litto3D lidar depth, ProvenceAlpesCote dAzur 2015",
+         "SHOM Litto3D lidar depth, Provence and French Riviera 2015"},
+        {"SHOM Litto3D lidar depth, Réunion 2016", "SHOM Litto3D lidar depth, Reunion 2016",
+         "SHOM Litto3D lidar depth, Reunion 2016"},
+        {"SHOM Litto3D lidar depth, Saint-Barthélemy 2019", "SHOM Litto3D lidar depth, Saint-Barthelemy 2019",
+         "SHOM Litto3D lidar depth, Saint-Barthelemy 2019"},
+        {"IGN Argentina aerial photo (Buenos Aires, Paraná, towns)",
+         "IGN Argentina aerial photo (Buenos Aires, Parana, towns)",
+         "IGN Argentina aerial photo (Buenos Aires, Parana, towns)"},
+        {"DGU orthophoto 2023 (Croatia, Primošten to Dubrovnik)",
+         "DGU orthophoto 2023 (Croatia, Primosten to Dubrovnik)",
+         "DGU orthophoto 2023 (Croatia, Primosten to Dubrovnik)"},
+        {"DGU orthophoto 2024 (Croatia, Istria to Šibenik)",
+         "DGU orthophoto 2024 (Croatia, Istria to Sibenik)",
+         "DGU orthophoto 2024 (Croatia, Istria to Sibenik)"},
+        {"Göteborgs Stad orthophoto 2025 (Gothenburg)", "goteborgs stad orthophoto 2025 (gothenburg)",
+         "Gothenburg orthophoto 2025"},
+    };
+    ASSERT_EQ(rows.size(), 11u);
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.found);
+        f.filter(r.typed);
+        EXPECT_EQ(f.sourceRows(), (Names{r.found}));
+        f.filter(r.plain);
+        EXPECT_EQ(f.sourceRows(), (Names{r.found}));
+    }
+}
+
+TEST_F(SourcesDialogTest, TheRivieraAndGothenburgAreFoundByOldAndNewNamesAndNotWithoutTheNamesFile) {
+    const Shipped s;
+    Fixture f(s.sources, look_, s.purposes, s.oldNames);
+    const Names riviera = {"SHOM 100 m depth, Gulf of Lion and French Riviera",
+                           "SHOM Litto3D lidar depth, Provence and French Riviera 2015"};
+    const Names gothenburg = {"Gothenburg orthophoto 2025"};
+    const std::vector<std::pair<const char*, const Names*>> rows = {
+        {"azur", &riviera},           {"cote dazur", &riviera},  {"Côte d'Azur", &riviera},
+        {"french riviera", &riviera}, {"goteborg", &gothenburg}, {"Göteborg", &gothenburg},
+        {"gothenburg", &gothenburg},
+    };
+    for (const auto& [typed, expected] : rows) {
+        SCOPED_TRACE(typed);
+        f.filter(typed);
+        Names got = f.sourceRows();
+        std::sort(got.begin(), got.end()); // the data folder is read in no set order
+        EXPECT_EQ(got, *expected);
+    }
+    Fixture without(s.sources, look_, s.purposes);
+    for (const char* typed : {"azur", "Côte d'Azur", "goteborg"}) {
+        SCOPED_TRACE(typed);
+        without.filter(typed);
+        EXPECT_EQ(without.sourceRows(), Names{});
+    }
+}
+
+TEST_F(SourcesDialogTest, AccentsCaseAndMarksAreIgnoredInBothDirections) {
+    Fixture f({rec("{1}", "Plain Cafe Map"), rec("{2}", "Zürich Ærø"), rec("{3}", "Ile de Re\xCC\x81"),
+               rec("{4}", "ЁЛКА ОЗЕРО"), rec("{5}", "my-own sea's chart")},
+              look_);
+    struct Row {
+        const char* what;
+        std::string typed;
+        Names expected;
+    };
+    const std::vector<Row> rows = {
+        {"accented query, plain name", "CAFÉ", {"Plain Cafe Map"}},
+        {"decomposed query, plain name", "Cafe\xCC\x81", {"Plain Cafe Map"}},
+        {"plain query, accented user source", "zurich aero", {"Zürich Ærø"}},
+        {"upper-case query", "ZURICH", {"Zürich Ærø"}},
+        {"composed query, decomposed name", "ré", {"Ile de Re\xCC\x81"}},
+        {"Cyrillic small, name capital, ye for yo", "елка озеро", {"ЁЛКА ОЗЕРО"}},
+        {"apostrophe and hyphen left out", "myown seas", {"my-own sea's chart"}},
+        {"typographic apostrophe typed", "sea’s", {"my-own sea's chart"}},
+        {"a hyphen is not a space", "my own", {}},
+    };
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.what);
+        f.filter(r.typed);
+        EXPECT_EQ(f.rows(), r.expected);
+    }
+    // a query that folds to nothing shows all
+    for (const char* typed : {"'", "-", "’-'", ""}) {
+        SCOPED_TRACE(typed);
+        f.filter("zzz");
+        ASSERT_EQ(f.rows(), Names{});
+        f.filter(typed);
+        EXPECT_EQ(f.rows().size(), 5u);
+    }
+}
+
+TEST_F(SourcesDialogTest, NoMatchComesFromTwoFieldsTogetherAndRefusalTextsAreNotSearched) {
+    const cg::SourceDescriptions purposes = {{"{1}", "Gamma"}, {"{ABC}", "Gamma"}};
+    const cg::SourceDescriptions oldNames = {{"{1}", "Delta"}, {"{ABC}", "Old Lower"}};
+    Fixture f({rec("{1}", "Alpha", 3857, "ok", "Beta"), rec("{abc}", "Lower"),
+               rec(kYandex, "Yandex", 3395, "projection")},
+              look_, purposes, oldNames);
+    for (const char* typed :
+         {"alphabeta", "alpha beta", "betagamma", "gammadelta", "gamma delta", "projection", "opencpn"}) {
+        SCOPED_TRACE(typed);
+        f.filter(typed);
+        EXPECT_EQ(f.rows(), Names{});
+    }
+    for (const char* typed : {"alpha", "beta", "gamma", "delta"}) {
+        SCOPED_TRACE(typed);
+        f.filter(typed);
+        EXPECT_FALSE(f.sourceRows().empty());
+    }
+    f.filter("old lower");
+    ASSERT_EQ(f.sourceRows(), Names{"Lower"}) << "the old name is looked up by the upper-cased GUID";
+    EXPECT_EQ(f.note(1), "Gamma") << "the old name is not shown";
+    f.select(1);
+    EXPECT_EQ(f.detail(), "Gamma");
+}
+
+TEST_F(SourcesDialogTest, MatchesByOldNameKeepTheOrderOfRowsAndHeaders) {
+    const cg::SourceDescriptions oldNames = {
+        {"{1}", "Vieux"}, {"{3}", "Vieux"}, {"{4}", "Vieux"}, {kYandex, "Vieux"}};
+    Fixture f({rec(kYandex, "Yandex", 3395, "projection", "Sat"), rec("{1}", "Plain"),
+               rec("{2}", "Unmatched", 3857, "ok", "Depth"), rec("{3}", "Zeta", 3857, "ok", "Sat"),
+               rec("{4}", "Alpha", 3857, "ok", "Depth")},
+              look_, {}, oldNames);
+    const Names all = {"Sat", "Zeta", "Yandex", "Depth", "Unmatched", "Alpha", "Other", "Plain"};
+    EXPECT_EQ(f.rows(), all);
+    f.filter("vieux");
+    EXPECT_EQ(f.rows(), (Names{"Sat", "Zeta", "Yandex", "Depth", "Alpha", "Other", "Plain"}));
+    f.filter("");
+    EXPECT_EQ(f.rows(), all);
 }
 
 } // namespace

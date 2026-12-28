@@ -33,6 +33,7 @@ set(CG_TEST_SOURCES
     source_bounds_test.cpp
     coverage_draw_test.cpp
     chart_queue_test.cpp
+    search_fold_test.cpp
 )
 
 # Window tests (see the rule in wx_env.h): a second binary with a GUI wxApp, ctest label "gui".

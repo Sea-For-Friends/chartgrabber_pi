@@ -110,6 +110,7 @@ private:
     //
     void loadDescriptions();
     void loadBounds();
+    void loadSearchNames();
     // The coverage of the chosen source: its note on the page, and (while the area is outlined on the chart)
     // its edge line and hatch there. No bounds row, or a global source: nothing.
     void updateCoverage();
@@ -175,6 +176,8 @@ private:
     cg::SourceDescriptions descriptions_; // source-descriptions.conf beside the bundled sources
     cg::SourceBounds bounds_;             // source-bounds.conf beside the bundled sources, read once
     bool boundsLoaded_ = false;
+    cg::SourceDescriptions searchNames_; // source-search-names.conf beside the bundled sources, read once
+    bool searchNamesLoaded_ = false;
     bool outlineShown_ = false;             // the last outlineArea(show): the page is the one on top
     cg::FavouriteSources favourites_;       // favourite-sources.conf beside the bundled sources
     std::vector<cg::SourceRecord> sources_; // CLI order; kept for the earlier SourcesDialog
